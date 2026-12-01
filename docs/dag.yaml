@@ -27,7 +27,7 @@ nodes:
     wave: 1
     type: implementation
     title: MIDI and computer-keyboard input adapters, mapping and calibration controls
-    status: planned
+    status: done
     depends_on: [A0]
     deliverables:
       - InputAdapter interface and Web MIDI adapter with device reconnect support
@@ -45,7 +45,7 @@ nodes:
     wave: 1
     type: implementation
     title: Low-latency audio playback and Web Audio clock primitives
-    status: planned
+    status: done
     depends_on: [A0]
     deliverables:
       - WebAudioClock bridging performance.now() and AudioContext.currentTime
@@ -63,7 +63,7 @@ nodes:
     wave: 1
     type: implementation
     title: Distinct instrument visual effects and velocity-sensitive Canvas 2D expression
-    status: planned
+    status: done
     depends_on: [A0]
     deliverables:
       - Dormant-to-awakened Canvas 2D stage where sound brings geometry and color to life
