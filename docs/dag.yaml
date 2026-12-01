@@ -95,7 +95,11 @@ nodes:
     wave: 1
     type: playtest
     title: Human instrument playtest
-    status: ready
+    status: done
+    decision: pass
+    notes:
+      - Verified on macOS Chrome with Ableton Move (Ch 10 drums + Ch 1 synth) and on-screen pads/keys.
+      - Responsive audiovisual feedback and per-device MIDI routing confirmed; proceeding to Wave 2.
     depends_on: [A4]
     requires_human_approval: true
     hypotheses:
