@@ -41,9 +41,10 @@ export function renderStage({
   drawBlueprintGrid({ ctx, width, height, bloom, pulse: state.groundPulse })
   drawDormantAnchors({ ctx, width, height, bloom })
 
-  // Draw active drum effects with additive luminosity
+  // Draw active piano harmonic structures and drum effects with additive luminosity
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
+  drawPianoLayer({ ctx, width, height, state })
   for (const effect of state.effects) {
     drawEffect({ ctx, width, height, effect })
   }
@@ -143,6 +144,84 @@ function drawDormantAnchors({
     ctx.fillText(info.shortLabel, cx, cy)
   }
   ctx.restore()
+}
+
+function drawPianoLayer({
+  ctx,
+  width,
+  height,
+  state,
+}: {
+  ctx: CanvasRenderingContext2D
+  width: number
+  height: number
+  state: VisualStageState
+}): void {
+  if (state.pianoNotes.length === 0) {
+    return
+  }
+
+  // Connect simultaneous active piano notes with a luminous harmonic chord thread
+  const activeNotes = state.pianoNotes
+    .filter((note) => note.releasedAgeSec === null)
+    .sort((a, b) => a.midiNote - b.midiNote)
+
+  if (activeNotes.length >= 2) {
+    ctx.save()
+    ctx.strokeStyle = 'rgba(147, 197, 253, 0.36)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    activeNotes.forEach((note, index) => {
+      const x = note.x * width
+      const y = note.y * height
+      if (index === 0) {
+        ctx.moveTo(x, y)
+      } else {
+        ctx.lineTo(x, y)
+      }
+    })
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Render each sustained piano note as a pitch-positioned vertical ribbon and glowing node
+  for (const note of state.pianoNotes) {
+    const releaseProgress =
+      note.releasedAgeSec === null ? 0 : Math.min(1, note.releasedAgeSec / 0.65)
+    const alpha = Math.max(0, (1 - releaseProgress) * (0.45 + note.velocity * 0.55))
+    const cx = note.x * width
+    const cy = note.y * height
+    const horizonY = height * 0.78
+    const breathe = 1 + Math.sin(note.ageSec * 5) * 0.08
+    const radius = (10 + note.velocity * 18) * breathe * (1 - releaseProgress * 0.3)
+
+    // Vertical luminous pillar anchoring the pitch to the horizon
+    const pillar = ctx.createLinearGradient(cx, cy, cx, horizonY)
+    pillar.addColorStop(0, note.color)
+    pillar.addColorStop(1, 'rgba(0, 0, 0, 0)')
+
+    ctx.save()
+    ctx.globalAlpha = alpha * 0.42
+    ctx.fillStyle = pillar
+    const barWidth = 4 + note.velocity * 10
+    ctx.fillRect(cx - barWidth / 2, cy, barWidth, Math.max(0, horizonY - cy))
+
+    // Glowing note core + crisp attack ring
+    ctx.globalAlpha = alpha * 0.9
+    ctx.fillStyle = note.color
+    ctx.beginPath()
+    ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2)
+    ctx.fill()
+
+    const attackT = Math.min(1, note.ageSec / 0.35)
+    ctx.globalAlpha = alpha * (0.65 - attackT * 0.3)
+    ctx.strokeStyle = note.color
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(cx, cy, radius * (0.85 + attackT * 0.7), 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.restore()
+  }
 }
 
 function drawEffect({

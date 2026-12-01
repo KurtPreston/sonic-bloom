@@ -1,4 +1,8 @@
-import { WebAudioClock, WebAudioDrumEngine } from '../audio'
+import {
+  WebAudioClock,
+  WebAudioDrumEngine,
+  WebAudioPianoEngine,
+} from '../audio'
 import { KeyboardDrumAdapter, WebMidiAdapter } from '../input'
 import {
   PerformanceEventBus,
@@ -12,6 +16,7 @@ export class JamRuntime {
   readonly bus = new PerformanceEventBus(100)
   readonly clock = new WebAudioClock()
   readonly drums: WebAudioDrumEngine
+  readonly piano: WebAudioPianoEngine
   readonly midi: WebMidiAdapter
   readonly keyboard: KeyboardDrumAdapter
   readonly stage = new VisualStageState()
@@ -19,6 +24,7 @@ export class JamRuntime {
 
   constructor() {
     this.drums = new WebAudioDrumEngine(this.clock)
+    this.piano = new WebAudioPianoEngine(this.clock)
     this.midi = new WebMidiAdapter({ bus: this.bus, clock: this.clock })
     this.keyboard = new KeyboardDrumAdapter({ bus: this.bus, clock: this.clock })
 
@@ -33,7 +39,7 @@ export class JamRuntime {
   }
 
   async unlockAudio(): Promise<void> {
-    await this.drums.unlock()
+    await Promise.all([this.drums.unlock(), this.piano.unlock()])
   }
 
   // Trigger a drum hit from an on-screen pad or test button
@@ -42,6 +48,7 @@ export class JamRuntime {
     this.bus.emit({
       id: this.bus.allocateId(),
       kind: 'note-on',
+      instrument: 'drums',
       voice,
       velocity,
       source: 'pointer',
@@ -52,9 +59,44 @@ export class JamRuntime {
     })
   }
 
+  // Trigger a piano key press from an on-screen test key
+  triggerPianoNoteOn(midiNote: number, velocity = 0.82): void {
+    const nowMs = performance.now()
+    this.bus.emit({
+      id: this.bus.allocateId(),
+      kind: 'note-on',
+      instrument: 'piano',
+      midiNote,
+      velocity,
+      source: 'pointer',
+      deviceName: 'Keys',
+      realTimeMs: nowMs,
+      audioTimeSec: this.clock.realTimeToAudioTime(nowMs),
+      receivedAtMs: nowMs,
+    })
+  }
+
+  // Release a piano key pressed on screen
+  triggerPianoNoteOff(midiNote: number): void {
+    const nowMs = performance.now()
+    this.bus.emit({
+      id: this.bus.allocateId(),
+      kind: 'note-off',
+      instrument: 'piano',
+      midiNote,
+      velocity: 0,
+      source: 'pointer',
+      deviceName: 'Keys',
+      realTimeMs: nowMs,
+      audioTimeSec: this.clock.realTimeToAudioTime(nowMs),
+      receivedAtMs: nowMs,
+    })
+  }
+
   dispose(): void {
     this.keyboard.detach()
     this.midi.disconnect()
+    this.piano.releaseAll()
     if (this.unsubscribeBus) {
       this.unsubscribeBus()
       this.unsubscribeBus = null
@@ -63,6 +105,21 @@ export class JamRuntime {
   }
 
   private handleEvent(event: PerformanceEvent): void {
+    if (event.instrument === 'piano') {
+      if (event.kind === 'sustain') {
+        this.piano.setSustain(Boolean(event.sustainPressed))
+      } else if (event.kind === 'note-on' && event.midiNote !== undefined) {
+        this.piano.noteOn({
+          midiNote: event.midiNote,
+          velocity: event.velocity,
+        })
+      } else if (event.kind === 'note-off' && event.midiNote !== undefined) {
+        this.piano.noteOff(event.midiNote)
+      }
+      this.stage.handleEvent(event)
+      return
+    }
+
     if (event.kind !== 'note-on' || !event.voice) {
       return
     }

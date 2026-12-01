@@ -1,6 +1,36 @@
-import { DRUM_VOICES, type DrumVoice } from '../music-core'
+import { DRUM_VOICES, type DrumVoice, type InstrumentKind } from '../music-core'
 
 export type MidiNoteMap = Record<number, DrumVoice>
+
+export type MidiDeviceRole = 'auto' | 'drums' | 'piano' | 'ignore'
+
+const DRUM_DEVICE_NAME_PATTERN = /drum|kit|td-|dtx|alesis|spd|pad|perc/i
+
+export interface InferInstrumentParams {
+  readonly role: MidiDeviceRole
+  readonly deviceName: string
+  readonly channel: number
+}
+
+// Resolve whether an incoming MIDI message belongs to drums, piano, or should be ignored
+export function inferInstrumentForMidi({
+  role,
+  deviceName,
+  channel,
+}: InferInstrumentParams): InstrumentKind | null {
+  if (role === 'ignore') {
+    return null
+  }
+  if (role === 'drums' || role === 'piano') {
+    return role
+  }
+
+  // Channel 10 is the General MIDI percussion convention; also match common e-drum device names
+  if (channel === 10 || DRUM_DEVICE_NAME_PATTERN.test(deviceName)) {
+    return 'drums'
+  }
+  return 'piano'
+}
 
 export type ParsedMidiMessage =
   | {

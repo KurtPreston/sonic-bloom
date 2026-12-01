@@ -102,14 +102,19 @@ export const DRUM_VOICE_BY_ID: Readonly<Record<DrumVoice, DrumVoiceInfo>> =
 
 export type InputSource = 'midi' | 'keyboard' | 'pointer' | 'replay'
 
-export type PerformanceEventKind = 'note-on' | 'note-off'
+export type InstrumentKind = 'drums' | 'piano'
+
+export type PerformanceEventKind = 'note-on' | 'note-off' | 'sustain'
 
 export interface PerformanceEvent {
   readonly id: number
   readonly kind: PerformanceEventKind
+  readonly instrument?: InstrumentKind
   readonly voice?: DrumVoice
   readonly midiNote?: number
+  readonly midiChannel?: number
   readonly velocity: number
+  readonly sustainPressed?: boolean
   readonly source: InputSource
   readonly deviceId?: string
   readonly deviceName?: string

@@ -7,8 +7,10 @@ import {
 import {
   assignMidiNote,
   createDefaultMidiNoteMap,
+  inferInstrumentForMidi,
   parseMidiMessage,
   resolveDrumVoice,
+  type MidiDeviceRole,
   type MidiNoteMap,
 } from './midiMap'
 
@@ -17,6 +19,7 @@ export interface MidiDeviceInfo {
   readonly name: string
   readonly manufacturer: string
   readonly state: string
+  readonly role: MidiDeviceRole
 }
 
 export type MidiAdapterStatus =
@@ -31,10 +34,11 @@ export interface MidiAdapterState {
   readonly status: MidiAdapterStatus
   readonly errorMessage: string | null
   readonly devices: readonly MidiDeviceInfo[]
-  readonly selectedDeviceId: string
+  readonly deviceRoles: Readonly<Record<string, MidiDeviceRole>>
   readonly noteMap: Readonly<MidiNoteMap>
   readonly learnTarget: DrumVoice | null
   readonly hiHatPedalCc4: number | null
+  readonly sustainPedalDown: boolean
 }
 
 export interface WebMidiAdapterOptions {
@@ -46,6 +50,7 @@ export interface WebMidiAdapterOptions {
 type StateListener = (state: MidiAdapterState) => void
 
 const HI_HAT_PEDAL_CC = 4
+const SUSTAIN_PEDAL_CC = 64
 
 // Web MIDI input adapter supporting hot-plugging, configurable maps, MIDI Learn, and CC4 hi-hat
 export class WebMidiAdapter {
@@ -69,10 +74,11 @@ export class WebMidiAdapter {
         ? null
         : 'Web MIDI is not available in this browser. Use Chrome, Edge, or Brave on macOS.',
       devices: [],
-      selectedDeviceId: 'all',
+      deviceRoles: {},
       noteMap: initialNoteMap ?? createDefaultMidiNoteMap(),
       learnTarget: null,
       hiHatPedalCc4: null,
+      sustainPedalDown: false,
     }
   }
 
@@ -124,12 +130,21 @@ export class WebMidiAdapter {
       this.access = null
     }
     if (this.state.status !== 'unsupported') {
-      this.updateState({ status: 'idle', devices: [], hiHatPedalCc4: null })
+      this.updateState({
+        status: 'idle',
+        devices: [],
+        hiHatPedalCc4: null,
+        sustainPedalDown: false,
+      })
     }
   }
 
-  setSelectedDeviceId(deviceId: string): void {
-    this.updateState({ selectedDeviceId: deviceId })
+  setDeviceRole(deviceId: string, role: MidiDeviceRole): void {
+    const deviceRoles = { ...this.state.deviceRoles, [deviceId]: role }
+    const devices = this.state.devices.map((device) =>
+      device.id === deviceId ? { ...device, role } : device,
+    )
+    this.updateState({ deviceRoles, devices })
   }
 
   startMidiLearn(voice: DrumVoice | null): void {
@@ -160,11 +175,13 @@ export class WebMidiAdapter {
 
     for (const input of this.access.inputs.values()) {
       activeIds.add(input.id)
+      const role = this.state.deviceRoles[input.id] ?? 'auto'
       devices.push({
         id: input.id,
         name: input.name || 'Unnamed MIDI Device',
         manufacturer: input.manufacturer || '',
         state: input.state,
+        role,
       })
 
       if (!this.attachedInputs.has(input.id)) {
@@ -182,65 +199,92 @@ export class WebMidiAdapter {
       }
     }
 
-    const selectedStillPresent =
-      this.state.selectedDeviceId === 'all' ||
-      activeIds.has(this.state.selectedDeviceId)
-
-    this.updateState({
-      devices,
-      selectedDeviceId: selectedStillPresent ? this.state.selectedDeviceId : 'all',
-    })
+    this.updateState({ devices })
   }
 
-  // Handle a raw MIDI message from an attached device and emit normalized events
+  // Handle a raw MIDI message from an attached device and emit normalized drum or piano events
   private handleMidiMessage(input: MIDIInput, event: MIDIMessageEvent): void {
-    if (
-      this.state.selectedDeviceId !== 'all' &&
-      this.state.selectedDeviceId !== input.id
-    ) {
-      return
-    }
-
     const data = event.data
     if (!data) {
       return
     }
 
     const parsed = parseMidiMessage(data)
+    if (parsed.kind === 'other') {
+      return
+    }
+
+    const role = this.state.deviceRoles[input.id] ?? 'auto'
+    const deviceName = input.name || 'MIDI Device'
+    const instrument = inferInstrumentForMidi({
+      role,
+      deviceName,
+      channel: parsed.channel,
+    })
+
+    // Allow MIDI Learn to capture any incoming Note On even if the device was auto-routed to piano
     const receivedAtMs = performance.now()
     const realTimeMs = event.timeStamp > 0 ? event.timeStamp : receivedAtMs
 
-    if (parsed.kind === 'control-change' && parsed.controller === HI_HAT_PEDAL_CC) {
-      this.updateState({ hiHatPedalCc4: parsed.value })
+    if (parsed.kind === 'control-change') {
+      if (parsed.controller === HI_HAT_PEDAL_CC && instrument === 'drums') {
+        this.updateState({ hiHatPedalCc4: parsed.value })
+        return
+      }
+      if (parsed.controller === SUSTAIN_PEDAL_CC && instrument === 'piano') {
+        const pressed = parsed.value >= 64
+        this.updateState({ sustainPedalDown: pressed })
+        this.bus.emit({
+          id: this.bus.allocateId(),
+          kind: 'sustain',
+          instrument: 'piano',
+          midiChannel: parsed.channel,
+          velocity: 0,
+          sustainPressed: pressed,
+          source: 'midi',
+          deviceId: input.id,
+          deviceName,
+          realTimeMs,
+          audioTimeSec: this.clock.realTimeToAudioTime(realTimeMs),
+          receivedAtMs,
+        })
+      }
       return
     }
 
-    if (parsed.kind !== 'note-on' && parsed.kind !== 'note-off') {
+    if (instrument === null) {
       return
     }
 
-    // Intercept the next Note On when MIDI Learn is active for a pad
+    // Intercept the next Note On when MIDI Learn is active for a drum pad
     let noteMap = this.state.noteMap
+    let effectiveInstrument = instrument
     if (parsed.kind === 'note-on' && this.state.learnTarget) {
       noteMap = assignMidiNote(noteMap, parsed.note, this.state.learnTarget)
+      effectiveInstrument = 'drums'
       this.updateState({ noteMap, learnTarget: null })
     }
 
-    const voice = resolveDrumVoice({
-      note: parsed.note,
-      noteMap,
-      hiHatPedalCc4: this.state.hiHatPedalCc4,
-    })
+    const voice =
+      effectiveInstrument === 'drums'
+        ? resolveDrumVoice({
+            note: parsed.note,
+            noteMap,
+            hiHatPedalCc4: this.state.hiHatPedalCc4,
+          })
+        : undefined
 
     this.bus.emit({
       id: this.bus.allocateId(),
       kind: parsed.kind,
+      instrument: effectiveInstrument,
       voice,
       midiNote: parsed.note,
+      midiChannel: parsed.channel,
       velocity: midiVelocityToNormalized(parsed.velocity),
       source: 'midi',
       deviceId: input.id,
-      deviceName: input.name || 'MIDI Device',
+      deviceName,
       realTimeMs,
       audioTimeSec: this.clock.realTimeToAudioTime(realTimeMs),
       receivedAtMs,

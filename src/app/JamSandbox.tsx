@@ -16,6 +16,23 @@ function formatKeyHint(code: string): string {
   return code.startsWith('Key') ? code.slice(3) : code
 }
 
+// One-octave C4-C5 on-screen piano keys for quick playtesting without hardware
+const ONSCREEN_PIANO_KEYS = [
+  { note: 60, label: 'C4', sharp: false },
+  { note: 61, label: 'C#', sharp: true },
+  { note: 62, label: 'D4', sharp: false },
+  { note: 63, label: 'D#', sharp: true },
+  { note: 64, label: 'E4', sharp: false },
+  { note: 65, label: 'F4', sharp: false },
+  { note: 66, label: 'F#', sharp: true },
+  { note: 67, label: 'G4', sharp: false },
+  { note: 68, label: 'G#', sharp: true },
+  { note: 69, label: 'A4', sharp: false },
+  { note: 70, label: 'A#', sharp: true },
+  { note: 71, label: 'B4', sharp: false },
+  { note: 72, label: 'C5', sharp: false },
+] as const
+
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -27,10 +44,12 @@ export function JamSandbox() {
   const runtime = runtimeRef.current
 
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [dockMode, setDockMode] = useState<'drums' | 'piano'>('drums')
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
   )
-  const [audioMuted, setAudioMuted] = useState(false)
+  const [drumsMuted, setDrumsMuted] = useState(false)
+  const [pianoMuted, setPianoMuted] = useState(false)
   const [midiState, setMidiState] = useState<MidiAdapterState>(
     runtime.midi.getState(),
   )
@@ -153,8 +172,8 @@ export function JamSandbox() {
             }}
           >
             {audioState === 'running'
-              ? audioMuted
-                ? 'Audio: Muted (Kit)'
+              ? drumsMuted && pianoMuted
+                ? 'Audio: Muted'
                 : 'Audio: Live'
               : 'Click to Enable Audio'}
           </button>
@@ -195,58 +214,117 @@ export function JamSandbox() {
         <div className="dormant-prompt" aria-live="polite">
           <h1>Play to awaken the world</h1>
           <p>
-            Strike your MIDI drum kit, press <strong>Space</strong> (kick),{' '}
-            <strong>F / J</strong> (snare), <strong>D / K</strong> (hi-hat), or
-            tap a pad below. Hold <strong>Shift</strong> for ghost notes.
+            Play your MIDI drums or MIDI keyboard, press <strong>Space</strong>{' '}
+            (kick), <strong>F / J</strong> (snare), <strong>D / K</strong>{' '}
+            (hi-hat), or tap the pads below.
           </p>
         </div>
       )}
 
-      {/* Bottom pad strip and live latency/event diagnostics */}
+      {/* Bottom pad/key strip and live latency/event diagnostics */}
       <footer className="bottom-dock">
-        <div className="diagnostics-bar">
-          {lastEvent ? (
-            <>
-              <span>
-                Last:{' '}
-                <strong>
-                  {lastEvent.voice ?? 'UNMAPPED'}
-                </strong>
-                {lastEvent.midiNote !== undefined
-                  ? ` · MIDI ${formatMidiNote(lastEvent.midiNote)}`
-                  : ''}
-              </span>
-              <span>Vel: {Math.round(lastEvent.velocity * 100)}%</span>
-              <span>Source: {lastEvent.source}</span>
-              {dispatchDeltaMs !== null && (
-                <span>Input Δ: {dispatchDeltaMs} ms</span>
-              )}
-              <span>Hits: {hitCount}</span>
-            </>
-          ) : (
-            <span>Waiting for first hit · Latency telemetry active</span>
-          )}
-        </div>
+        <div className="dock-header">
+          <div className="diagnostics-bar">
+            {lastEvent ? (
+              <>
+                <span>
+                  Last:{' '}
+                  <strong>
+                    {lastEvent.instrument === 'piano'
+                      ? 'piano'
+                      : (lastEvent.voice ?? 'UNMAPPED')}
+                  </strong>
+                  {lastEvent.midiNote !== undefined
+                    ? ` · MIDI ${formatMidiNote(lastEvent.midiNote)}`
+                    : ''}
+                  {lastEvent.midiChannel !== undefined
+                    ? ` (Ch ${lastEvent.midiChannel})`
+                    : ''}
+                </span>
+                <span>Vel: {Math.round(lastEvent.velocity * 100)}%</span>
+                <span>Source: {lastEvent.source}</span>
+                {dispatchDeltaMs !== null && (
+                  <span>Input Δ: {dispatchDeltaMs} ms</span>
+                )}
+                <span>Hits: {hitCount}</span>
+              </>
+            ) : (
+              <span>Waiting for first hit · Drums &amp; Piano MIDI ready</span>
+            )}
+          </div>
 
-        <div className="pad-strip" role="group" aria-label="Drum pads">
-          {DRUM_VOICES.map((info) => (
+          <div className="dock-tabs" role="tablist" aria-label="On-screen instrument">
             <button
-              key={info.voice}
               type="button"
-              className="drum-pad"
-              style={{ borderColor: info.color }}
-              onPointerDown={() => {
-                void handleUnlockAudio()
-                runtime.triggerPad(info.voice, 0.88)
+              role="tab"
+              aria-selected={dockMode === 'drums'}
+              className={dockMode === 'drums' ? 'pill pill-ok' : 'pill'}
+              onClick={() => {
+                setDockMode('drums')
               }}
             >
-              <span className="pad-name">{info.shortLabel}</span>
-              <span className="pad-key">
-                {formatKeyHint(info.defaultKeyCodes[0] ?? '')}
-              </span>
+              Drums
             </button>
-          ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dockMode === 'piano'}
+              className={dockMode === 'piano' ? 'pill pill-ok' : 'pill'}
+              onClick={() => {
+                setDockMode('piano')
+              }}
+            >
+              Piano
+            </button>
+          </div>
         </div>
+
+        {dockMode === 'drums' ? (
+          <div className="pad-strip" role="group" aria-label="Drum pads">
+            {DRUM_VOICES.map((info) => (
+              <button
+                key={info.voice}
+                type="button"
+                className="drum-pad"
+                style={{ borderColor: info.color }}
+                onPointerDown={() => {
+                  void handleUnlockAudio()
+                  runtime.triggerPad(info.voice, 0.88)
+                }}
+              >
+                <span className="pad-name">{info.shortLabel}</span>
+                <span className="pad-key">
+                  {formatKeyHint(info.defaultKeyCodes[0] ?? '')}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="piano-strip" role="group" aria-label="Piano keys">
+            {ONSCREEN_PIANO_KEYS.map((key) => (
+              <button
+                key={key.note}
+                type="button"
+                className={key.sharp ? 'piano-key piano-key-sharp' : 'piano-key'}
+                onPointerDown={() => {
+                  void handleUnlockAudio()
+                  runtime.triggerPianoNoteOn(key.note, 0.82)
+                }}
+                onPointerUp={() => {
+                  runtime.triggerPianoNoteOff(key.note)
+                }}
+                onPointerLeave={() => {
+                  runtime.triggerPianoNoteOff(key.note)
+                }}
+                onPointerCancel={() => {
+                  runtime.triggerPianoNoteOff(key.note)
+                }}
+              >
+                <span>{key.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </footer>
 
       <ControlDrawer
@@ -257,14 +335,20 @@ export function JamSandbox() {
         midiState={midiState}
         clockSnapshot={clockSnapshot}
         audioState={audioState}
-        audioMuted={audioMuted}
+        drumsMuted={drumsMuted}
+        pianoMuted={pianoMuted}
         onUnlockAudio={() => {
           void handleUnlockAudio()
         }}
-        onToggleMute={() => {
-          const next = !audioMuted
+        onToggleDrumsMute={() => {
+          const next = !drumsMuted
           runtime.drums.setMuted(next)
-          setAudioMuted(next)
+          setDrumsMuted(next)
+        }}
+        onTogglePianoMute={() => {
+          const next = !pianoMuted
+          runtime.piano.setMuted(next)
+          setPianoMuted(next)
         }}
         onCalibrationChange={(offsetMs) => {
           runtime.clock.setCalibrationOffsetMs(offsetMs)
@@ -273,8 +357,8 @@ export function JamSandbox() {
         onConnectMidi={() => {
           void runtime.midi.connect()
         }}
-        onSelectMidiDevice={(deviceId) => {
-          runtime.midi.setSelectedDeviceId(deviceId)
+        onSetDeviceRole={(deviceId, role) => {
+          runtime.midi.setDeviceRole(deviceId, role)
         }}
         onStartLearn={(voice) => {
           runtime.midi.startMidiLearn(voice)

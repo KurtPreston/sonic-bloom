@@ -2,6 +2,7 @@ import {
   formatMidiNote,
   getNotesForVoice,
   type MidiAdapterState,
+  type MidiDeviceRole,
 } from '../input'
 import {
   DRUM_VOICES,
@@ -15,29 +16,33 @@ export interface ControlDrawerProps {
   readonly midiState: MidiAdapterState
   readonly clockSnapshot: ClockSnapshot
   readonly audioState: AudioContextState | 'uninitialized'
-  readonly audioMuted: boolean
+  readonly drumsMuted: boolean
+  readonly pianoMuted: boolean
   readonly onUnlockAudio: () => void
-  readonly onToggleMute: () => void
+  readonly onToggleDrumsMute: () => void
+  readonly onTogglePianoMute: () => void
   readonly onCalibrationChange: (offsetMs: number) => void
   readonly onConnectMidi: () => void
-  readonly onSelectMidiDevice: (deviceId: string) => void
+  readonly onSetDeviceRole: (deviceId: string, role: MidiDeviceRole) => void
   readonly onStartLearn: (voice: DrumVoice | null) => void
   readonly onResetMap: () => void
 }
 
-// Collapsible MIDI mapping, audio mode, and latency calibration drawer for P1 testing
+// Collapsible MIDI routing, pad mapping, audio mode, and latency calibration drawer for P1 testing
 export function ControlDrawer({
   open,
   onClose,
   midiState,
   clockSnapshot,
   audioState,
-  audioMuted,
+  drumsMuted,
+  pianoMuted,
   onUnlockAudio,
-  onToggleMute,
+  onToggleDrumsMute,
+  onTogglePianoMute,
   onCalibrationChange,
   onConnectMidi,
-  onSelectMidiDevice,
+  onSetDeviceRole,
   onStartLearn,
   onResetMap,
 }: ControlDrawerProps) {
@@ -71,10 +76,18 @@ export function ControlDrawer({
         <label className="checkbox-row">
           <input
             type="checkbox"
-            checked={audioMuted}
-            onChange={onToggleMute}
+            checked={drumsMuted}
+            onChange={onToggleDrumsMute}
           />
           <span>Mute software drums (use kit-local audio)</span>
+        </label>
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={pianoMuted}
+            onChange={onTogglePianoMute}
+          />
+          <span>Mute software piano (use keyboard-local audio)</span>
         </label>
         <div className="metric-grid">
           <div>
@@ -103,9 +116,9 @@ export function ControlDrawer({
         </label>
       </section>
 
-      {/* Web MIDI connection, device filter, and hi-hat pedal CC4 status */}
+      {/* Web MIDI connection, per-device instrument routing, and pedal status */}
       <section className="drawer-section">
-        <h3>Web MIDI</h3>
+        <h3>Web MIDI Devices</h3>
         <div className="row">
           <span className="status-text">Status: {midiState.status}</span>
           <button
@@ -120,28 +133,44 @@ export function ControlDrawer({
         {midiState.errorMessage && (
           <p className="error-note">{midiState.errorMessage}</p>
         )}
-        <label className="select-row">
-          <span>Input device</span>
-          <select
-            value={midiState.selectedDeviceId}
-            onChange={(e) => {
-              onSelectMidiDevice(e.target.value)
-            }}
-          >
-            <option value="all">
-              All MIDI inputs ({midiState.devices.length})
-            </option>
+        {midiState.devices.length === 0 ? (
+          <p className="hint-note">
+            No MIDI inputs detected. Connect a drum kit or MIDI keyboard and click
+            Connect MIDI.
+          </p>
+        ) : (
+          <div className="device-list">
             {midiState.devices.map((device) => (
-              <option key={device.id} value={device.id}>
-                {device.name}
-              </option>
+              <div key={device.id} className="device-row">
+                <div className="mapping-info">
+                  <strong>{device.name}</strong>
+                  <span className="mapping-notes">
+                    {device.manufacturer || 'USB MIDI'}
+                  </span>
+                </div>
+                <select
+                  aria-label={`Role for ${device.name}`}
+                  value={device.role}
+                  onChange={(e) => {
+                    onSetDeviceRole(device.id, e.target.value as MidiDeviceRole)
+                  }}
+                >
+                  <option value="auto">Auto (Ch10=Drums)</option>
+                  <option value="drums">Drums</option>
+                  <option value="piano">Piano / Keys</option>
+                  <option value="ignore">Ignore</option>
+                </select>
+              </div>
             ))}
-          </select>
-        </label>
+          </div>
+        )}
         {midiState.hiHatPedalCc4 !== null && (
           <p className="hint-note">
-            Hi-hat pedal CC4 detected: {midiState.hiHatPedalCc4} / 127
+            Hi-hat pedal CC4: {midiState.hiHatPedalCc4} / 127
           </p>
+        )}
+        {midiState.sustainPedalDown && (
+          <p className="hint-note">Piano sustain pedal (CC64): Down</p>
         )}
       </section>
 

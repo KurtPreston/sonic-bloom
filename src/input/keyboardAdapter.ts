@@ -86,6 +86,7 @@ export class KeyboardDrumAdapter {
     this.bus.emit({
       id: this.bus.allocateId(),
       kind: 'note-on',
+      instrument: 'drums',
       voice,
       velocity,
       source: 'keyboard',

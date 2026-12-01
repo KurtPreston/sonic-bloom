@@ -10,6 +10,7 @@ import {
   createDefaultMidiNoteMap,
   formatMidiNote,
   getNotesForVoice,
+  inferInstrumentForMidi,
   parseMidiMessage,
   resolveDrumVoice,
 } from './index'
@@ -89,6 +90,48 @@ describe('MIDI message parsing and drum mapping', () => {
     expect(updated[60]).toBe('snare')
     expect(getNotesForVoice(updated, 'snare')).toContain(60)
     expect(formatMidiNote(36)).toBe('36 (C2)')
+  })
+
+  it('infers drums vs piano from explicit device roles, MIDI channel 10, or device names', () => {
+    expect(
+      inferInstrumentForMidi({
+        role: 'auto',
+        deviceName: 'Keystation 61',
+        channel: 1,
+      }),
+    ).toBe('piano')
+
+    expect(
+      inferInstrumentForMidi({
+        role: 'auto',
+        deviceName: 'USB MIDI',
+        channel: 10,
+      }),
+    ).toBe('drums')
+
+    expect(
+      inferInstrumentForMidi({
+        role: 'auto',
+        deviceName: 'Roland TD-17',
+        channel: 1,
+      }),
+    ).toBe('drums')
+
+    expect(
+      inferInstrumentForMidi({
+        role: 'piano',
+        deviceName: 'Roland TD-17',
+        channel: 10,
+      }),
+    ).toBe('piano')
+
+    expect(
+      inferInstrumentForMidi({
+        role: 'ignore',
+        deviceName: 'Keystation 61',
+        channel: 1,
+      }),
+    ).toBeNull()
   })
 })
 

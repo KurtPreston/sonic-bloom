@@ -56,8 +56,38 @@ export interface VisualParticle {
   durationSec: number
 }
 
+export interface PianoNoteVisual {
+  readonly id: number
+  readonly midiNote: number
+  readonly x: number
+  readonly y: number
+  readonly color: string
+  readonly velocity: number
+  ageSec: number
+  keyHeld: boolean
+  releasedAgeSec: number | null
+}
+
 const MAX_EFFECTS = 120
 const MAX_PARTICLES = 320
+const MAX_PIANO_NOTES = 64
+const PIANO_RELEASE_SEC = 0.65
+
+// Map MIDI pitch (C2=36 .. C6=84) to a normalized stage coordinate and luminous color
+function pianoVisualMetrics(midiNote: number): {
+  x: number
+  y: number
+  color: string
+} {
+  const clamped = Math.max(24, Math.min(96, midiNote))
+  const norm = (clamped - 24) / (96 - 24)
+  const x = 0.08 + norm * 0.84
+  const y = 0.72 - norm * 0.46
+  // Sweep hue from deep azure in the bass through teal/emerald to warm gold-rose in treble
+  const hue = Math.round(215 - norm * 165 + 360) % 360
+  const color = `hsl(${hue}, 88%, 68%)`
+  return { x, y, color }
+}
 
 function effectKindForVoice(voice: DrumVoice): EffectKind {
   switch (voice) {
@@ -102,16 +132,23 @@ function durationForVoice(voice: DrumVoice, velocity: number): number {
   }
 }
 
-// Headless simulation state for the dormant-to-awakened drum stage
+// Headless simulation state for the dormant-to-awakened drum and piano stage
 export class VisualStageState {
   effects: VisualEffect[] = []
   particles: VisualParticle[] = []
+  pianoNotes: PianoNoteVisual[] = []
+  sustainDown = false
   bloomEnergy = 0
   groundPulse = 0
   private nextId = 1
 
-  // Ingest a normalized performance event and spawn voice-specific visual geometry
+  // Ingest a normalized performance event and spawn drum or piano visual geometry
   handleEvent(event: PerformanceEvent): void {
+    if (event.instrument === 'piano') {
+      this.handlePianoEvent(event)
+      return
+    }
+
     if (event.kind !== 'note-on' || !event.voice) {
       return
     }
@@ -157,12 +194,99 @@ export class VisualStageState {
     this.spawnParticles({ origin, color, velocity, voice })
   }
 
-  // Advance simulation time and prune expired effects and particles
+  private handlePianoEvent(event: PerformanceEvent): void {
+    if (event.kind === 'sustain') {
+      const pressed = Boolean(event.sustainPressed)
+      this.sustainDown = pressed
+      if (!pressed) {
+        for (const note of this.pianoNotes) {
+          if (!note.keyHeld && note.releasedAgeSec === null) {
+            note.releasedAgeSec = 0
+          }
+        }
+      }
+      return
+    }
+
+    const midiNote = event.midiNote
+    if (midiNote === undefined) {
+      return
+    }
+
+    if (event.kind === 'note-off') {
+      for (const note of this.pianoNotes) {
+        if (note.midiNote === midiNote && note.keyHeld) {
+          note.keyHeld = false
+          if (!this.sustainDown && note.releasedAgeSec === null) {
+            note.releasedAgeSec = 0
+          }
+        }
+      }
+      return
+    }
+
+    const velocity = Math.max(0.12, normalizeVelocity(event.velocity))
+    const metrics = pianoVisualMetrics(midiNote)
+
+    // Release any lingering visual for the same pitch before creating the fresh strike
+    for (const existing of this.pianoNotes) {
+      if (existing.midiNote === midiNote && existing.releasedAgeSec === null) {
+        existing.keyHeld = false
+        existing.releasedAgeSec = 0
+      }
+    }
+
+    this.bloomEnergy = Math.min(1, this.bloomEnergy + 0.08 + velocity * 0.14)
+    this.pianoNotes.push({
+      id: this.nextId,
+      midiNote,
+      x: metrics.x,
+      y: metrics.y,
+      color: metrics.color,
+      velocity,
+      ageSec: 0,
+      keyHeld: true,
+      releasedAgeSec: null,
+    })
+    this.nextId += 1
+
+    if (this.pianoNotes.length > MAX_PIANO_NOTES) {
+      this.pianoNotes.splice(0, this.pianoNotes.length - MAX_PIANO_NOTES)
+    }
+
+    // Spawn rising harmonic motes on key strike
+    const count = Math.round(4 + velocity * 6)
+    for (let i = 0; i < count; i += 1) {
+      this.particles.push({
+        x: metrics.x + (Math.random() - 0.5) * 0.02,
+        y: metrics.y,
+        vx: (Math.random() - 0.5) * 0.04,
+        vy: -(0.06 + Math.random() * 0.16) * (0.6 + velocity * 0.7),
+        size: 1.6 + velocity * 2.4,
+        color: metrics.color,
+        ageSec: 0,
+        durationSec: 0.45 + Math.random() * 0.45,
+      })
+    }
+
+    if (this.particles.length > MAX_PARTICLES) {
+      this.particles.splice(0, this.particles.length - MAX_PARTICLES)
+    }
+  }
+
+  // Advance simulation time and prune expired effects, piano ribbons, and particles
   step(dtSec: number): void {
     const dt = Math.max(0, Math.min(0.1, dtSec))
 
-    // Gently return toward dormant state during silence
-    this.bloomEnergy = Math.max(0, this.bloomEnergy - dt * 0.24)
+    // Held piano notes keep the world gently awakened while sustaining
+    const hasSustainedPiano = this.pianoNotes.some(
+      (note) => note.releasedAgeSec === null,
+    )
+    const decayRate = hasSustainedPiano ? 0.06 : 0.24
+    this.bloomEnergy = Math.max(
+      hasSustainedPiano ? 0.25 : 0,
+      this.bloomEnergy - dt * decayRate,
+    )
     this.groundPulse = Math.max(0, this.groundPulse - dt * 3.4)
 
     for (let i = this.effects.length - 1; i >= 0; i -= 1) {
@@ -171,6 +295,20 @@ export class VisualStageState {
       effect.ageSec += dt * rate
       if (effect.ageSec >= effect.durationSec) {
         this.effects.splice(i, 1)
+      }
+    }
+
+    for (let i = this.pianoNotes.length - 1; i >= 0; i -= 1) {
+      const note = this.pianoNotes[i]
+      note.ageSec += dt
+      if (note.releasedAgeSec !== null) {
+        note.releasedAgeSec += dt
+        if (note.releasedAgeSec >= PIANO_RELEASE_SEC) {
+          this.pianoNotes.splice(i, 1)
+        }
+      } else if (note.ageSec > 6) {
+        // Gentle safety fade for very long held notes
+        note.releasedAgeSec = 0
       }
     }
 
