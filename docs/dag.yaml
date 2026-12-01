@@ -80,7 +80,7 @@ nodes:
     wave: 1
     type: implementation
     title: Integrate free-play jam sandbox with diagnostics and calibration UI
-    status: planned
+    status: done
     depends_on: [A1, A2, A3]
     deliverables:
       - Full-stage Jam Sandbox wired to MIDI, keyboard, and on-screen pads
@@ -95,7 +95,7 @@ nodes:
     wave: 1
     type: playtest
     title: Human instrument playtest
-    status: planned
+    status: ready
     depends_on: [A4]
     requires_human_approval: true
     hypotheses:
