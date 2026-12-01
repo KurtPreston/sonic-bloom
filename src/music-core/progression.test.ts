@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import {
+  ECHO_SENTINEL_SONG,
+  HORIZON_BLOOM_SONG,
+  SectionTracker,
+  TIMING_WINDOW_PRESETS,
+} from './index'
+
+describe('SectionTracker', () => {
+  it('advances from 1-bar to 2-bar section when phrase accuracy clears threshold', () => {
+    const tracker = new SectionTracker({
+      chart: HORIZON_BLOOM_SONG,
+      windows: TIMING_WINDOW_PRESETS.standard,
+    })
+
+    const firstSection = tracker.getActiveRun().section
+    expect(firstSection.measures).toBe(1)
+
+    // Hit every expected note in section 1 on time
+    for (const note of firstSection.expectedDrums) {
+      const res = tracker.evaluateHit({
+        voice: note.voice,
+        rawBeat: note.beat,
+        bpm: 84,
+      })
+      expect(res.grade).toBe('perfect')
+    }
+
+    const { outcome } = tracker.advance({ rawBeat: 4.01, bpm: 84 })
+    expect(outcome?.status).toBe('passed')
+    expect(outcome?.accuracyPct).toBe(100)
+    expect(outcome?.nextSectionMeasures).toBe(2)
+
+    const snap = tracker.getSnapshot()
+    expect(snap.sectionIndex).toBe(1)
+    expect(snap.sectionMeasures).toBe(2)
+    expect(snap.attemptNumber).toBe(1)
+    expect(snap.completedSections).toEqual([0])
+  })
+
+  it('retries the same section when accuracy falls below threshold and increments attempt', () => {
+    const tracker = new SectionTracker({
+      chart: HORIZON_BLOOM_SONG,
+      windows: TIMING_WINDOW_PRESETS.standard,
+    })
+
+    // Only hit 1 of 4 notes (25% < 70%)
+    tracker.evaluateHit({ voice: 'kick', rawBeat: 0, bpm: 84 })
+    const { misses, outcome } = tracker.advance({ rawBeat: 4.02, bpm: 84 })
+
+    expect(misses.length).toBe(3)
+    expect(outcome?.status).toBe('retrying')
+    expect(outcome?.accuracyPct).toBe(25)
+    expect(outcome?.requiredPct).toBe(70)
+
+    const snap = tracker.getSnapshot()
+    expect(snap.sectionIndex).toBe(0)
+    expect(snap.attemptNumber).toBe(2)
+    expect(snap.sectionStartBeat).toBe(4)
+    expect(snap.sectionEndBeat).toBe(8)
+  })
+
+  it('escalates Boss Echo from 1-bar to 2-bar to 4-bar phrases and completes the song', () => {
+    const tracker = new SectionTracker({
+      chart: ECHO_SENTINEL_SONG,
+      windows: TIMING_WINDOW_PRESETS.generous,
+    })
+
+    const expectedPhraseMeasures = [1, 1, 2, 4]
+    let lastOutcomeStatus: string | undefined
+
+    for (let i = 0; i < ECHO_SENTINEL_SONG.sections.length; i += 1) {
+      const run = tracker.getActiveRun()
+      expect(run.section.phraseMeasures).toBe(expectedPhraseMeasures[i])
+
+      for (const note of run.section.expectedDrums) {
+        if (note.role === 'boss') {
+          continue
+        }
+        const res = tracker.evaluateHit({
+          voice: note.voice,
+          rawBeat: run.startBeat + note.beat,
+          bpm: 82,
+        })
+        expect(res.grade).toBe('perfect')
+      }
+
+      const { outcome } = tracker.advance({
+        rawBeat: run.endBeat + 0.01,
+        bpm: 82,
+      })
+      lastOutcomeStatus = outcome?.status
+    }
+
+    expect(lastOutcomeStatus).toBe('song-complete')
+    expect(tracker.getSnapshot().songCompleted).toBe(true)
+    expect(tracker.getSnapshot().completedSections).toEqual([0, 1, 2, 3])
+  })
+})

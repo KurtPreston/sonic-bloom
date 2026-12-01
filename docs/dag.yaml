@@ -198,10 +198,42 @@ nodes:
       - At least one gameplay mode motivates voluntary repeated attempts
       - Spatial cues and world visuals work together legibly
 
+  - id: C1
+    wave: 3
+    type: implementation
+    title: Multi-section song charts and deterministic Pass/Retry phrase tracker
+    status: done
+    depends_on: [P2]
+    deliverables:
+      - Progressive Traversal and Boss Echo song charts (1 -> 2 -> 4 -> 8 bar sections)
+      - Deterministic SectionTracker evaluating per-section accuracy with explicit pass/retry outcomes
+      - Headless unit tests covering pass advancement, retry loops, and song completion
+
+  - id: C2
+    wave: 3
+    type: implementation
+    title: Musical crescendo backing layers and phrase transition stingers
+    status: planned
+    depends_on: [C1]
+    deliverables:
+      - Intensity-layered Web Audio backing (warm pulse -> full chords -> arpeggio -> climax shimmer)
+      - Uplifting pass stinger and gentle retry audio cue
+
+  - id: C3
+    wave: 3
+    type: implementation
+    title: Song progress bar, explicit Pass/Retry banners, and escalating visuals
+    status: planned
+    depends_on: [C1, C2]
+    deliverables:
+      - Segmented Song Progress Bar with proportional bar widths and live playhead
+      - Explicit ADVANCING vs RETRYING status indicator and animated canvas phrase banners
+      - Escalating multi-bar Boss Echo phases and Traversal section gates with crescendo sky glow
+
   - id: P3
     wave: 3
     type: playtest
-    title: Musical world and MIDI import playtest (Wave 3 gate)
+    title: Song progression, crescendo, and phrase-gate playtest (Wave 3 gate)
     status: planned
-    depends_on: [P2]
+    depends_on: [C3]
     requires_human_approval: true
