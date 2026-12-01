@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  renderBossArena,
+  renderSpatialKitCues,
+  renderTraversalWorld,
+  type ExperienceMode,
+  type GameSessionSnapshot,
+} from '../game'
 import { formatMidiNote, type MidiAdapterState } from '../input'
 import {
   DRUM_VOICES,
@@ -7,6 +14,7 @@ import {
 } from '../music-core'
 import { renderStage } from '../visual'
 import { ControlDrawer } from './ControlDrawer'
+import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 
 function formatKeyHint(code: string): string {
@@ -51,8 +59,20 @@ export function JamSandbox() {
   const [clockSnapshot, setClockSnapshot] = useState<ClockSnapshot>(
     runtime.clock.now(),
   )
+  const [gameSnapshot, setGameSnapshot] = useState<GameSessionSnapshot>(
+    runtime.game.getSnapshot(),
+  )
   const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
   const [hitCount, setHitCount] = useState(0)
+
+  const syncGameSnapshot = () => {
+    setGameSnapshot(runtime.game.getSnapshot())
+  }
+
+  const handleModeChange = (mode: ExperienceMode) => {
+    runtime.game.setMode(mode)
+    syncGameSnapshot()
+  }
 
   const handleUnlockAudio = async () => {
     await runtime.unlockAudio()
@@ -89,12 +109,21 @@ export function JamSandbox() {
 
     let rafId = 0
     let lastFrameMs = performance.now()
+    let hudSyncAccumulator = 0
 
     const renderLoop = (nowMs: number) => {
       const dtSec = (nowMs - lastFrameMs) / 1000
       lastFrameMs = nowMs
 
       runtime.stage.step(dtSec)
+      runtime.game.step(dtSec)
+
+      // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
+      hudSyncAccumulator += dtSec
+      if (hudSyncAccumulator >= 0.08 && runtime.game.getMode() !== 'jam') {
+        hudSyncAccumulator = 0
+        setGameSnapshot(runtime.game.getSnapshot())
+      }
 
       const canvas = canvasRef.current
       if (canvas) {
@@ -110,12 +139,45 @@ export function JamSandbox() {
         if (ctx) {
           ctx.save()
           ctx.scale(dpr, dpr)
-          renderStage({
-            ctx,
-            width: rect.width,
-            height: rect.height,
-            state: runtime.stage,
-          })
+          const mode = runtime.game.getMode()
+          if (mode === 'jam') {
+            renderStage({
+              ctx,
+              width: rect.width,
+              height: rect.height,
+              state: runtime.stage,
+            })
+          } else {
+            const rawBeat = runtime.game.transport.getRawBeat(
+              runtime.clock.now().audioTimeSec,
+            )
+            if (mode === 'traversal') {
+              renderTraversalWorld({
+                ctx,
+                width: rect.width,
+                height: rect.height,
+                session: runtime.game,
+                rawBeat,
+              })
+            } else {
+              renderBossArena({
+                ctx,
+                width: rect.width,
+                height: rect.height,
+                session: runtime.game,
+                rawBeat,
+              })
+            }
+            if (runtime.game.getShowSpatialCues()) {
+              renderSpatialKitCues({
+                ctx,
+                width: rect.width,
+                height: rect.height,
+                session: runtime.game,
+                rawBeat,
+              })
+            }
+          }
           ctx.restore()
         }
       }
@@ -160,7 +222,30 @@ export function JamSandbox() {
       <header className="top-bar">
         <div className="brand">
           <span className="brand-title">Sonic Bloom</span>
-          <span className="brand-tag">Wave 1 · Jam Sandbox</span>
+          <div className="mode-switcher" role="tablist" aria-label="Experience mode">
+            {(
+              [
+                ['jam', 'Jam'],
+                ['traversal', 'Traversal'],
+                ['boss', 'Boss Echo'],
+              ] as const
+            ).map(([modeId, label]) => (
+              <button
+                key={modeId}
+                type="button"
+                role="tab"
+                aria-selected={gameSnapshot.mode === modeId}
+                className={
+                  gameSnapshot.mode === modeId ? 'pill pill-ok' : 'pill'
+                }
+                onClick={() => {
+                  handleModeChange(modeId)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="top-actions">
@@ -212,8 +297,51 @@ export function JamSandbox() {
         </div>
       </header>
 
-      {/* Initial quiet prompt before first hit */}
-      {hitCount === 0 && (
+      {/* Wave 2 Gameplay HUD for Traversal and Boss Echo */}
+      <GameHud
+        snapshot={gameSnapshot}
+        onPlayOrRestart={() => {
+          void handleUnlockAudio().then(() => {
+            runtime.game.restart()
+            syncGameSnapshot()
+          })
+        }}
+        onStop={() => {
+          runtime.game.stop()
+          syncGameSnapshot()
+        }}
+        onBpmChange={(bpm) => {
+          runtime.game.setBpm(bpm)
+          syncGameSnapshot()
+        }}
+        onFixtureChange={(fixtureId) => {
+          runtime.game.setTraversalFixture(fixtureId)
+          syncGameSnapshot()
+        }}
+        onTimingChange={(preset) => {
+          runtime.game.setTimingPreset(preset)
+          syncGameSnapshot()
+        }}
+        onPolicyChange={(policy) => {
+          runtime.game.setPolicy(policy)
+          syncGameSnapshot()
+        }}
+        onToggleCues={() => {
+          runtime.game.setShowSpatialCues(!runtime.game.getShowSpatialCues())
+          syncGameSnapshot()
+        }}
+        onToggleChords={() => {
+          runtime.game.setChordsEnabled(!runtime.backing.isChordsEnabled())
+          syncGameSnapshot()
+        }}
+        onToggleClick={() => {
+          runtime.game.setClickEnabled(!runtime.backing.isClickEnabled())
+          syncGameSnapshot()
+        }}
+      />
+
+      {/* Initial quiet prompt before first hit in Jam mode */}
+      {gameSnapshot.mode === 'jam' && hitCount === 0 && (
         <div className="dormant-prompt" aria-live="polite">
           <h1>Play to awaken the world</h1>
           <p>

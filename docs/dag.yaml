@@ -175,7 +175,7 @@ nodes:
     wave: 2
     type: implementation
     title: Integrate Wave 2 modes with shared transport, scorer, cues, and tuning controls
-    status: planned
+    status: done
     depends_on: [B2, B3, B4, B5]
     deliverables:
       - Mode switcher for Jam, Traversal, and Boss Echo
@@ -185,7 +185,7 @@ nodes:
     wave: 2
     type: playtest
     title: Comparative gameplay playtest (Wave 2 gate)
-    status: planned
+    status: ready
     depends_on: [B6]
     requires_human_approval: true
     hypotheses:

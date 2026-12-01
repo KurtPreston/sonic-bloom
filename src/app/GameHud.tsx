@@ -1,0 +1,191 @@
+import type { GameSessionSnapshot } from '../game'
+import {
+  TRAVERSAL_FIXTURES,
+  computeAccuracyPercent,
+  type ConsequencePolicyId,
+  type TimingPresetId,
+} from '../music-core'
+
+export interface GameHudProps {
+  readonly snapshot: GameSessionSnapshot
+  readonly onPlayOrRestart: () => void
+  readonly onStop: () => void
+  readonly onBpmChange: (bpm: number) => void
+  readonly onFixtureChange: (fixtureId: string) => void
+  readonly onTimingChange: (preset: TimingPresetId) => void
+  readonly onPolicyChange: (policy: ConsequencePolicyId) => void
+  readonly onToggleCues: () => void
+  readonly onToggleChords: () => void
+  readonly onToggleClick: () => void
+}
+
+// Floating gameplay HUD and live P2 tuning strip for Traversal and Boss Echo modes
+export function GameHud({
+  snapshot,
+  onPlayOrRestart,
+  onStop,
+  onBpmChange,
+  onFixtureChange,
+  onTimingChange,
+  onPolicyChange,
+  onToggleCues,
+  onToggleChords,
+  onToggleClick,
+}: GameHudProps) {
+  if (snapshot.mode === 'jam') {
+    return null
+  }
+
+  const accuracy = computeAccuracyPercent(snapshot.stats)
+  const energyPct = Math.round(snapshot.stats.energy * 100)
+
+  return (
+    <>
+      <section className="game-hud" aria-label="Gameplay controls and metrics">
+        {/* Transport + live score, streak, accuracy, and energy */}
+        <div className="game-hud-row">
+          <div className="hud-controls">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={onPlayOrRestart}
+            >
+              {snapshot.running ? 'Restart' : 'Start Run'}
+            </button>
+            {snapshot.running && (
+              <button type="button" className="btn-ghost" onClick={onStop}>
+                Stop
+              </button>
+            )}
+          </div>
+
+          <div className="hud-stats">
+            <span>
+              Score <strong>{snapshot.stats.score}</strong>
+            </span>
+            <span>
+              Streak <strong>{snapshot.stats.streak}</strong>
+            </span>
+            <span>
+              Acc <strong>{accuracy}%</strong>
+            </span>
+            <span className="energy-wrap">
+              Energy
+              <span className="energy-bar">
+                <span
+                  className="energy-fill"
+                  style={{ width: `${energyPct}%` }}
+                />
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* Live P2 experiment parameters: BPM, groove, timing window, consequence policy, toggles */}
+        <div className="game-hud-row hud-tuning">
+          <label className="hud-field">
+            <span>BPM {snapshot.bpm}</span>
+            <input
+              type="range"
+              min={60}
+              max={120}
+              step={2}
+              value={snapshot.bpm}
+              onChange={(e) => {
+                onBpmChange(Number(e.target.value))
+              }}
+            />
+          </label>
+
+          {snapshot.mode === 'traversal' && (
+            <label className="hud-field">
+              <span>Groove</span>
+              <select
+                value={snapshot.fixtureId}
+                onChange={(e) => {
+                  onFixtureChange(e.target.value)
+                }}
+              >
+                {TRAVERSAL_FIXTURES.map((fixture) => (
+                  <option key={fixture.id} value={fixture.id}>
+                    {fixture.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label className="hud-field">
+            <span>Window</span>
+            <select
+              value={snapshot.timingPreset}
+              onChange={(e) => {
+                onTimingChange(e.target.value as TimingPresetId)
+              }}
+            >
+              <option value="generous">Generous (145ms)</option>
+              <option value="standard">Standard (105ms)</option>
+              <option value="tight">Tight (75ms)</option>
+            </select>
+          </label>
+
+          <label className="hud-field">
+            <span>Policy</span>
+            <select
+              value={snapshot.policy}
+              onChange={(e) => {
+                onPolicyChange(e.target.value as ConsequencePolicyId)
+              }}
+            >
+              <option value="flow">Flow (No Fail)</option>
+              <option value="energy">Energy (Recover)</option>
+              <option value="challenge">Challenge (Fail/Retry)</option>
+            </select>
+          </label>
+
+          <div className="hud-toggles">
+            <button
+              type="button"
+              className={snapshot.showSpatialCues ? 'pill pill-ok' : 'pill'}
+              onClick={onToggleCues}
+            >
+              Cues
+            </button>
+            <button
+              type="button"
+              className={snapshot.chordsEnabled ? 'pill pill-ok' : 'pill'}
+              onClick={onToggleChords}
+            >
+              Chords
+            </button>
+            <button
+              type="button"
+              className={snapshot.clickEnabled ? 'pill pill-ok' : 'pill'}
+              onClick={onToggleClick}
+            >
+              Click
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Instant retry overlay when Challenge mode energy depletes */}
+      {snapshot.stats.failed && (
+        <div className="fail-overlay" role="alert">
+          <h2>World Dormant</h2>
+          <p>
+            Score {snapshot.stats.score} · Best Streak {snapshot.stats.bestStreak}{' '}
+            · Accuracy {accuracy}%
+          </p>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onPlayOrRestart}
+          >
+            Quick Retry
+          </button>
+        </div>
+      )}
+    </>
+  )
+}

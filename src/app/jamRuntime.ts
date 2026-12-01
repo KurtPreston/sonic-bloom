@@ -1,8 +1,10 @@
 import {
+  WebAudioBackingEngine,
   WebAudioClock,
   WebAudioDrumEngine,
   WebAudioPianoEngine,
 } from '../audio'
+import { GameSession } from '../game'
 import { KeyboardDrumAdapter, WebMidiAdapter } from '../input'
 import {
   PerformanceEventBus,
@@ -11,12 +13,14 @@ import {
 } from '../music-core'
 import { VisualStageState } from '../visual'
 
-// Owns the Wave 1 audio, input, event bus, and visual stage outside React state
+// Owns the Wave 1 & Wave 2 audio, input, transport, judgment, and visual state outside React
 export class JamRuntime {
   readonly bus = new PerformanceEventBus(100)
   readonly clock = new WebAudioClock()
   readonly drums: WebAudioDrumEngine
   readonly piano: WebAudioPianoEngine
+  readonly backing: WebAudioBackingEngine
+  readonly game: GameSession
   readonly midi: WebMidiAdapter
   readonly keyboard: KeyboardDrumAdapter
   readonly stage = new VisualStageState()
@@ -25,6 +29,8 @@ export class JamRuntime {
   constructor() {
     this.drums = new WebAudioDrumEngine(this.clock)
     this.piano = new WebAudioPianoEngine(this.clock)
+    this.backing = new WebAudioBackingEngine(this.clock)
+    this.game = new GameSession({ clock: this.clock, backing: this.backing })
     this.midi = new WebMidiAdapter({ bus: this.bus, clock: this.clock })
     this.keyboard = new KeyboardDrumAdapter({ bus: this.bus, clock: this.clock })
   }
@@ -42,6 +48,7 @@ export class JamRuntime {
   stop(): void {
     this.keyboard.detach()
     this.piano.releaseAll()
+    this.game.stop()
     if (this.unsubscribeBus) {
       this.unsubscribeBus()
       this.unsubscribeBus = null
@@ -49,7 +56,11 @@ export class JamRuntime {
   }
 
   async unlockAudio(): Promise<void> {
-    await Promise.all([this.drums.unlock(), this.piano.unlock()])
+    await Promise.all([
+      this.drums.unlock(),
+      this.piano.unlock(),
+      this.backing.unlock(),
+    ])
   }
 
   // Trigger a drum hit from an on-screen pad or test button
@@ -130,5 +141,6 @@ export class JamRuntime {
     }
     this.drums.trigger({ voice: event.voice, velocity: event.velocity })
     this.stage.handleEvent(event)
+    this.game.handlePerformanceEvent(event)
   }
 }
