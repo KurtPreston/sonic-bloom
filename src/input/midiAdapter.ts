@@ -30,6 +30,13 @@ export type MidiAdapterStatus =
   | 'denied'
   | 'error'
 
+export interface RawMidiLogEntry {
+  readonly id: number
+  readonly deviceName: string
+  readonly hex: string
+  readonly summary: string
+}
+
 export interface MidiAdapterState {
   readonly status: MidiAdapterStatus
   readonly errorMessage: string | null
@@ -39,6 +46,8 @@ export interface MidiAdapterState {
   readonly learnTarget: DrumVoice | null
   readonly hiHatPedalCc4: number | null
   readonly sustainPedalDown: boolean
+  readonly rawLog: readonly RawMidiLogEntry[]
+  readonly rawMessageCount: number
 }
 
 export interface WebMidiAdapterOptions {
@@ -51,6 +60,13 @@ type StateListener = (state: MidiAdapterState) => void
 
 const HI_HAT_PEDAL_CC = 4
 const SUSTAIN_PEDAL_CC = 64
+const MAX_RAW_LOG = 6
+
+function formatMidiHex(data: Uint8Array): string {
+  return Array.from(data)
+    .map((byte) => byte.toString(16).toUpperCase().padStart(2, '0'))
+    .join(' ')
+}
 
 // Web MIDI input adapter supporting hot-plugging, configurable maps, MIDI Learn, and CC4 hi-hat
 export class WebMidiAdapter {
@@ -60,6 +76,7 @@ export class WebMidiAdapter {
   private attachedInputs = new Map<string, MIDIInput>()
   private listeners = new Set<StateListener>()
   private state: MidiAdapterState
+  private nextRawLogId = 1
 
   constructor({ bus, clock, initialNoteMap }: WebMidiAdapterOptions) {
     this.bus = bus
@@ -79,6 +96,8 @@ export class WebMidiAdapter {
       learnTarget: null,
       hiHatPedalCc4: null,
       sustainPedalDown: false,
+      rawLog: [],
+      rawMessageCount: 0,
     }
   }
 
@@ -217,12 +236,39 @@ export class WebMidiAdapter {
     }
 
     const parsed = parseMidiMessage(data)
+    const deviceName = input.name || 'MIDI Device'
+
+    // Record non-realtime MIDI traffic in the live raw monitor (ignore 0xF8 clock / 0xFE active sensing spam)
+    const statusByte = data[0] ?? 0
+    if (statusByte !== 0xf8 && statusByte !== 0xfe) {
+      const summary =
+        parsed.kind === 'note-on'
+          ? `NoteOn ch${parsed.channel} #${parsed.note} v${parsed.velocity}`
+          : parsed.kind === 'note-off'
+            ? `NoteOff ch${parsed.channel} #${parsed.note}`
+            : parsed.kind === 'control-change'
+              ? `CC${parsed.controller} ch${parsed.channel} =${parsed.value}`
+              : `Status 0x${statusByte.toString(16).toUpperCase()}`
+
+      const entry: RawMidiLogEntry = {
+        id: this.nextRawLogId,
+        deviceName,
+        hex: formatMidiHex(data),
+        summary,
+      }
+      this.nextRawLogId += 1
+      const rawLog = [entry, ...this.state.rawLog].slice(0, MAX_RAW_LOG)
+      this.updateState({
+        rawLog,
+        rawMessageCount: this.state.rawMessageCount + 1,
+      })
+    }
+
     if (parsed.kind === 'other') {
       return
     }
 
     const role = this.state.deviceRoles[input.id] ?? 'auto'
-    const deviceName = input.name || 'MIDI Device'
     const instrument = inferInstrumentForMidi({
       role,
       deviceName,

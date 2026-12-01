@@ -172,6 +172,29 @@ export function ControlDrawer({
         {midiState.sustainPedalDown && (
           <p className="hint-note">Piano sustain pedal (CC64): Down</p>
         )}
+
+        <div className="raw-midi-box">
+          <div className="raw-midi-title">
+            Live MIDI Monitor ({midiState.rawMessageCount} msgs)
+          </div>
+          {midiState.rawLog.length === 0 ? (
+            <div className="raw-midi-empty">
+              No MIDI messages received yet. Strike a pad or key to verify
+              signal.
+            </div>
+          ) : (
+            <div className="raw-midi-list">
+              {midiState.rawLog.map((entry) => (
+                <div key={entry.id} className="raw-midi-row">
+                  <span className="raw-midi-summary">{entry.summary}</span>
+                  <span className="raw-midi-meta">
+                    {entry.deviceName} · {entry.hex}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* MIDI Learn and pad note mapping table */}
