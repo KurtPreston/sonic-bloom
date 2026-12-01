@@ -31,6 +31,7 @@ export class BeatTransport {
   private loopBeats: number
   private countInBeats: number
   private running = false
+  private paused = false
   private anchorAudioTimeSec = 0
   private anchorBeat = 0
 
@@ -62,6 +63,10 @@ export class BeatTransport {
     return this.running
   }
 
+  isPaused(): boolean {
+    return this.paused
+  }
+
   setLoopBeats(loopBeats: number): void {
     this.loopBeats = Math.max(4, loopBeats)
   }
@@ -73,13 +78,35 @@ export class BeatTransport {
   // Start or restart from the beginning of the count-in at the given audio clock timestamp
   start(audioTimeSec: number): void {
     this.running = true
+    this.paused = false
     this.anchorAudioTimeSec = audioTimeSec
     this.anchorBeat = -this.countInBeats
+  }
+
+  // Freeze playback at the current beat position so the app can idle while unfocused
+  pause(audioTimeSec: number): void {
+    if (!this.running) {
+      return
+    }
+    this.anchorBeat = this.getRawBeat(audioTimeSec)
+    this.running = false
+    this.paused = true
+  }
+
+  // Resume playback from the frozen beat position at the given audio clock timestamp
+  resume(audioTimeSec: number): void {
+    if (!this.paused) {
+      return
+    }
+    this.anchorAudioTimeSec = audioTimeSec
+    this.running = true
+    this.paused = false
   }
 
   // Stop playback and reset to pre-count-in
   stop(): void {
     this.running = false
+    this.paused = false
     this.anchorAudioTimeSec = 0
     this.anchorBeat = -this.countInBeats
   }

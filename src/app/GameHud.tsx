@@ -9,6 +9,8 @@ import {
 export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
   readonly onPlayOrRestart: () => void
+  readonly onPause: () => void
+  readonly onResume: () => void
   readonly onStop: () => void
   readonly onBpmChange: (bpm: number) => void
   readonly onFixtureChange: (fixtureId: string) => void
@@ -23,6 +25,8 @@ export interface GameHudProps {
 export function GameHud({
   snapshot,
   onPlayOrRestart,
+  onPause,
+  onResume,
   onStop,
   onBpmChange,
   onFixtureChange,
@@ -50,9 +54,19 @@ export function GameHud({
               className="btn-primary"
               onClick={onPlayOrRestart}
             >
-              {snapshot.running ? 'Restart' : 'Start Run'}
+              {snapshot.running || snapshot.paused ? 'Restart' : 'Start Run'}
             </button>
             {snapshot.running && (
+              <button type="button" className="btn-ghost" onClick={onPause}>
+                Pause
+              </button>
+            )}
+            {snapshot.paused && (
+              <button type="button" className="btn-primary" onClick={onResume}>
+                Resume
+              </button>
+            )}
+            {(snapshot.running || snapshot.paused) && (
               <button type="button" className="btn-ghost" onClick={onStop}>
                 Stop
               </button>
@@ -168,6 +182,26 @@ export function GameHud({
           </div>
         </div>
       </section>
+
+      {/* Pause overlay when window loses focus or player pauses */}
+      {snapshot.paused && !snapshot.stats.failed && (
+        <div className="pause-overlay" role="dialog" aria-label="Game paused">
+          <h2>Paused</h2>
+          <p>Session idled while unfocused — ready when you are.</p>
+          <div className="hud-controls">
+            <button type="button" className="btn-primary" onClick={onResume}>
+              Resume
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onPlayOrRestart}
+            >
+              Restart
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Instant retry overlay when Challenge mode energy depletes */}
       {snapshot.stats.failed && (

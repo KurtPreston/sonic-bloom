@@ -41,6 +41,28 @@ describe('BeatTransport', () => {
     expect(afterChange.rawBeat).toBeCloseTo(6, 5)
     expect(afterChange.measure).toBe(2)
   })
+
+  it('freezes beat position while paused and resumes cleanly after arbitrary idle time', () => {
+    const transport = new BeatTransport({
+      bpm: 120,
+      beatsPerMeasure: 4,
+      loopBeats: 16,
+      countInBeats: 4,
+    })
+
+    transport.start(10)
+    // At t=13s (2 beats/sec), rawBeat = 2
+    transport.pause(13)
+    expect(transport.isRunning()).toBe(false)
+    expect(transport.isPaused()).toBe(true)
+    expect(transport.getRawBeat(50)).toBeCloseTo(2, 5)
+
+    // Resume 40 seconds later; beat should still start at 2 and advance normally
+    transport.resume(53)
+    expect(transport.isRunning()).toBe(true)
+    expect(transport.isPaused()).toBe(false)
+    expect(transport.getRawBeat(54)).toBeCloseTo(4, 5)
+  })
 })
 
 describe('OnsetJudge', () => {

@@ -150,7 +150,8 @@ body,
   font-size: 0.76rem;
 }
 
-.fail-overlay {
+.fail-overlay,
+.pause-overlay {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -165,6 +166,21 @@ body,
   flex-direction: column;
   align-items: center;
   gap: 10px;
+}
+
+.pause-overlay {
+  border-color: rgba(125, 211, 252, 0.55);
+}
+
+.pause-overlay h2 {
+  margin: 0;
+  color: #bae6fd;
+}
+
+.pause-overlay p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #cbd5e1;
 }
 
 .fail-overlay h2 {

@@ -110,9 +110,13 @@ export function JamSandbox() {
     let rafId = 0
     let lastFrameMs = performance.now()
     let hudSyncAccumulator = 0
+    let loopActive = true
 
     const renderLoop = (nowMs: number) => {
-      const dtSec = (nowMs - lastFrameMs) / 1000
+      if (!loopActive) {
+        return
+      }
+      const dtSec = Math.min(0.1, (nowMs - lastFrameMs) / 1000)
       lastFrameMs = nowMs
 
       runtime.stage.step(dtSec)
@@ -185,10 +189,59 @@ export function JamSandbox() {
       rafId = window.requestAnimationFrame(renderLoop)
     }
 
-    rafId = window.requestAnimationFrame(renderLoop)
+    const startRenderLoop = () => {
+      if (loopActive && rafId !== 0) {
+        return
+      }
+      loopActive = true
+      lastFrameMs = performance.now()
+      rafId = window.requestAnimationFrame(renderLoop)
+    }
+
+    // Idle the animation loop and auto-pause active runs whenever the window loses focus
+    const handleUnfocus = () => {
+      loopActive = false
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      runtime.piano.releaseAll()
+      if (runtime.game.transport.isRunning()) {
+        runtime.game.pause()
+        setGameSnapshot(runtime.game.getSnapshot())
+      }
+    }
+
+    const handleFocus = () => {
+      if (!document.hidden) {
+        startRenderLoop()
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        handleUnfocus()
+      } else {
+        handleFocus()
+      }
+    }
+
+    window.addEventListener('blur', handleUnfocus)
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    if (!document.hidden && document.hasFocus()) {
+      startRenderLoop()
+    } else {
+      loopActive = false
+    }
 
     return () => {
+      loopActive = false
       window.cancelAnimationFrame(rafId)
+      window.removeEventListener('blur', handleUnfocus)
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('keydown', unlockOnGesture)
       window.removeEventListener('pointerdown', unlockOnGesture)
       unsubMidi()
@@ -297,12 +350,22 @@ export function JamSandbox() {
         </div>
       </header>
 
-      {/* Wave 2 Gameplay HUD for Traversal and Boss Echo */}
+      {/* Gameplay HUD for Traversal and Boss Echo */}
       <GameHud
         snapshot={gameSnapshot}
         onPlayOrRestart={() => {
           void handleUnlockAudio().then(() => {
             runtime.game.restart()
+            syncGameSnapshot()
+          })
+        }}
+        onPause={() => {
+          runtime.game.pause()
+          syncGameSnapshot()
+        }}
+        onResume={() => {
+          void handleUnlockAudio().then(() => {
+            runtime.game.resume()
             syncGameSnapshot()
           })
         }}

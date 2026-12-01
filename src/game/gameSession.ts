@@ -45,6 +45,7 @@ export interface GameSessionSnapshot {
   readonly timingPreset: TimingPresetId
   readonly policy: ConsequencePolicyId
   readonly running: boolean
+  readonly paused: boolean
   readonly position: TransportPosition
   readonly stats: PerformanceStats
   readonly showSpatialCues: boolean
@@ -185,6 +186,28 @@ export class GameSession {
     this.transport.start(audioNow + 0.05)
   }
 
+  // Freeze transport and silence scheduled backing audio when window loses focus
+  pause(): void {
+    if (!this.transport.isRunning()) {
+      return
+    }
+    const audioNow = this.clock.now().audioTimeSec
+    this.transport.pause(audioNow)
+    this.backing.stopAll()
+    this.scheduledClicks.clear()
+    this.scheduledChords.clear()
+    this.scheduledBossCues.clear()
+  }
+
+  // Resume from the paused beat position
+  resume(): void {
+    if (!this.transport.isPaused()) {
+      return
+    }
+    const audioNow = this.clock.now().audioTimeSec
+    this.transport.resume(audioNow + 0.05)
+  }
+
   stop(): void {
     this.transport.stop()
     this.backing.stopAll()
@@ -205,6 +228,7 @@ export class GameSession {
       timingPreset: this.timingPreset,
       policy: this.policy,
       running: this.transport.isRunning(),
+      paused: this.transport.isPaused(),
       position: this.transport.getPosition(audioNow),
       stats: this.stats,
       showSpatialCues: this.showSpatialCues,
