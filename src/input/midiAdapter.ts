@@ -174,6 +174,10 @@ export class WebMidiAdapter {
     const activeIds = new Set<string>()
 
     for (const input of this.access.inputs.values()) {
+      if (input.state === 'disconnected') {
+        continue
+      }
+
       activeIds.add(input.id)
       const role = this.state.deviceRoles[input.id] ?? 'auto'
       devices.push({
@@ -187,6 +191,9 @@ export class WebMidiAdapter {
       if (!this.attachedInputs.has(input.id)) {
         input.onmidimessage = (event) => {
           this.handleMidiMessage(input, event)
+        }
+        if (typeof input.open === 'function') {
+          void input.open()
         }
         this.attachedInputs.set(input.id, input)
       }

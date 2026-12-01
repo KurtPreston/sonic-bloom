@@ -36,12 +36,7 @@ const ONSCREEN_PIANO_KEYS = [
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const runtimeRef = useRef<JamRuntime | null>(null)
-
-  if (!runtimeRef.current) {
-    runtimeRef.current = new JamRuntime()
-  }
-  const runtime = runtimeRef.current
+  const [runtime] = useState(() => new JamRuntime())
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dockMode, setDockMode] = useState<'drums' | 'piano'>('drums')
@@ -136,17 +131,22 @@ export function JamSandbox() {
       window.removeEventListener('pointerdown', unlockOnGesture)
       unsubMidi()
       unsubBus()
-      runtime.dispose()
-      runtimeRef.current = null
+      runtime.stop()
     }
   }, [runtime])
 
   const midiBadge =
     midiState.status === 'ready'
       ? `MIDI: ${midiState.devices.length} connected`
-      : midiState.status === 'unsupported'
-        ? 'MIDI: Unavailable'
-        : 'MIDI: Connect'
+      : midiState.status === 'requesting'
+        ? 'MIDI: Connecting...'
+        : midiState.status === 'denied'
+          ? 'MIDI: Denied'
+          : midiState.status === 'error'
+            ? 'MIDI: Error'
+            : midiState.status === 'unsupported'
+              ? 'MIDI: Unavailable'
+              : 'MIDI: Connect'
 
   const dispatchDeltaMs = lastEvent
     ? Math.max(0, lastEvent.receivedAtMs - lastEvent.realTimeMs).toFixed(1)
@@ -186,7 +186,10 @@ export function JamSandbox() {
                 : 'pill'
             }
             onClick={() => {
-              if (midiState.status === 'idle') {
+              if (
+                midiState.status === 'idle' ||
+                midiState.status === 'error'
+              ) {
                 void runtime.midi.connect()
               } else {
                 setDrawerOpen(true)

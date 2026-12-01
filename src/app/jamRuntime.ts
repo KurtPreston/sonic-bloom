@@ -27,15 +27,25 @@ export class JamRuntime {
     this.piano = new WebAudioPianoEngine(this.clock)
     this.midi = new WebMidiAdapter({ bus: this.bus, clock: this.clock })
     this.keyboard = new KeyboardDrumAdapter({ bus: this.bus, clock: this.clock })
-
-    // Wire normalized performance events directly to immediate audio and visual expression
-    this.unsubscribeBus = this.bus.subscribe((event) => {
-      this.handleEvent(event)
-    })
   }
 
+  // Idempotent attach so React StrictMode mount/unmount/remount cycles stay wired
   start(): void {
     this.keyboard.attach(window)
+    if (!this.unsubscribeBus) {
+      this.unsubscribeBus = this.bus.subscribe((event) => {
+        this.handleEvent(event)
+      })
+    }
+  }
+
+  stop(): void {
+    this.keyboard.detach()
+    this.piano.releaseAll()
+    if (this.unsubscribeBus) {
+      this.unsubscribeBus()
+      this.unsubscribeBus = null
+    }
   }
 
   async unlockAudio(): Promise<void> {
@@ -94,13 +104,8 @@ export class JamRuntime {
   }
 
   dispose(): void {
-    this.keyboard.detach()
+    this.stop()
     this.midi.disconnect()
-    this.piano.releaseAll()
-    if (this.unsubscribeBus) {
-      this.unsubscribeBus()
-      this.unsubscribeBus = null
-    }
     void this.clock.dispose()
   }
 
