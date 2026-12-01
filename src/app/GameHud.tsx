@@ -1,6 +1,6 @@
 import type { GameSessionSnapshot } from '../game'
 import {
-  TRAVERSAL_FIXTURES,
+  TRAVERSAL_SONGS,
   computeAccuracyPercent,
   type ConsequencePolicyId,
   type TimingPresetId,
@@ -13,7 +13,7 @@ export interface GameHudProps {
   readonly onResume: () => void
   readonly onStop: () => void
   readonly onBpmChange: (bpm: number) => void
-  readonly onFixtureChange: (fixtureId: string) => void
+  readonly onSongChange: (songId: string) => void
   readonly onTimingChange: (preset: TimingPresetId) => void
   readonly onPolicyChange: (policy: ConsequencePolicyId) => void
   readonly onToggleCues: () => void
@@ -21,7 +21,7 @@ export interface GameHudProps {
   readonly onToggleClick: () => void
 }
 
-// Floating gameplay HUD and live P2 tuning strip for Traversal and Boss Echo modes
+// Floating gameplay HUD with song progress bar, Pass/Retry status, and live tuning controls
 export function GameHud({
   snapshot,
   onPlayOrRestart,
@@ -29,7 +29,7 @@ export function GameHud({
   onResume,
   onStop,
   onBpmChange,
-  onFixtureChange,
+  onSongChange,
   onTimingChange,
   onPolicyChange,
   onToggleCues,
@@ -42,6 +42,30 @@ export function GameHud({
 
   const accuracy = computeAccuracyPercent(snapshot.stats)
   const energyPct = Math.round(snapshot.stats.energy * 100)
+  const { progress, position } = snapshot
+  const sectionSpan = Math.max(1, progress.sectionEndBeat - progress.sectionStartBeat)
+  const activeFillPct =
+    snapshot.running && !position.inCountIn
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            ((position.rawBeat - progress.sectionStartBeat) / sectionSpan) * 100,
+          ),
+        )
+      : 0
+
+  const statusTone = progress.songCompleted
+    ? 'status-complete'
+    : progress.attemptNumber > 1
+      ? 'status-retrying'
+      : 'status-advancing'
+
+  const statusLabel = progress.songCompleted
+    ? 'SONG COMPLETE · FULL BLOOM'
+    : progress.attemptNumber > 1
+      ? `RETRYING · Attempt ${progress.attemptNumber} (${progress.sectionMeasures}b)`
+      : `SECTION ${progress.sectionIndex + 1}/${progress.totalSections} · ${progress.sectionTitle} (${progress.sectionMeasures}b)`
 
   return (
     <>
@@ -95,7 +119,53 @@ export function GameHud({
           </div>
         </div>
 
-        {/* Live P2 experiment parameters: BPM, groove, timing window, consequence policy, toggles */}
+        {/* Segmented song progress bar + explicit Advancing / Retrying indicator */}
+        <div className="song-progress-row">
+          <div
+            className="song-progress-track"
+            role="progressbar"
+            aria-label="Song section progress"
+            aria-valuenow={progress.completedSections.length}
+            aria-valuemin={0}
+            aria-valuemax={progress.totalSections}
+          >
+            {progress.sections.map((sec) => {
+              const isDone = progress.completedSections.includes(sec.index)
+              const isActive = sec.index === progress.sectionIndex
+              const isRetrying = isActive && progress.attemptNumber > 1
+              const fillWidth = isDone ? 100 : isActive ? activeFillPct : 0
+              const segClass = [
+                'song-segment',
+                isDone ? 'is-done' : '',
+                isActive ? 'is-active' : '',
+                isRetrying ? 'is-retrying' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')
+              return (
+                <div
+                  key={sec.id}
+                  className={segClass}
+                  style={{ flexGrow: sec.measures }}
+                  title={`${sec.title} (${sec.measures} bars)`}
+                >
+                  <span
+                    className="song-segment-fill"
+                    style={{ width: `${fillWidth}%` }}
+                  />
+                  <span className="song-segment-label">
+                    {sec.title} · {sec.measures}b
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <span className={`section-status-badge ${statusTone}`}>
+            {statusLabel}
+          </span>
+        </div>
+
+        {/* Live tuning parameters: BPM, song, timing window, consequence policy, toggles */}
         <div className="game-hud-row hud-tuning">
           <label className="hud-field">
             <span>BPM {snapshot.bpm}</span>
@@ -113,16 +183,16 @@ export function GameHud({
 
           {snapshot.mode === 'traversal' && (
             <label className="hud-field">
-              <span>Groove</span>
+              <span>Song</span>
               <select
-                value={snapshot.fixtureId}
+                value={snapshot.songId}
                 onChange={(e) => {
-                  onFixtureChange(e.target.value)
+                  onSongChange(e.target.value)
                 }}
               >
-                {TRAVERSAL_FIXTURES.map((fixture) => (
-                  <option key={fixture.id} value={fixture.id}>
-                    {fixture.title}
+                {TRAVERSAL_SONGS.map((song) => (
+                  <option key={song.id} value={song.id}>
+                    {song.title}
                   </option>
                 ))}
               </select>

@@ -377,8 +377,8 @@ export function JamSandbox() {
           runtime.game.setBpm(bpm)
           syncGameSnapshot()
         }}
-        onFixtureChange={(fixtureId) => {
-          runtime.game.setTraversalFixture(fixtureId)
+        onSongChange={(songId) => {
+          runtime.game.setTraversalSong(songId)
           syncGameSnapshot()
         }}
         onTimingChange={(preset) => {

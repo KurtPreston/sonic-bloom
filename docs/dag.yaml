@@ -223,7 +223,7 @@ nodes:
     wave: 3
     type: implementation
     title: Song progress bar, explicit Pass/Retry banners, and escalating visuals
-    status: planned
+    status: done
     depends_on: [C1, C2]
     deliverables:
       - Segmented Song Progress Bar with proportional bar widths and live playhead
@@ -234,6 +234,6 @@ nodes:
     wave: 3
     type: playtest
     title: Song progression, crescendo, and phrase-gate playtest (Wave 3 gate)
-    status: planned
+    status: ready
     depends_on: [C3]
     requires_human_approval: true

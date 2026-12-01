@@ -37,7 +37,7 @@ export function renderSpatialKitCues({
   session,
   rawBeat,
 }: RenderSpatialCuesParams): void {
-  const fixture = session.getFixture()
+  const activeRun = session.getActiveRun()
   const panelW = Math.min(340, width * 0.44)
   const panelH = Math.min(185, height * 0.27)
   const panelX = (width - panelW) * 0.5
@@ -54,9 +54,9 @@ export function renderSpatialKitCues({
   ctx.fill()
   ctx.stroke()
 
-  // Determine which voices are actually used by the current fixture
+  // Determine which voices are used by the active section
   const usedVoices = new Set<DrumVoice>(
-    fixture.expectedDrums.map((note) => note.voice),
+    activeRun.section.expectedDrums.map((note) => note.voice),
   )
 
   // Draw dormant kit pad targets
@@ -85,21 +85,21 @@ export function renderSpatialKitCues({
     ctx.fillText(info.shortLabel, cx, cy)
   }
 
-  // Gather upcoming player notes within the lookahead window
+  // Gather upcoming player notes from the active section (and projected next section if close)
   const upcoming: { note: ExpectedDrumNote; beatsUntil: number }[] = []
-  const startLoop = Math.max(0, Math.floor(Math.max(0, rawBeat) / fixture.totalBeats))
-  const endLoop = Math.floor((rawBeat + CUE_LOOKAHEAD_BEATS) / fixture.totalBeats)
+  const prevRun = session.getPreviousRun()
+  const candidateRuns = prevRun ? [prevRun, activeRun] : [activeRun]
 
-  for (let loop = startLoop; loop <= endLoop; loop += 1) {
-    for (const note of fixture.expectedDrums) {
+  for (const run of candidateRuns) {
+    for (const note of run.section.expectedDrums) {
       if (note.role === 'boss') {
         continue
       }
-      const key = `${loop}:${note.id}`
+      const key = `${run.runId}:${note.id}`
       if (session.hitNoteKeys.has(key) || session.missedNoteKeys.has(key)) {
         continue
       }
-      const targetBeat = loop * fixture.totalBeats + note.beat
+      const targetBeat = run.startBeat + note.beat
       const beatsUntil = targetBeat - rawBeat
       if (beatsUntil >= -0.15 && beatsUntil <= CUE_LOOKAHEAD_BEATS) {
         upcoming.push({ note, beatsUntil })

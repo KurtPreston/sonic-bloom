@@ -1,19 +1,23 @@
 import type { WebAudioBackingEngine } from '../audio'
 import {
-  BOSS_ECHO_FIXTURE,
   BeatTransport,
-  OnsetJudge,
+  ECHO_SENTINEL_SONG,
+  SectionTracker,
   TIMING_WINDOW_PRESETS,
-  TRAVERSAL_FIXTURES,
+  TRAVERSAL_SONGS,
   applyJudgmentToStats,
   createInitialPerformanceStats,
   type AudioClock,
   type ConsequencePolicyId,
   type DrumVoice,
   type JudgmentResult,
-  type MusicalFixture,
   type PerformanceEvent,
   type PerformanceStats,
+  type SectionOutcome,
+  type SectionProgressSnapshot,
+  type SectionRun,
+  type SongChart,
+  type SongSection,
   type TimingPresetId,
   type TransportPosition,
 } from '../music-core'
@@ -38,9 +42,15 @@ export interface JudgmentCallout {
   readonly durationSec: number
 }
 
+export interface OutcomeBannerState {
+  readonly outcome: SectionOutcome
+  ageSec: number
+  readonly durationSec: number
+}
+
 export interface GameSessionSnapshot {
   readonly mode: ExperienceMode
-  readonly fixtureId: string
+  readonly songId: string
   readonly bpm: number
   readonly timingPreset: TimingPresetId
   readonly policy: ConsequencePolicyId
@@ -48,6 +58,7 @@ export interface GameSessionSnapshot {
   readonly paused: boolean
   readonly position: TransportPosition
   readonly stats: PerformanceStats
+  readonly progress: SectionProgressSnapshot
   readonly showSpatialCues: boolean
   readonly chordsEnabled: boolean
   readonly clickEnabled: boolean
@@ -55,15 +66,15 @@ export interface GameSessionSnapshot {
 
 const LOOKAHEAD_SEC = 0.14
 
-// Coordinates Wave 2 transport, backing lookahead scheduling, onset judgment, and action feedback
+// Coordinates transport, multi-section song progression, crescendo backing, and live visuals
 export class GameSession {
   private readonly clock: AudioClock
   private readonly backing: WebAudioBackingEngine
   readonly transport: BeatTransport
-  readonly judge: OnsetJudge
+  readonly tracker: SectionTracker
 
   private mode: ExperienceMode = 'jam'
-  private fixture: MusicalFixture = TRAVERSAL_FIXTURES[0]
+  private song: SongChart = TRAVERSAL_SONGS[0]
   private timingPreset: TimingPresetId = 'generous'
   private policy: ConsequencePolicyId = 'energy'
   private showSpatialCues = true
@@ -76,6 +87,7 @@ export class GameSession {
   readonly hitNoteKeys = new Set<string>()
   readonly missedNoteKeys = new Set<string>()
 
+  outcomeBanner: OutcomeBannerState | null = null
   runnerJumpAgeSec: number | null = null
   runnerShieldGlow = 0
   snareSlashAgeSec: number | null = null
@@ -99,14 +111,13 @@ export class GameSession {
     this.clock = clock
     this.backing = backing
     this.transport = new BeatTransport({
-      bpm: this.fixture.defaultBpm,
-      beatsPerMeasure: this.fixture.beatsPerMeasure,
-      loopBeats: this.fixture.totalBeats,
+      bpm: this.song.defaultBpm,
+      beatsPerMeasure: this.song.beatsPerMeasure,
+      loopBeats: 16,
       countInBeats: 4,
     })
-    this.judge = new OnsetJudge({
-      expected: this.fixture.expectedDrums,
-      loopBeats: this.fixture.totalBeats,
+    this.tracker = new SectionTracker({
+      chart: this.song,
       windows: TIMING_WINDOW_PRESETS[this.timingPreset],
     })
   }
@@ -115,8 +126,20 @@ export class GameSession {
     return this.mode
   }
 
-  getFixture(): MusicalFixture {
-    return this.fixture
+  getSong(): SongChart {
+    return this.song
+  }
+
+  getActiveRun(): SectionRun {
+    return this.tracker.getActiveRun()
+  }
+
+  getPreviousRun(): SectionRun | null {
+    return this.tracker.getPreviousRun()
+  }
+
+  getProjectedNextSection(): SongSection {
+    return this.tracker.getProjectedNextSection()
   }
 
   getStats(): PerformanceStats {
@@ -139,20 +162,20 @@ export class GameSession {
     this.mode = mode
 
     if (mode === 'boss') {
-      this.applyFixture(BOSS_ECHO_FIXTURE)
-    } else if (mode === 'traversal' && this.fixture.id === BOSS_ECHO_FIXTURE.id) {
-      this.applyFixture(TRAVERSAL_FIXTURES[0])
+      this.applySong(ECHO_SENTINEL_SONG)
+    } else if (mode === 'traversal' && this.song.mode !== 'traversal') {
+      this.applySong(TRAVERSAL_SONGS[0])
     }
   }
 
-  setTraversalFixture(fixtureId: string): void {
-    const found = TRAVERSAL_FIXTURES.find((f) => f.id === fixtureId)
+  setTraversalSong(songId: string): void {
+    const found = TRAVERSAL_SONGS.find((s) => s.id === songId)
     if (!found) {
       return
     }
     const wasRunning = this.transport.isRunning()
     this.stop()
-    this.applyFixture(found)
+    this.applySong(found)
     if (wasRunning && this.mode === 'traversal') {
       this.start()
     }
@@ -165,7 +188,7 @@ export class GameSession {
 
   setTimingPreset(preset: TimingPresetId): void {
     this.timingPreset = preset
-    this.judge.setWindows(TIMING_WINDOW_PRESETS[preset])
+    this.tracker.setWindows(TIMING_WINDOW_PRESETS[preset])
   }
 
   setPolicy(policy: ConsequencePolicyId): void {
@@ -223,7 +246,7 @@ export class GameSession {
     const audioNow = this.clock.now().audioTimeSec
     return {
       mode: this.mode,
-      fixtureId: this.fixture.id,
+      songId: this.song.id,
       bpm: this.transport.getBpm(),
       timingPreset: this.timingPreset,
       policy: this.policy,
@@ -231,13 +254,14 @@ export class GameSession {
       paused: this.transport.isPaused(),
       position: this.transport.getPosition(audioNow),
       stats: this.stats,
+      progress: this.tracker.getSnapshot(),
       showSpatialCues: this.showSpatialCues,
       chordsEnabled: this.backing.isChordsEnabled(),
       clickEnabled: this.backing.isClickEnabled(),
     }
   }
 
-  // Evaluate a live drum performance event against the active mode without suppressing expression
+  // Evaluate a live drum performance event against the active section without suppressing expression
   handlePerformanceEvent(event: PerformanceEvent): void {
     if (this.mode === 'jam' || event.kind !== 'note-on' || !event.voice) {
       return
@@ -260,12 +284,12 @@ export class GameSession {
 
     const rawBeat = this.transport.getRawBeat(event.audioTimeSec)
     const bpm = this.transport.getBpm()
-    const result = this.judge.evaluateHit({ voice, rawBeat, bpm })
+    const result = this.tracker.evaluateHit({ voice, rawBeat, bpm })
 
     this.applyJudgment(result, rawBeat)
   }
 
-  // Advance audio lookahead scheduling, miss sweeping, and visual animation timers each frame
+  // Advance audio lookahead scheduling, section evaluation, and visual animation timers each frame
   step(dtSec: number): void {
     const dt = Math.max(0, Math.min(0.1, dtSec))
 
@@ -284,6 +308,13 @@ export class GameSession {
     this.runnerShieldGlow = Math.max(0, this.runnerShieldGlow - dt * 1.4)
     this.bossPulse = Math.max(0, this.bossPulse - dt * 3.2)
     this.bossDamageFlash = Math.max(0, this.bossDamageFlash - dt * 3.5)
+
+    if (this.outcomeBanner) {
+      this.outcomeBanner.ageSec += dt
+      if (this.outcomeBanner.ageSec >= this.outcomeBanner.durationSec) {
+        this.outcomeBanner = null
+      }
+    }
 
     for (let i = this.pulses.length - 1; i >= 0; i -= 1) {
       this.pulses[i].ageSec += dt
@@ -308,25 +339,40 @@ export class GameSession {
     const horizonBeat = this.transport.getRawBeat(audioNow + LOOKAHEAD_SEC)
     const bpm = this.transport.getBpm()
 
-    // Schedule upcoming metronome clicks, chord pads, and boss telegraph cues
-    this.scheduleUpcomingAudio(currentBeat, horizonBeat, bpm)
-
-    // Sweep expired expected notes as misses
-    const misses = this.judge.collectMisses(currentBeat, bpm)
+    // Sweep expired expected notes and evaluate Pass/Retry phrase transitions
+    const { misses, outcome } = this.tracker.advance({ rawBeat: currentBeat, bpm })
     for (const miss of misses) {
       this.applyJudgment(miss, currentBeat)
     }
+
+    if (outcome) {
+      this.outcomeBanner = {
+        outcome,
+        ageSec: 0,
+        durationSec: outcome.status === 'song-complete' ? 3.5 : 2.3,
+      }
+      this.backing.playPhraseOutcomeStinger(outcome.status)
+      if (this.mode === 'boss') {
+        const snap = this.tracker.getSnapshot()
+        this.bossBloomProgress = Math.max(
+          this.bossBloomProgress,
+          snap.completedSections.length / Math.max(1, snap.totalSections),
+        )
+      }
+    }
+
+    // Schedule upcoming clicks, intensity-layered chords, and Boss Echo telegraph cues
+    this.scheduleUpcomingAudio(currentBeat, horizonBeat, bpm)
   }
 
-  private applyFixture(fixture: MusicalFixture): void {
-    this.fixture = fixture
-    this.transport.setLoopBeats(fixture.totalBeats)
-    this.transport.setBpm(fixture.defaultBpm, this.clock.now().audioTimeSec)
-    this.judge.setFixture(fixture.expectedDrums, fixture.totalBeats)
+  private applySong(song: SongChart): void {
+    this.song = song
+    this.transport.setBpm(song.defaultBpm, this.clock.now().audioTimeSec)
+    this.tracker.setChart(song)
   }
 
   private resetRunState(): void {
-    this.judge.reset()
+    this.tracker.reset()
     this.stats = createInitialPerformanceStats()
     this.pulses.length = 0
     this.callouts.length = 0
@@ -336,6 +382,7 @@ export class GameSession {
     this.scheduledClicks.clear()
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
+    this.outcomeBanner = null
     this.runnerJumpAgeSec = null
     this.snareSlashAgeSec = null
     this.runnerShieldGlow = 0
@@ -428,8 +475,10 @@ export class GameSession {
       if (beat >= currentBeat - 0.05 && !this.scheduledClicks.has(beat)) {
         this.scheduledClicks.add(beat)
         const timeSec = this.transport.rawBeatToAudioTime(beat)
-        const accented = ((beat % this.fixture.beatsPerMeasure) + this.fixture.beatsPerMeasure) %
-          this.fixture.beatsPerMeasure === 0
+        const accented =
+          ((beat % this.song.beatsPerMeasure) + this.song.beatsPerMeasure) %
+            this.song.beatsPerMeasure ===
+          0
         this.backing.scheduleClick({ timeSec, accented })
       }
     }
@@ -438,57 +487,56 @@ export class GameSession {
       return
     }
 
-    const startLoop = Math.max(0, Math.floor(Math.max(0, currentBeat) / this.fixture.totalBeats))
-    const endLoop = Math.floor(horizonBeat / this.fixture.totalBeats)
+    const run = this.tracker.getActiveRun()
 
-    for (let loop = startLoop; loop <= endLoop; loop += 1) {
-      // Schedule sustained harmony chords
-      for (const chord of this.fixture.chords) {
-        const targetBeat = loop * this.fixture.totalBeats + chord.beat
-        const key = `${loop}:${chord.id}`
-        if (
-          targetBeat >= currentBeat - 0.05 &&
-          targetBeat <= horizonBeat &&
-          !this.scheduledChords.has(key)
-        ) {
-          this.scheduledChords.add(key)
-          this.backing.scheduleChord({
-            chord,
-            startTimeSec: this.transport.rawBeatToAudioTime(targetBeat),
-            durationSec: (chord.durationBeats * 60) / bpm,
-          })
-        }
+    // Schedule intensity-layered harmony chords for the active section
+    for (const chord of run.section.chords) {
+      const targetBeat = run.startBeat + chord.beat
+      const key = `${run.runId}:${chord.id}`
+      if (
+        targetBeat >= currentBeat - 0.12 &&
+        targetBeat <= horizonBeat &&
+        !this.scheduledChords.has(key)
+      ) {
+        this.scheduledChords.add(key)
+        this.backing.scheduleChord({
+          chord,
+          startTimeSec: this.transport.rawBeatToAudioTime(targetBeat),
+          durationSec: (chord.durationBeats * 60) / bpm,
+          intensity: run.section.intensity,
+          bpm,
+        })
       }
+    }
 
-      // Schedule Boss Echo telegraph sounds and pulses
-      if (this.mode === 'boss') {
-        for (const note of this.fixture.expectedDrums) {
-          if (note.role !== 'boss') {
-            continue
-          }
-          const targetBeat = loop * this.fixture.totalBeats + note.beat
-          const key = `${loop}:${note.id}`
-          if (
-            targetBeat >= currentBeat - 0.05 &&
-            targetBeat <= horizonBeat &&
-            !this.scheduledBossCues.has(key)
-          ) {
-            this.scheduledBossCues.add(key)
-            this.backing.scheduleBossCue({
-              voice: note.voice,
-              timeSec: this.transport.rawBeatToAudioTime(targetBeat),
-            })
-            this.bossPulse = 1
-            this.lastBossCallVoice = note.voice
-            this.pulses.push({
-              id: this.nextVisualId++,
-              voice: note.voice,
-              grade: 'boss-call',
-              rawBeat: targetBeat,
-              ageSec: 0,
-              durationSec: 0.48,
-            })
-          }
+    // Schedule Boss Echo telegraph cues for the active section
+    if (this.mode === 'boss') {
+      for (const note of run.section.expectedDrums) {
+        if (note.role !== 'boss') {
+          continue
+        }
+        const targetBeat = run.startBeat + note.beat
+        const key = `${run.runId}:${note.id}`
+        if (
+          targetBeat >= currentBeat - 0.12 &&
+          targetBeat <= horizonBeat &&
+          !this.scheduledBossCues.has(key)
+        ) {
+          this.scheduledBossCues.add(key)
+          this.backing.scheduleBossCue({
+            voice: note.voice,
+            timeSec: this.transport.rawBeatToAudioTime(targetBeat),
+          })
+          this.bossPulse = 1
+          this.lastBossCallVoice = note.voice
+          this.pulses.push({
+            id: this.nextVisualId++,
+            voice: note.voice,
+            grade: 'boss-call',
+            rawBeat: targetBeat,
+            ageSec: 0,
+            durationSec: 0.48,
+          })
         }
       }
     }
