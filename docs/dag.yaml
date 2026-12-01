@@ -1,7 +1,7 @@
 # Sonic Bloom — Playtest-Gated Development DAG
 # See docs/sonic-bloom-project-brief.md sections 10-11 for conventions.
 version: 1
-current_wave: 1
+current_wave: 2
 
 nodes:
   # Wave 1 — The instrument
@@ -111,14 +111,87 @@ nodes:
       - Child and parent playtest notes
       - Gate decision (proceed to Wave 2, patch/retest, or pivot)
 
-  # Downstream waves (provisional placeholders — expand after preceding gates pass)
+  # Wave 2 — The game
+  - id: B1
+    wave: 2
+    type: implementation
+    title: Beat transport, expected-note fixtures, and deterministic onset judgment
+    status: done
+    depends_on: [P1]
+    deliverables:
+      - Web Audio clock-driven BeatTransport with count-in, looping, and tempo changes
+      - Shared 4-measure Am-F-C-G groove fixtures and boss call-and-response suite
+      - Deterministic OnsetJudge supporting simultaneous hits, early/late, miss, and extra notes
+      - Automated chord backing and metronome click on Web Audio clock
+    non_goals:
+      - Full composition JSON compiler (Wave 3)
+      - Piano chord judgment (Wave 3)
+    acceptance_criteria:
+      - Headless tests verify simultaneous hits, early/late matching, misses, extras, and deterministic replay
+
+  - id: B2
+    wave: 2
+    type: implementation
+    title: Drum-driven side-scrolling traversal experiment
+    status: planned
+    depends_on: [P1]
+    deliverables:
+      - Side-scrolling Canvas 2D traversal world driven by musical beat position
+      - Kick propulsion over gaps, snare barrier shattering, hi-hat energy shield, chord terrain
+      - Immediate wrong-note visual expression preserved separately from judgment
+
+  - id: B3
+    wave: 2
+    type: implementation
+    title: Rhythm combat call-and-response boss experiment
+    status: planned
+    depends_on: [P1]
+    deliverables:
+      - Call-and-response boss encounter where boss telegraphs a measure and player echoes it
+      - Escalating 4-pattern sequence from quarter notes to syncopated fills
+      - Audible and visual telegraphing with counterattack and boss bloom progression
+
+  - id: B4
+    wave: 2
+    type: implementation
+    title: Spatial drum-kit anticipation cues
+    status: planned
+    depends_on: [P1]
+    deliverables:
+      - Spatial kit-shaped prompt overlay with converging timing rings
+      - Simultaneous hit legibility and toggleable visibility for playtesting
+
+  - id: B5
+    wave: 2
+    type: implementation
+    title: Tunable accuracy, energy, and fail/recovery consequence policies
+    status: done
+    depends_on: [B1]
+    deliverables:
+      - Flow (score-only), Energy (recoverable), and Challenge (fail + quick retry) policies
+      - Generous, Standard, and Tight timing window presets
+
+  - id: B6
+    wave: 2
+    type: implementation
+    title: Integrate Wave 2 modes with shared transport, scorer, cues, and tuning controls
+    status: planned
+    depends_on: [B2, B3, B4, B5]
+    deliverables:
+      - Mode switcher for Jam, Traversal, and Boss Echo
+      - Live tuning controls for BPM, groove, timing window, consequence policy, cues, and backing
+
   - id: P2
     wave: 2
     type: playtest
     title: Comparative gameplay playtest (Wave 2 gate)
     status: planned
-    depends_on: [P1]
+    depends_on: [B6]
     requires_human_approval: true
+    hypotheses:
+      - Accurate performance produces meaningful gameplay consequences without killing expression
+      - At least one gameplay mode motivates voluntary repeated attempts
+      - Spatial cues and world visuals work together legibly
 
   - id: P3
     wave: 3
