@@ -185,7 +185,12 @@ nodes:
     wave: 2
     type: playtest
     title: Comparative gameplay playtest (Wave 2 gate)
-    status: ready
+    status: done
+    outcome: >-
+      Passed. Boss Echo stood out strongly with great visual feel; Traversal is a
+      solid foundation. Wave 3 will add multi-section song progression (1-2 -> 4 -> 8
+      bars), explicit Pass/Retry phrase banners, a song progress bar, and musical
+      crescendo layers across both modes.
     depends_on: [B6]
     requires_human_approval: true
     hypotheses:
