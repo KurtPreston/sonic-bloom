@@ -1,0 +1,125 @@
+# Sonic Bloom — Playtest-Gated Development DAG
+# See docs/sonic-bloom-project-brief.md sections 10-11 for conventions.
+version: 1
+current_wave: 1
+
+nodes:
+  # Wave 1 — The instrument
+  - id: A0
+    wave: 1
+    type: implementation
+    title: Minimal app scaffold, normalized event interfaces, clock contracts, shared test conventions
+    status: done
+    depends_on: []
+    deliverables:
+      - Vite + React + TypeScript + Vitest + ESLint project scaffold
+      - Normalized PerformanceEvent and DrumVoice contracts in src/music-core
+      - AudioClock contract and real-time-to-audio-time mapping in src/music-core
+      - Machine-readable development DAG in docs/dag.yaml
+    non_goals:
+      - Levels, scoring, or gameplay judgment
+      - Persistence or backend services
+    acceptance_criteria:
+      - pnpm test, pnpm lint, and pnpm build pass cleanly
+      - music-core tests run headlessly without React or browser globals
+
+  - id: A1
+    wave: 1
+    type: implementation
+    title: MIDI and computer-keyboard input adapters, mapping and calibration controls
+    status: planned
+    depends_on: [A0]
+    deliverables:
+      - InputAdapter interface and Web MIDI adapter with device reconnect support
+      - Configurable MIDI note-to-drum mapping with General MIDI defaults and MIDI Learn
+      - Hi-hat pedal CC4 state awareness and simultaneous hit handling
+      - Computer keyboard drum adapter for playtesting without hardware
+    non_goals:
+      - Piano chord judgment
+      - Gamepad / DDR support
+    acceptance_criteria:
+      - Simultaneous MIDI or keyboard hits emit distinct normalized PerformanceEvents
+      - Unmapped MIDI notes are surfaced for troubleshooting and MIDI Learn
+
+  - id: A2
+    wave: 1
+    type: implementation
+    title: Low-latency audio playback and Web Audio clock primitives
+    status: planned
+    depends_on: [A0]
+    deliverables:
+      - WebAudioClock bridging performance.now() and AudioContext.currentTime
+      - Low-latency synthesized drum kit covering kick, snare, hi-hats (with choke), toms, crash, ride
+      - SampleBank loader interface for custom WAV/OGG samples
+      - Software audio mute toggle for kit-local audio testing
+    non_goals:
+      - Musical transport or beat scheduling (Wave 2)
+      - Full DAW effects rack
+    acceptance_criteria:
+      - Audio activates cleanly on user gesture and reports baseLatency/outputLatency
+      - Velocity scales timbre and gain audibly without clipping
+
+  - id: A3
+    wave: 1
+    type: implementation
+    title: Distinct instrument visual effects and velocity-sensitive Canvas 2D expression
+    status: planned
+    depends_on: [A0]
+    deliverables:
+      - Dormant-to-awakened Canvas 2D stage where sound brings geometry and color to life
+      - Distinct visual identities for kick, snare, closed/open hi-hat, toms, crash, and ride
+      - Velocity-sensitive scale, energy, and particle dynamics
+      - Headless simulation state separable from Canvas 2D draw calls
+    non_goals:
+      - Obstacles, collision geometry, or scoring HUD
+    acceptance_criteria:
+      - Each drum voice is visually distinguishable even with audio muted
+      - Simultaneous hits layer cleanly at 60 fps
+
+  - id: A4
+    wave: 1
+    type: implementation
+    title: Integrate free-play jam sandbox with diagnostics and calibration UI
+    status: planned
+    depends_on: [A1, A2, A3]
+    deliverables:
+      - Full-stage Jam Sandbox wired to MIDI, keyboard, and on-screen pads
+      - Collapsible MIDI mapping / MIDI Learn / calibration / audio-mode drawer
+      - Live latency and event diagnostics bar for P1 troubleshooting
+    non_goals:
+      - Score playback, timing windows, or fail states
+    acceptance_criteria:
+      - Playable immediately via keyboard/pointer and ready for physical Web MIDI drum kit
+
+  - id: P1
+    wave: 1
+    type: playtest
+    title: Human instrument playtest
+    status: planned
+    depends_on: [A4]
+    requires_human_approval: true
+    hypotheses:
+      - Playing drums and seeing/hearing the response is intrinsically enjoyable even without goals
+      - Latency is low enough that physical hits feel synchronized with audio and visuals
+      - Distinct visual identities and velocity response feel expressive and controllable
+    outputs:
+      - Physical drum kit latency and mapping observations
+      - Child and parent playtest notes
+      - Gate decision (proceed to Wave 2, patch/retest, or pivot)
+
+  # Downstream waves (provisional placeholders — expand after preceding gates pass)
+  - id: P2
+    wave: 2
+    type: playtest
+    title: Comparative gameplay playtest (Wave 2 gate)
+    status: planned
+    depends_on: [P1]
+    requires_human_approval: true
+
+  - id: P3
+    wave: 3
+    type: playtest
+    title: Musical world and MIDI import playtest (Wave 3 gate)
+    status: planned
+    depends_on: [P2]
+    requires_human_approval: true
