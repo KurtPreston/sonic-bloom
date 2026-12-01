@@ -1,4 +1,9 @@
-import type { DrumVoice, HarmonyChord } from '../music-core'
+import type {
+  CrescendoIntensity,
+  DrumVoice,
+  HarmonyChord,
+  PhraseOutcomeStatus,
+} from '../music-core'
 import { midiNoteToFrequency } from './pianoEngine'
 import type { WebAudioClock } from './webAudioClock'
 
@@ -6,6 +11,8 @@ export interface ScheduleChordParams {
   readonly chord: HarmonyChord
   readonly startTimeSec: number
   readonly durationSec: number
+  readonly intensity?: CrescendoIntensity
+  readonly bpm?: number
 }
 
 export interface ScheduleClickParams {
@@ -51,11 +58,13 @@ export class WebAudioBackingEngine {
     this.ensureGraph(context)
   }
 
-  // Schedule a warm ambient synth pad for a harmony chord on the Web Audio clock
+  // Schedule an intensity-layered synth pad, bass, and arpeggio crescendo on the Web Audio clock
   scheduleChord({
     chord,
     startTimeSec,
     durationSec,
+    intensity = 1,
+    bpm = 84,
   }: ScheduleChordParams): void {
     if (!this.chordsEnabled) {
       return
@@ -71,17 +80,28 @@ export class WebAudioBackingEngine {
     }
 
     const start = Math.max(context.currentTime, startTimeSec)
-    const end = start + Math.max(0.2, durationSec)
+    const dur = Math.max(0.2, durationSec)
+    const end = start + dur
+
+    // Scale filter brightness and pad richness with crescendo intensity (0..3)
+    const cutoffByTier = [680, 1050, 1550, 2250] as const
+    const gainByTier = [0.12, 0.15, 0.17, 0.19] as const
 
     const filter = context.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(920, start)
-    filter.frequency.exponentialRampToValueAtTime(520, end)
+    filter.frequency.setValueAtTime(cutoffByTier[intensity], start)
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.max(420, cutoffByTier[intensity] * 0.58),
+      end,
+    )
 
     const chordGain = context.createGain()
     chordGain.gain.setValueAtTime(0.001, start)
-    chordGain.gain.linearRampToValueAtTime(0.16, start + 0.08)
-    chordGain.gain.setValueAtTime(0.14, Math.max(start + 0.1, end - 0.18))
+    chordGain.gain.linearRampToValueAtTime(gainByTier[intensity], start + 0.08)
+    chordGain.gain.setValueAtTime(
+      gainByTier[intensity] * 0.85,
+      Math.max(start + 0.1, end - 0.18),
+    )
     chordGain.gain.exponentialRampToValueAtTime(0.0008, end)
 
     filter.connect(chordGain)
@@ -89,13 +109,105 @@ export class WebAudioBackingEngine {
 
     for (const midiNote of chord.midiNotes) {
       const osc = context.createOscillator()
-      osc.type = 'triangle'
+      osc.type = intensity >= 3 ? 'sawtooth' : 'triangle'
       osc.frequency.setValueAtTime(midiNoteToFrequency(midiNote), start)
+      if (intensity >= 3) {
+        osc.detune.setValueAtTime(midiNote % 2 === 0 ? 5 : -5, start)
+      }
       osc.connect(filter)
       osc.start(start)
       osc.stop(end + 0.02)
       this.trackNode(osc)
     }
+
+    // Tier 1+: warm sub-bass octave beneath the chord root
+    if (intensity >= 1 && chord.midiNotes.length > 0) {
+      const subOsc = context.createOscillator()
+      const subGain = context.createGain()
+      subOsc.type = 'sine'
+      subOsc.frequency.setValueAtTime(
+        midiNoteToFrequency(chord.midiNotes[0] - 12),
+        start,
+      )
+      subGain.gain.setValueAtTime(0.001, start)
+      subGain.gain.linearRampToValueAtTime(0.14 + intensity * 0.02, start + 0.05)
+      subGain.gain.exponentialRampToValueAtTime(0.001, end)
+      subOsc.connect(subGain)
+      subGain.connect(dest)
+      subOsc.start(start)
+      subOsc.stop(end + 0.02)
+      this.trackNode(subOsc)
+    }
+
+    // Tier 2+: rhythmic eighth-note harmonic arpeggio for forward momentum and crescendo
+    if (intensity >= 2 && chord.midiNotes.length > 0) {
+      const stepSec = 60 / Math.max(40, bpm) / 2
+      const arpNotes = chord.midiNotes.slice(1)
+      const stepCount = Math.floor(dur / stepSec)
+      for (let i = 0; i < stepCount; i += 1) {
+        const noteTime = start + i * stepSec
+        const midiNote = arpNotes[i % arpNotes.length] + (intensity >= 3 && i % 4 === 0 ? 12 : 0)
+        const arpOsc = context.createOscillator()
+        const arpGain = context.createGain()
+        arpOsc.type = intensity >= 3 ? 'triangle' : 'sine'
+        arpOsc.frequency.setValueAtTime(midiNoteToFrequency(midiNote), noteTime)
+        arpGain.gain.setValueAtTime(0.001, noteTime)
+        arpGain.gain.linearRampToValueAtTime(
+          intensity >= 3 ? 0.085 : 0.06,
+          noteTime + 0.015,
+        )
+        arpGain.gain.exponentialRampToValueAtTime(
+          0.0008,
+          noteTime + Math.min(0.22, stepSec * 0.9),
+        )
+        arpOsc.connect(arpGain)
+        arpGain.connect(dest)
+        arpOsc.start(noteTime)
+        arpOsc.stop(noteTime + Math.min(0.24, stepSec))
+        this.trackNode(arpOsc)
+      }
+    }
+  }
+
+  // Play a clear musical chime when advancing to the next section, completing, or retrying
+  playPhraseOutcomeStinger(status: PhraseOutcomeStatus): void {
+    const context = this.clock.getContext()
+    if (!context || context.state !== 'running') {
+      return
+    }
+    this.ensureGraph(context)
+    const dest = this.masterGain
+    if (!dest) {
+      return
+    }
+
+    const now = context.currentTime
+    const notes =
+      status === 'song-complete'
+        ? [69, 73, 76, 81, 85]
+        : status === 'passed'
+          ? [69, 73, 76, 83]
+          : [64, 60]
+    const spacingSec = status === 'retrying' ? 0.11 : 0.065
+
+    notes.forEach((midiNote, idx) => {
+      const start = now + idx * spacingSec
+      const osc = context.createOscillator()
+      const gain = context.createGain()
+      osc.type = status === 'retrying' ? 'triangle' : 'sine'
+      osc.frequency.setValueAtTime(midiNoteToFrequency(midiNote), start)
+      gain.gain.setValueAtTime(0.001, start)
+      gain.gain.linearRampToValueAtTime(
+        status === 'retrying' ? 0.11 : 0.14,
+        start + 0.015,
+      )
+      gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.42)
+      osc.connect(gain)
+      gain.connect(dest)
+      osc.start(start)
+      osc.stop(start + 0.45)
+      this.trackNode(osc)
+    })
   }
 
   // Schedule a crisp woodblock-like metronome pulse

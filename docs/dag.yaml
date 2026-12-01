@@ -213,7 +213,7 @@ nodes:
     wave: 3
     type: implementation
     title: Musical crescendo backing layers and phrase transition stingers
-    status: planned
+    status: done
     depends_on: [C1]
     deliverables:
       - Intensity-layered Web Audio backing (warm pulse -> full chords -> arpeggio -> climax shimmer)
