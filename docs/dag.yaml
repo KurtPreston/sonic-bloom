@@ -133,7 +133,7 @@ nodes:
     wave: 2
     type: implementation
     title: Drum-driven side-scrolling traversal experiment
-    status: planned
+    status: done
     depends_on: [P1]
     deliverables:
       - Side-scrolling Canvas 2D traversal world driven by musical beat position
@@ -144,7 +144,7 @@ nodes:
     wave: 2
     type: implementation
     title: Rhythm combat call-and-response boss experiment
-    status: planned
+    status: done
     depends_on: [P1]
     deliverables:
       - Call-and-response boss encounter where boss telegraphs a measure and player echoes it
@@ -155,7 +155,7 @@ nodes:
     wave: 2
     type: implementation
     title: Spatial drum-kit anticipation cues
-    status: planned
+    status: done
     depends_on: [P1]
     deliverables:
       - Spatial kit-shaped prompt overlay with converging timing rings
