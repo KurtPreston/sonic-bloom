@@ -24,7 +24,7 @@ describe('SectionTracker', () => {
         rawBeat: note.beat,
         bpm: 84,
       })
-      expect(res.grade).toBe('perfect')
+      expect(res?.grade).toBe('perfect')
     }
 
     const { outcome } = tracker.advance({ rawBeat: 4.01, bpm: 84 })
@@ -83,7 +83,7 @@ describe('SectionTracker', () => {
           rawBeat: run.startBeat + note.beat,
           bpm: 82,
         })
-        expect(res.grade).toBe('perfect')
+        expect(res?.grade).toBe('perfect')
       }
 
       const { outcome } = tracker.advance({
@@ -96,6 +96,35 @@ describe('SectionTracker', () => {
     expect(lastOutcomeStatus).toBe('song-complete')
     expect(tracker.getSnapshot().songCompleted).toBe(true)
     expect(tracker.getSnapshot().completedSections).toEqual([0, 1, 2, 3])
+  })
+})
+
+describe('SectionTracker section handover', () => {
+  it('holds a hit made just before the handover, then resolves it as extra if the next section has no match', () => {
+    const tracker = new SectionTracker({ chart: FIRST_GROOVE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
+    const first = tracker.getActiveRun()
+    for (const note of first.section.expectedDrums) {
+      tracker.evaluateHit({ voice: note.voice, rawBeat: note.beat, bpm: 80 })
+    }
+
+    // Pass 1a, then kick just before 1b starts; 1b is snare only
+    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 80 })).toBeNull()
+    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 80 })
+    expect(outcome?.status).toBe('passed')
+    expect(heldResults.map((r) => r.grade)).toEqual(['extra'])
+  })
+
+  it('judges a held hit against a retried section’s first note', () => {
+    const tracker = new SectionTracker({ chart: FIRST_GROOVE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
+    const first = tracker.getActiveRun()
+
+    // Miss 1a entirely, then hit its retry's beat-1 kick 0.1 beats early
+    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 80 })).toBeNull()
+    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 80 })
+    expect(outcome?.status).toBe('retrying')
+    expect(heldResults).toHaveLength(1)
+    expect(heldResults[0].grade).toBe('good')
+    expect(heldResults[0].timing).toBe('early')
   })
 })
 

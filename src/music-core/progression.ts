@@ -75,6 +75,8 @@ export class SectionTracker {
   private windows: TimingWindowsMs
   private activeRun: SectionRun
   private previousRun: SectionRun | null = null
+  // Unmatched hits just before the section ends, judged against the next section once it starts
+  private heldHits: { voice: DrumVoice; rawBeat: number }[] = []
   private resolvedKeys = new Set<string>()
   private completedSections = new Set<number>()
   private songCompleted = false
@@ -121,6 +123,7 @@ export class SectionTracker {
     this.songCompleted = false
     this.lastOutcome = null
     this.previousRun = null
+    this.heldHits = []
     this.nextRunId = 1
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
   }
@@ -138,7 +141,8 @@ export class SectionTracker {
     return run.section
   }
 
-  // Match a performed drum hit against unresolved player notes in the active section
+  // Match a performed drum hit against unresolved player notes in the active section.
+  // Returns null when the hit is held for the next section, whose notes don't exist yet
   evaluateHit({
     voice,
     rawBeat,
@@ -147,7 +151,7 @@ export class SectionTracker {
     voice: DrumVoice
     rawBeat: number
     bpm: number
-  }): JudgmentResult {
+  }): JudgmentResult | null {
     const goodWindowBeats = msToBeats(this.windows.goodMs, bpm)
     const runs = this.previousRun
       ? [this.previousRun, this.activeRun]
@@ -178,6 +182,12 @@ export class SectionTracker {
           bestMatch = { run, note, key, deltaBeats }
         }
       }
+    }
+
+    // An early hit on the next section's first beat can't match yet, so hold it until the handover
+    if (!bestMatch && rawBeat >= this.activeRun.endBeat - goodWindowBeats && rawBeat < this.activeRun.endBeat) {
+      this.heldHits.push({ voice, rawBeat })
+      return null
     }
 
     if (!bestMatch) {
@@ -219,9 +229,9 @@ export class SectionTracker {
   }: {
     rawBeat: number
     bpm: number
-  }): { misses: JudgmentResult[]; outcome: SectionOutcome | null } {
+  }): { misses: JudgmentResult[]; heldResults: JudgmentResult[]; outcome: SectionOutcome | null } {
     if (rawBeat < 0) {
-      return { misses: [], outcome: null }
+      return { misses: [], heldResults: [], outcome: null }
     }
 
     const goodWindowBeats = msToBeats(this.windows.goodMs, bpm)
@@ -236,7 +246,20 @@ export class SectionTracker {
       outcome = this.completeActiveSection(rawBeat)
     }
 
-    return { misses, outcome }
+    // Once the next section has started, judge the hits held from just before it
+    const heldResults: JudgmentResult[] = []
+    if (outcome) {
+      const held = this.heldHits
+      this.heldHits = []
+      for (const hit of held) {
+        const result = this.evaluateHit({ ...hit, bpm })
+        if (result) {
+          heldResults.push(result)
+        }
+      }
+    }
+
+    return { misses, heldResults, outcome }
   }
 
   getSnapshot(): SectionProgressSnapshot {

@@ -278,8 +278,9 @@ export class GameSession {
     const rawBeat = this.transport.getRawBeat(event.audioTimeSec)
     const bpm = this.transport.getBpm()
     const result = this.tracker.evaluateHit({ voice, rawBeat, bpm })
-
-    this.applyJudgment(result, rawBeat)
+    if (result) {
+      this.applyJudgment(result, rawBeat)
+    }
   }
 
   // Advance audio lookahead scheduling, section evaluation, and visual animation timers each frame
@@ -321,9 +322,12 @@ export class GameSession {
     const bpm = this.transport.getBpm()
 
     // Sweep expired expected notes and evaluate Pass/Retry phrase transitions
-    const { misses, outcome } = this.tracker.advance({ rawBeat: currentBeat, bpm })
+    const { misses, heldResults, outcome } = this.tracker.advance({ rawBeat: currentBeat, bpm })
     for (const miss of misses) {
       this.applyJudgment(miss, currentBeat)
+    }
+    for (const held of heldResults) {
+      this.applyJudgment(held, currentBeat)
     }
 
     if (outcome) {
