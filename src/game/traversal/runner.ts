@@ -14,26 +14,26 @@ export function renderRunner({
   groundY: number
 }): number {
   const stats = session.getStats()
-  const jumpProgress =
-    session.hero.jumpAgeSec !== null
-      ? Math.min(1, session.hero.jumpAgeSec / 0.52)
-      : null
+  const jumpProgress = session.hero.actionProgress('jump')
+  const slashProgress = session.hero.actionProgress('punch')
+  const umbrella = session.hero.actionProgress('umbrella')
+  const shieldGlow = umbrella === null ? 0 : 1 - umbrella
   const jumpHeight =
     jumpProgress !== null ? Math.sin(jumpProgress * Math.PI) * 76 : 0
   const runnerY = groundY - 22 - jumpHeight
 
   ctx.save()
-  if (session.hero.shieldGlow > 0.02) {
+  if (shieldGlow > 0.02) {
     ctx.strokeStyle = DRUM_VOICE_BY_ID['hihat-closed'].color
-    ctx.globalAlpha = session.hero.shieldGlow * 0.75
+    ctx.globalAlpha = shieldGlow * 0.75
     ctx.lineWidth = 3
     ctx.beginPath()
-    ctx.arc(runnerX, runnerY, 26 + session.hero.shieldGlow * 8, 0, Math.PI * 2)
+    ctx.arc(runnerX, runnerY, 26 + shieldGlow * 8, 0, Math.PI * 2)
     ctx.stroke()
   }
 
-  if (session.hero.slashAgeSec !== null) {
-    const slashT = Math.min(1, session.hero.slashAgeSec / 0.28)
+  if (slashProgress !== null) {
+    const slashT = slashProgress
     ctx.strokeStyle = DRUM_VOICE_BY_ID.snare.color
     ctx.globalAlpha = (1 - slashT) * 0.95
     ctx.lineWidth = 4 * (1 - slashT * 0.5)

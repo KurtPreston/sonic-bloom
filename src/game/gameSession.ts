@@ -269,7 +269,7 @@ export class GameSession {
     const voice = event.voice
 
     // Trigger immediate physical expression regardless of timing judgment
-    this.hero.onInput(voice)
+    this.hero.onInput({ voice, bpm: this.transport.getBpm() })
 
     if (!this.transport.isRunning() || this.stats.failed) {
       return
@@ -380,6 +380,7 @@ export class GameSession {
 
     if (result.expectedId) {
       const key = `${result.loopIteration}:${result.expectedId}`
+      this.hero.onJudged({ voice: result.voice, hit: result.grade !== 'miss' })
       if (result.grade === 'miss') {
         this.missedNoteKeys.add(key)
       } else {

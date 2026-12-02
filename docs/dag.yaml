@@ -266,7 +266,7 @@ nodes:
     wave: 4
     type: implementation
     title: Encounter model with on-beat arrival geometry and hero reactions
-    status: pending
+    status: done
     depends_on: [P3]
     deliverables:
       - Voice-to-encounter table (kick chasm, snare wall, hat raindrop, crash missile), extensible to toms and ride
