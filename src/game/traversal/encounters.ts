@@ -35,8 +35,8 @@ export const HERO_CONTACT = {
   shieldRadius: 46,
 } as const
 
-// Width of a chasm in beats; kept below a half beat so back-to-back kicks stay clearable
-export const CHASM_WIDTH_BEATS = 0.3
+// Width of a chasm in beats: narrow enough that an early-but-good kick still clears it
+export const CHASM_WIDTH_BEATS = 0.22
 // Raindrops cling to the ceiling, then fall during the final beat before contact
 export const RAINDROP_FALL_BEATS = 1
 // Missiles launch from off-screen and home in over the final two beats

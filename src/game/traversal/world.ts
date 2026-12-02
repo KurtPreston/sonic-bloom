@@ -1,6 +1,8 @@
 import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
+import { encounterForVoice, type EncounterFrame } from './encounters'
 import { renderSectionGate } from './gate'
+import { renderEncounter, type EncounterState } from './obstacles'
 import { renderJudgmentCallouts, renderPhraseOutcomeBanner } from './overlays'
 import { renderRunner } from './runner'
 
@@ -54,6 +56,13 @@ export function renderTraversalWorld({
 
   const minVisibleBeat = rawBeat - runnerX / PIXELS_PER_BEAT - 2
   const maxVisibleBeat = rawBeat + (width - runnerX) / PIXELS_PER_BEAT + 2
+
+  const frame: EncounterFrame = {
+    heroX: runnerX,
+    groundY,
+    ceilingY: Math.max(150, groundY - 250),
+    pixelsPerBeat: PIXELS_PER_BEAT,
+  }
 
   // Draw scrolling beat grid lines
   ctx.save()
@@ -130,77 +139,57 @@ export function renderTraversalWorld({
       ctx.restore()
     }
 
-    for (const note of slice.section.expectedDrums) {
+    // Draw each player note as its drum's threat, posed to arrive on the beat
+    slice.section.expectedDrums.forEach((note) => {
       if (note.role === 'boss') {
-        continue
+        return
       }
-      const targetBeat = slice.startBeat + note.beat
-      const x = beatToX(targetBeat)
-      if (x < -80 || x > width + 80) {
-        continue
+      const beatsUntil = slice.startBeat + note.beat - rawBeat
+      const x = beatToX(slice.startBeat + note.beat)
+      if (x < -160 || x > width + 160) {
+        return
       }
-
       const key = slice.runId !== null ? `${slice.runId}:${note.id}` : ''
-      const isHit = key !== '' && session.hitNoteKeys.has(key)
-      const isMissed = key !== '' && session.missedNoteKeys.has(key)
-      const isShattered = key !== '' && session.shatteredNoteKeys.has(key)
-      const color = DRUM_VOICE_BY_ID[note.voice].color
-
-      ctx.save()
-      if (note.voice === 'kick') {
-        ctx.fillStyle = isHit ? '#34d399' : isMissed ? '#ef4444' : color
-        ctx.globalAlpha = (isHit ? 0.95 : 0.78) * alphaScale
-        ctx.beginPath()
-        ctx.roundRect(x - 16, groundY - 8, 32, 10, 4)
-        ctx.fill()
-
-        ctx.strokeStyle = color
-        ctx.lineWidth = 2
-        ctx.globalAlpha = (isHit ? 0.35 : 0.7) * alphaScale
-        ctx.beginPath()
-        ctx.moveTo(x - 8, groundY - 16)
-        ctx.lineTo(x, groundY - 24)
-        ctx.lineTo(x + 8, groundY - 16)
-        ctx.stroke()
-      } else if (note.voice === 'snare') {
-        if (isShattered) {
-          ctx.strokeStyle = DRUM_VOICE_BY_ID.snare.color
-          ctx.globalAlpha = 0.35
-          ctx.lineWidth = 1.5
-          for (let i = -1; i <= 1; i += 1) {
-            ctx.beginPath()
-            ctx.moveTo(x + i * 10, groundY - 40)
-            ctx.lineTo(x + i * 18, groundY - 58)
-            ctx.stroke()
-          }
-        } else {
-          ctx.fillStyle = isMissed ? '#ef4444' : color
-          ctx.globalAlpha = (isMissed ? 0.45 : 0.82) * alphaScale
-          ctx.beginPath()
-          ctx.moveTo(x, groundY - 68)
-          ctx.lineTo(x + 12, groundY - 34)
-          ctx.lineTo(x, groundY)
-          ctx.lineTo(x - 12, groundY - 34)
-          ctx.closePath()
-          ctx.fill()
-        }
-      } else if (note.voice === 'hihat-closed' || note.voice === 'hihat-open') {
-        const orbY = groundY - 92
-        ctx.fillStyle = isHit ? '#a9f5f8' : isMissed ? '#64748b' : color
-        ctx.globalAlpha = (isHit ? 0.25 : 0.85) * alphaScale
-        ctx.beginPath()
-        ctx.arc(x, orbY, isHit ? 4 : 6.5, 0, Math.PI * 2)
-        ctx.fill()
+      const state: EncounterState = key !== '' && session.hitNoteKeys.has(key)
+        ? 'hit'
+        : key !== '' && session.missedNoteKeys.has(key)
+          ? 'missed'
+          : 'pending'
+      const kind = encounterForVoice(note.voice)
+      if (!kind) {
+        renderGenericNote({ ctx, x, y: groundY - 92, color: DRUM_VOICE_BY_ID[note.voice].color })
+        return
       }
-      ctx.restore()
-    }
+      renderEncounter({ ctx, kind, beatsUntil, frame, state, variant: Math.round(note.beat * 2), alpha: alphaScale })
+    })
   }
 
   // Draw glowing Section Gate Arch at the end of the active section
   renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
 
   // Draw the musical runner, then judgment callouts and phrase banner above it
-  const runnerY = renderRunner({ ctx, session, runnerX, groundY })
+  const runnerY = renderRunner({ ctx, session, runnerX, groundY, pixelsPerBeat: PIXELS_PER_BEAT })
   renderJudgmentCallouts({ ctx, x: runnerX, y: runnerY - 36, session })
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })
+}
+
+// Fallback marker for voices without an encounter yet (toms, ride)
+function renderGenericNote({
+  ctx,
+  x,
+  y,
+  color,
+}: {
+  ctx: CanvasRenderingContext2D
+  x: number
+  y: number
+  color: string
+}): void {
+  ctx.save()
+  ctx.fillStyle = color
+  ctx.globalAlpha = 0.85
+  ctx.beginPath()
+  ctx.arc(x, y, 6.5, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }

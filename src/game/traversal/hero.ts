@@ -30,7 +30,17 @@ interface BunnyPose {
 const RUN_STEPS_PER_SEC = 5
 
 // Work out position, squash, and expression from the hero's actions and mishaps
-function resolvePose({ hero, x, groundY }: { hero: HeroState; x: number; groundY: number }): BunnyPose {
+function resolvePose({
+  hero,
+  x,
+  groundY,
+  scrollPxPerSec,
+}: {
+  hero: HeroState
+  x: number
+  groundY: number
+  scrollPxPerSec: number
+}): BunnyPose {
   const t = hero.clockSec
   const runPhase = t * RUN_STEPS_PER_SEC * Math.PI * 2
   const jump = hero.actionProgress('jump')
@@ -54,7 +64,10 @@ function resolvePose({ hero, x, groundY }: { hero: HeroState; x: number; groundY
   // Mishaps: tumble into the pit, bonk backwards, or get knocked back by a missile
   let alpha = 1
   if (fall !== null) {
+    // The miss is judged after the chasm passes, so drift back into the pit with the world
     if (fall < 0.55) {
+      const age = (hero.reaction?.ageSec ?? 0)
+      dx -= 18 + age * scrollPxPerSec
       y += (fall / 0.55) ** 2 * 90
       tilt = fall * 4
     } else {
@@ -192,13 +205,15 @@ export function renderBunnyHero({
   hero,
   x,
   groundY,
+  scrollPxPerSec,
 }: {
   ctx: CanvasRenderingContext2D
   hero: HeroState
   x: number
   groundY: number
+  scrollPxPerSec: number
 }): { x: number; y: number } {
-  const pose = resolvePose({ hero, x, groundY })
+  const pose = resolvePose({ hero, x, groundY, scrollPxPerSec })
   ctx.save()
   ctx.globalAlpha = pose.alpha
   ctx.translate(pose.x, pose.y)

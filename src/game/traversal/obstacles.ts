@@ -1,0 +1,277 @@
+import { DRUM_VOICE_BY_ID } from '../../music-core'
+import {
+  CHASM_WIDTH_BEATS,
+  HERO_CONTACT,
+  encounterPose,
+  type EncounterFrame,
+  type EncounterKind,
+} from './encounters'
+
+export type EncounterState = 'pending' | 'hit' | 'missed'
+
+export interface EncounterDraw {
+  readonly ctx: CanvasRenderingContext2D
+  readonly kind: EncounterKind
+  readonly beatsUntil: number
+  readonly frame: EncounterFrame
+  readonly state: EncounterState
+  // Picks the look within a kind, e.g. cracked wall vs blob enemy for snares
+  readonly variant: number
+  readonly alpha: number
+}
+
+const MISS_TINT = '#ef4444'
+const INK = '#1e1b2e'
+
+// Chasm: a dark pit cut into the ground with kick-colored glowing edges
+function drawChasm({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
+  const pose = encounterPose({ kind: 'chasm', beatsUntil, frame })
+  const w = CHASM_WIDTH_BEATS * frame.pixelsPerBeat
+  const edge = state === 'missed' ? MISS_TINT : DRUM_VOICE_BY_ID.kick.color
+  const pit = ctx.createLinearGradient(0, frame.groundY, 0, frame.groundY + 120)
+  pit.addColorStop(0, '#05060c')
+  pit.addColorStop(1, 'rgba(5, 6, 12, 0.6)')
+  ctx.fillStyle = pit
+  ctx.fillRect(pose.x, frame.groundY - 2, w, 140)
+
+  // Glowing lips on both sides of the gap
+  ctx.fillStyle = edge
+  ctx.shadowColor = edge
+  ctx.shadowBlur = state === 'hit' ? 18 : 10
+  ctx.fillRect(pose.x - 4, frame.groundY - 3, 5, 14)
+  ctx.fillRect(pose.x + w - 1, frame.groundY - 3, 5, 14)
+}
+
+// Wall or blob enemy in the snare color; shatters into flying chunks when punched
+function drawWall({ ctx, beatsUntil, frame, state, variant }: EncounterDraw): void {
+  const pose = encounterPose({ kind: 'wall', beatsUntil, frame })
+  const color = DRUM_VOICE_BY_ID.snare.color
+  // Punched walls burst in their own color; missed ones crumble red over the bonked hero
+  if (state !== 'pending' && beatsUntil < 0) {
+    const debrisColor = state === 'hit' ? color : MISS_TINT
+    drawDebris({ ctx, x: pose.x + 10, y: frame.groundY - 28, since: -beatsUntil, color: debrisColor })
+    return
+  }
+  ctx.fillStyle = color
+  ctx.strokeStyle = state === 'missed' ? MISS_TINT : INK
+  ctx.lineWidth = 2
+  if (variant % 2 === 0) {
+    // Cracked brick wall
+    ctx.beginPath()
+    ctx.roundRect(pose.x, frame.groundY - 58, 22, 58, 3)
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(pose.x + 4, frame.groundY - 50)
+    ctx.lineTo(pose.x + 12, frame.groundY - 36)
+    ctx.lineTo(pose.x + 7, frame.groundY - 24)
+    ctx.lineTo(pose.x + 16, frame.groundY - 10)
+    ctx.moveTo(pose.x, frame.groundY - 29)
+    ctx.lineTo(pose.x + 22, frame.groundY - 29)
+    ctx.stroke()
+    return
+  }
+  drawBlobEnemy({ ctx, x: pose.x, groundY: frame.groundY, beatsUntil })
+}
+
+// Grumpy bouncing blob enemy facing the hero
+function drawBlobEnemy({
+  ctx,
+  x,
+  groundY,
+  beatsUntil,
+}: {
+  ctx: CanvasRenderingContext2D
+  x: number
+  groundY: number
+  beatsUntil: number
+}): void {
+  const bounce = Math.abs(Math.sin(beatsUntil * Math.PI * 2)) * 5
+  const cy = groundY - 20 - bounce
+  ctx.beginPath()
+  ctx.ellipse(x + 14, cy, 16, 19, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Angry eyes and brows looking left at the bunny
+  ctx.fillStyle = INK
+  for (const ex of [6, 15]) {
+    ctx.beginPath()
+    ctx.arc(x + ex, cy - 4, 2.6, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.moveTo(x + ex - 4, cy - 11 + (ex === 6 ? 0 : 2))
+    ctx.lineTo(x + ex + 3, cy - 9 + (ex === 6 ? 2 : 0))
+    ctx.stroke()
+  }
+}
+
+// Chunks that burst away from a smashed wall
+function drawDebris({
+  ctx,
+  x,
+  y,
+  since,
+  color,
+}: {
+  ctx: CanvasRenderingContext2D
+  x: number
+  y: number
+  since: number
+  color: string
+}): void {
+  if (since > 1) {
+    return
+  }
+  ctx.fillStyle = color
+  ctx.globalAlpha *= 1 - since
+  for (let i = 0; i < 7; i += 1) {
+    const a = -Math.PI * 0.85 + (i / 6) * Math.PI * 0.9
+    const d = since * 120
+    ctx.save()
+    ctx.translate(x + Math.cos(a) * d + since * 60, y + Math.sin(a) * d + since * since * 160)
+    ctx.rotate(since * 8 + i)
+    ctx.fillRect(-4, -3, 8, 6)
+    ctx.restore()
+  }
+}
+
+// Raindrop: hangs under a hat-colored cloud, falls onto the umbrella, splashes on a hit
+function drawRaindrop({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
+  const pose = encounterPose({ kind: 'raindrop', beatsUntil, frame })
+  const color = DRUM_VOICE_BY_ID['hihat-closed'].color
+
+  // Little cloud that releases the drop, fading once it has fallen
+  const cloudFade = Math.max(0, Math.min(1, beatsUntil + 0.4))
+  if (cloudFade > 0) {
+    ctx.save()
+    ctx.globalAlpha *= 0.55 * cloudFade
+    ctx.fillStyle = color
+    for (const [dx, r] of [[-9, 8], [0, 11], [10, 8]] as const) {
+      ctx.beginPath()
+      ctx.arc(pose.x + dx, frame.ceilingY - 10, r, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  // Splash outward from the umbrella on a hit; otherwise a falling teardrop
+  if (state === 'hit' && beatsUntil < 0) {
+    const since = -beatsUntil
+    if (since < 0.6) {
+      const cy = frame.groundY - HERO_CONTACT.umbrellaHeight
+      ctx.fillStyle = color
+      ctx.globalAlpha *= 1 - since / 0.6
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 2; i += 1) {
+          ctx.beginPath()
+          ctx.arc(frame.heroX + side * (16 + since * 70 + i * 8), cy - 6 + since * since * 120 - i * 6, 2.4, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+    }
+    return
+  }
+  if (state === 'missed' && pose.y > frame.groundY) {
+    return
+  }
+  ctx.fillStyle = state === 'missed' ? MISS_TINT : color
+  ctx.beginPath()
+  ctx.moveTo(pose.x, pose.y - 11)
+  ctx.quadraticCurveTo(pose.x + 6, pose.y - 1, pose.x, pose.y + 4)
+  ctx.quadraticCurveTo(pose.x - 6, pose.y - 1, pose.x, pose.y - 11)
+  ctx.fill()
+}
+
+// Homing missile in the crash color with a flame trail; bursts against the shield on a hit
+function drawMissile({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
+  const color = DRUM_VOICE_BY_ID.crash.color
+  const pose = encounterPose({ kind: 'missile', beatsUntil, frame })
+  if (state === 'hit' && beatsUntil < 0) {
+    drawBurst({ ctx, x: pose.x, y: pose.y, since: -beatsUntil, color })
+    return
+  }
+  if (!pose.visible || (state === 'missed' && beatsUntil < -0.35)) {
+    return
+  }
+
+  // Exhaust trail sampled from where the missile just was along its curve
+  for (let i = 1; i <= 6; i += 1) {
+    const back = encounterPose({ kind: 'missile', beatsUntil: beatsUntil + i * 0.05, frame })
+    ctx.fillStyle = i < 3 ? '#fff7cc' : color
+    ctx.globalAlpha = 0.5 * (1 - i / 7)
+    ctx.beginPath()
+    ctx.arc(back.x, back.y, 5 - i * 0.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
+
+  // Body with nose cone and fins, rotated along its heading
+  ctx.save()
+  ctx.translate(pose.x, pose.y)
+  ctx.rotate(pose.angle)
+  ctx.fillStyle = state === 'missed' ? MISS_TINT : color
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(14, 0)
+  ctx.lineTo(4, -6)
+  ctx.lineTo(-12, -6)
+  ctx.lineTo(-17, -10)
+  ctx.lineTo(-15, 0)
+  ctx.lineTo(-17, 10)
+  ctx.lineTo(-12, 6)
+  ctx.lineTo(4, 6)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
+}
+
+// Expanding ring and sparks where a missile hits the shield
+function drawBurst({
+  ctx,
+  x,
+  y,
+  since,
+  color,
+}: {
+  ctx: CanvasRenderingContext2D
+  x: number
+  y: number
+  since: number
+  color: string
+}): void {
+  if (since > 0.7) {
+    return
+  }
+  const t = since / 0.7
+  ctx.strokeStyle = color
+  ctx.globalAlpha *= 1 - t
+  ctx.lineWidth = 4 * (1 - t) + 1
+  ctx.beginPath()
+  ctx.arc(x, y, 8 + t * 40, 0, Math.PI * 2)
+  ctx.stroke()
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2
+    ctx.beginPath()
+    ctx.moveTo(x + Math.cos(a) * (10 + t * 30), y + Math.sin(a) * (10 + t * 30))
+    ctx.lineTo(x + Math.cos(a) * (16 + t * 50), y + Math.sin(a) * (16 + t * 50))
+    ctx.stroke()
+  }
+}
+
+const DRAWERS: Record<EncounterKind, (d: EncounterDraw) => void> = {
+  chasm: drawChasm,
+  wall: drawWall,
+  raindrop: drawRaindrop,
+  missile: drawMissile,
+}
+
+// Draw one drum-matched threat at its on-beat pose
+export function renderEncounter(draw: EncounterDraw): void {
+  draw.ctx.save()
+  draw.ctx.globalAlpha = draw.alpha
+  DRAWERS[draw.kind](draw)
+  draw.ctx.restore()
+}

@@ -8,13 +8,21 @@ export function renderRunner({
   session,
   runnerX,
   groundY,
+  pixelsPerBeat,
 }: {
   ctx: CanvasRenderingContext2D
   session: GameSession
   runnerX: number
   groundY: number
+  pixelsPerBeat: number
 }): number {
-  const center = renderBunnyHero({ ctx, hero: session.hero, x: runnerX, groundY })
+  const center = renderBunnyHero({
+    ctx,
+    hero: session.hero,
+    x: runnerX,
+    groundY,
+    scrollPxPerSec: (session.transport.getBpm() / 60) * pixelsPerBeat,
+  })
   renderHeroProps({ ctx, hero: session.hero, x: center.x, y: center.y, groundY })
   return center.y
 }
