@@ -30,7 +30,7 @@ export const HERO_CONTACT = {
   // Horizontal reach of a punch from the hero's center
   fistReach: 30,
   // Height of the open umbrella canopy above the ground
-  umbrellaHeight: 78,
+  umbrellaHeight: 88,
   // Radius of the crash shield bubble
   shieldRadius: 46,
 } as const

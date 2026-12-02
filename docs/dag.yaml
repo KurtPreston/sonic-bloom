@@ -259,7 +259,7 @@ nodes:
     wave: 4
     type: implementation
     title: Distinct drum color palette shared by lanes, monitor, and obstacles
-    status: pending
+    status: done
     depends_on: [P3]
 
   - id: D2
@@ -277,7 +277,7 @@ nodes:
     wave: 4
     type: implementation
     title: Animated cartoon bunny hero
-    status: pending
+    status: done
     depends_on: [D2]
 
   - id: D4
