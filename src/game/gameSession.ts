@@ -21,6 +21,7 @@ import {
   type TimingPresetId,
   type TransportPosition,
 } from '../music-core'
+import { HeroState } from './traversal/heroState'
 
 export type ExperienceMode = 'jam' | 'traversal' | 'boss'
 
@@ -88,9 +89,7 @@ export class GameSession {
   readonly missedNoteKeys = new Set<string>()
 
   outcomeBanner: OutcomeBannerState | null = null
-  runnerJumpAgeSec: number | null = null
-  runnerShieldGlow = 0
-  snareSlashAgeSec: number | null = null
+  readonly hero = new HeroState()
   bossPulse = 0
   bossDamageFlash = 0
   bossBloomProgress = 0
@@ -270,13 +269,7 @@ export class GameSession {
     const voice = event.voice
 
     // Trigger immediate physical expression regardless of timing judgment
-    if (voice === 'kick') {
-      this.runnerJumpAgeSec = 0
-    } else if (voice === 'snare') {
-      this.snareSlashAgeSec = 0
-    } else if (voice === 'hihat-closed' || voice === 'hihat-open') {
-      this.runnerShieldGlow = Math.min(1, this.runnerShieldGlow + 0.45)
-    }
+    this.hero.onInput(voice)
 
     if (!this.transport.isRunning() || this.stats.failed) {
       return
@@ -293,19 +286,7 @@ export class GameSession {
   step(dtSec: number): void {
     const dt = Math.max(0, Math.min(0.1, dtSec))
 
-    if (this.runnerJumpAgeSec !== null) {
-      this.runnerJumpAgeSec += dt
-      if (this.runnerJumpAgeSec > 0.52) {
-        this.runnerJumpAgeSec = null
-      }
-    }
-    if (this.snareSlashAgeSec !== null) {
-      this.snareSlashAgeSec += dt
-      if (this.snareSlashAgeSec > 0.28) {
-        this.snareSlashAgeSec = null
-      }
-    }
-    this.runnerShieldGlow = Math.max(0, this.runnerShieldGlow - dt * 1.4)
+    this.hero.step(dt)
     this.bossPulse = Math.max(0, this.bossPulse - dt * 3.2)
     this.bossDamageFlash = Math.max(0, this.bossDamageFlash - dt * 3.5)
 
@@ -383,9 +364,7 @@ export class GameSession {
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
     this.outcomeBanner = null
-    this.runnerJumpAgeSec = null
-    this.snareSlashAgeSec = null
-    this.runnerShieldGlow = 0
+    this.hero.reset()
     this.bossPulse = 0
     this.bossDamageFlash = 0
     this.bossBloomProgress = 0
