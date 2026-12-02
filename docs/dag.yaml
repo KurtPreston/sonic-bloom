@@ -298,7 +298,10 @@ nodes:
     wave: 4
     type: playtest
     title: Geometry Dash feel playtest (Wave 4 gate)
-    status: pending
+    status: done
+    outcome: >-
+      Passed. Long held chords make timing hard without an audible pulse, so the
+      next step adds a soft quarter-note tempo cue.
     depends_on: [D3, D4, D5]
     requires_human_approval: true
     hypotheses:
