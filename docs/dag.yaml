@@ -246,6 +246,10 @@ nodes:
     wave: 3
     type: playtest
     title: Song progression, crescendo, and phrase-gate playtest (Wave 3 gate)
-    status: ready
+    status: done
+    outcome: >-
+      Passed. The layered First Groove curriculum works. A young playtester wanted
+      Traversal to feel more like Geometry Dash, so Wave 4 turns each drum into an
+      on-beat, color-matched obstacle answered by an animated hero.
     depends_on: [C4]
     requires_human_approval: true
