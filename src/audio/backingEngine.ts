@@ -139,33 +139,64 @@ export class WebAudioBackingEngine {
       this.trackNode(subOsc)
     }
 
-    // Tier 2+: rhythmic eighth-note harmonic arpeggio for forward momentum and crescendo
-    if (intensity >= 2 && chord.midiNotes.length > 0) {
-      const stepSec = 60 / Math.max(40, bpm) / 2
-      const arpNotes = chord.midiNotes.slice(1)
-      const stepCount = Math.floor(dur / stepSec)
-      for (let i = 0; i < stepCount; i += 1) {
-        const noteTime = start + i * stepSec
-        const midiNote = arpNotes[i % arpNotes.length] + (intensity >= 3 && i % 4 === 0 ? 12 : 0)
-        const arpOsc = context.createOscillator()
-        const arpGain = context.createGain()
-        arpOsc.type = intensity >= 3 ? 'triangle' : 'sine'
-        arpOsc.frequency.setValueAtTime(midiNoteToFrequency(midiNote), noteTime)
-        arpGain.gain.setValueAtTime(0.001, noteTime)
-        arpGain.gain.linearRampToValueAtTime(
-          intensity >= 3 ? 0.085 : 0.06,
-          noteTime + 0.015,
-        )
-        arpGain.gain.exponentialRampToValueAtTime(
-          0.0008,
-          noteTime + Math.min(0.22, stepSec * 0.9),
-        )
-        arpOsc.connect(arpGain)
-        arpGain.connect(dest)
-        arpOsc.start(noteTime)
-        arpOsc.stop(noteTime + Math.min(0.24, stepSec))
-        this.trackNode(arpOsc)
+    // Every tier gets an arpeggio so the beat is audible under long held chords
+    this.schedulePulse({ chord, gridStartSec: startTimeSec, end, intensity, bpm })
+  }
+
+  // Plucked chord-tone arpeggio on the beat grid: soft quarters at tiers 0-1, eighths at 2+
+  private schedulePulse({
+    chord,
+    gridStartSec,
+    end,
+    intensity,
+    bpm,
+  }: {
+    chord: HarmonyChord
+    gridStartSec: number
+    end: number
+    intensity: CrescendoIntensity
+    bpm: number
+  }): void {
+    const context = this.clock.getContext()
+    const dest = this.masterGain
+    if (!context || !dest || chord.midiNotes.length === 0) {
+      return
+    }
+    const beatSec = 60 / Math.max(40, bpm)
+    const stepsPerBeat = intensity >= 2 ? 2 : 1
+    const stepSec = beatSec / stepsPerBeat
+
+    // Quarter pulses cycle through every chord tone an octave up; eighths keep the upper voices
+    const arpNotes =
+      stepsPerBeat === 1 ? chord.midiNotes.map((n) => n + 12) : chord.midiNotes.slice(1)
+    const pool = arpNotes.length > 0 ? arpNotes : chord.midiNotes
+
+    // Stay on the beat grid, skipping steps that are already in the past
+    for (let i = 0; gridStartSec + i * stepSec < end - 0.05; i += 1) {
+      const noteTime = gridStartSec + i * stepSec
+      if (noteTime < context.currentTime) {
+        continue
       }
+      const onBeat = i % stepsPerBeat === 0
+      const downbeat = onBeat && (i / stepsPerBeat) % 4 === 0
+      const midiNote = pool[i % pool.length] + (intensity >= 3 && i % 4 === 0 ? 12 : 0)
+
+      // Accent beats so the quarter-note pulse reads clearly even inside eighths
+      const peak =
+        intensity >= 3 ? 0.085 : intensity >= 2 ? (onBeat ? 0.07 : 0.045) : downbeat ? 0.075 : 0.055
+      const decaySec = Math.min(stepsPerBeat === 1 ? 0.3 : 0.22, stepSec * 0.9)
+      const osc = context.createOscillator()
+      const gain = context.createGain()
+      osc.type = intensity >= 3 ? 'triangle' : 'sine'
+      osc.frequency.setValueAtTime(midiNoteToFrequency(midiNote), noteTime)
+      gain.gain.setValueAtTime(0.001, noteTime)
+      gain.gain.linearRampToValueAtTime(peak, noteTime + 0.01)
+      gain.gain.exponentialRampToValueAtTime(0.0008, noteTime + decaySec)
+      osc.connect(gain)
+      gain.connect(dest)
+      osc.start(noteTime)
+      osc.stop(noteTime + decaySec + 0.02)
+      this.trackNode(osc)
     }
   }
 
