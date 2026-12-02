@@ -1,3 +1,4 @@
+import { DRUM_VOICE_BY_ID } from '../../music-core'
 import type { GameSession } from '../gameSession'
 
 // Draw the musical runner with kick jump arc, snare slash, and hi-hat shield aura
@@ -23,7 +24,7 @@ export function renderRunner({
 
   ctx.save()
   if (session.hero.shieldGlow > 0.02) {
-    ctx.strokeStyle = '#5ce1e6'
+    ctx.strokeStyle = DRUM_VOICE_BY_ID['hihat-closed'].color
     ctx.globalAlpha = session.hero.shieldGlow * 0.75
     ctx.lineWidth = 3
     ctx.beginPath()
@@ -33,7 +34,7 @@ export function renderRunner({
 
   if (session.hero.slashAgeSec !== null) {
     const slashT = Math.min(1, session.hero.slashAgeSec / 0.28)
-    ctx.strokeStyle = '#ffd166'
+    ctx.strokeStyle = DRUM_VOICE_BY_ID.snare.color
     ctx.globalAlpha = (1 - slashT) * 0.95
     ctx.lineWidth = 4 * (1 - slashT * 0.5)
     ctx.beginPath()

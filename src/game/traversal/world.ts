@@ -164,7 +164,7 @@ export function renderTraversalWorld({
         ctx.stroke()
       } else if (note.voice === 'snare') {
         if (isShattered) {
-          ctx.strokeStyle = '#ffd166'
+          ctx.strokeStyle = DRUM_VOICE_BY_ID.snare.color
           ctx.globalAlpha = 0.35
           ctx.lineWidth = 1.5
           for (let i = -1; i <= 1; i += 1) {

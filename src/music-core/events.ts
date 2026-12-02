@@ -18,6 +18,7 @@ export interface DrumVoiceInfo {
   readonly color: string
 }
 
+// Each voice gets a clearly distinct hue: obstacles and attacks inherit their drum's color
 // Ordered drum voice metadata used across input mapping, audio synthesis, visuals, and UI
 export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
   {
@@ -26,7 +27,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'KICK',
     defaultMidiNotes: [35, 36],
     defaultKeyCodes: ['Space', 'KeyB'],
-    color: '#ff6b4a',
+    color: '#ff5a3c',
   },
   {
     voice: 'snare',
@@ -34,7 +35,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'SNARE',
     defaultMidiNotes: [38, 40],
     defaultKeyCodes: ['KeyF', 'KeyJ'],
-    color: '#ffd166',
+    color: '#ffd23f',
   },
   {
     voice: 'hihat-closed',
@@ -42,7 +43,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'HH-C',
     defaultMidiNotes: [42, 44],
     defaultKeyCodes: ['KeyD', 'KeyK'],
-    color: '#5ce1e6',
+    color: '#3ee0e8',
   },
   {
     voice: 'hihat-open',
@@ -50,7 +51,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'HH-O',
     defaultMidiNotes: [46],
     defaultKeyCodes: ['KeyE', 'KeyI'],
-    color: '#80ffdb',
+    color: '#3ddc97',
   },
   {
     voice: 'tom-high',
@@ -58,7 +59,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'TOM-H',
     defaultMidiNotes: [48, 50],
     defaultKeyCodes: ['KeyR', 'KeyU'],
-    color: '#a78bfa',
+    color: '#9b7bff',
   },
   {
     voice: 'tom-mid',
@@ -66,7 +67,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'TOM-M',
     defaultMidiNotes: [45, 47],
     defaultKeyCodes: ['KeyT', 'KeyY'],
-    color: '#c084fc',
+    color: '#d65cff',
   },
   {
     voice: 'tom-low',
@@ -74,7 +75,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'TOM-L',
     defaultMidiNotes: [41, 43],
     defaultKeyCodes: ['KeyG', 'KeyH'],
-    color: '#e879f9',
+    color: '#ff5fa8',
   },
   {
     voice: 'crash',
@@ -82,7 +83,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'CRASH',
     defaultMidiNotes: [49, 57],
     defaultKeyCodes: ['KeyQ', 'KeyO'],
-    color: '#fbbf24',
+    color: '#a6e22e',
   },
   {
     voice: 'ride',
@@ -90,7 +91,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
     shortLabel: 'RIDE',
     defaultMidiNotes: [51, 59],
     defaultKeyCodes: ['KeyW', 'KeyP'],
-    color: '#38bdf8',
+    color: '#4a7dff',
   },
 ] as const
 
