@@ -142,13 +142,44 @@ body,
 .song-progress-track {
   flex: 1;
   display: flex;
-  gap: 4px;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.song-group {
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.song-group-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-group.is-active .song-group-label {
+  color: #7dd3fc;
+}
+
+.song-group-segments {
+  display: flex;
+  gap: 3px;
   height: 22px;
 }
 
 .song-segment {
   position: relative;
   flex-basis: 0;
+  min-width: 0;
   border-radius: 6px;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(148, 178, 224, 0.24);

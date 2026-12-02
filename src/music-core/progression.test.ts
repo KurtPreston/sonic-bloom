@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ECHO_SENTINEL_SONG,
+  FIRST_GROOVE_SONG,
   HORIZON_BLOOM_SONG,
   SectionTracker,
   TIMING_WINDOW_PRESETS,
@@ -95,5 +96,27 @@ describe('SectionTracker', () => {
     expect(lastOutcomeStatus).toBe('song-complete')
     expect(tracker.getSnapshot().songCompleted).toBe(true)
     expect(tracker.getSnapshot().completedSections).toEqual([0, 1, 2, 3])
+  })
+})
+
+describe('FIRST_GROOVE_SONG curriculum', () => {
+  const voicesOf = (index: number) =>
+    new Set(FIRST_GROOVE_SONG.sections[index].expectedDrums.map((n) => n.voice))
+
+  it('starts each layer in isolation before combining', () => {
+    expect([...voicesOf(0)]).toEqual(['kick'])
+    expect([...voicesOf(1)]).toEqual(['snare'])
+    const hatIntro = FIRST_GROOVE_SONG.sections.findIndex((s) =>
+      s.expectedDrums.some((n) => n.voice === 'hihat-closed'),
+    )
+    expect([...voicesOf(hatIntro)]).toEqual(['hihat-closed'])
+  })
+
+  it('never adds more than one new voice between consecutive steps', () => {
+    for (let i = 1; i < FIRST_GROOVE_SONG.sections.length; i += 1) {
+      const prev = voicesOf(i - 1)
+      const added = [...voicesOf(i)].filter((v) => !prev.has(v))
+      expect(added.length, FIRST_GROOVE_SONG.sections[i].title).toBeLessThanOrEqual(1)
+    }
   })
 })

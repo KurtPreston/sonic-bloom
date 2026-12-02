@@ -5,6 +5,7 @@ import {
   type ConsequencePolicyId,
   type TimingPresetId,
 } from '../music-core'
+import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
@@ -121,45 +122,7 @@ export function GameHud({
 
         {/* Segmented song progress bar + explicit Advancing / Retrying indicator */}
         <div className="song-progress-row">
-          <div
-            className="song-progress-track"
-            role="progressbar"
-            aria-label="Song section progress"
-            aria-valuenow={progress.completedSections.length}
-            aria-valuemin={0}
-            aria-valuemax={progress.totalSections}
-          >
-            {progress.sections.map((sec) => {
-              const isDone = progress.completedSections.includes(sec.index)
-              const isActive = sec.index === progress.sectionIndex
-              const isRetrying = isActive && progress.attemptNumber > 1
-              const fillWidth = isDone ? 100 : isActive ? activeFillPct : 0
-              const segClass = [
-                'song-segment',
-                isDone ? 'is-done' : '',
-                isActive ? 'is-active' : '',
-                isRetrying ? 'is-retrying' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')
-              return (
-                <div
-                  key={sec.id}
-                  className={segClass}
-                  style={{ flexGrow: sec.measures }}
-                  title={`${sec.title} (${sec.measures} bars)`}
-                >
-                  <span
-                    className="song-segment-fill"
-                    style={{ width: `${fillWidth}%` }}
-                  />
-                  <span className="song-segment-label">
-                    {sec.title} · {sec.measures}b
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+          <SongProgressTrack progress={progress} activeFillPct={activeFillPct} />
           <span className={`section-status-badge ${statusTone}`}>
             {statusLabel}
           </span>

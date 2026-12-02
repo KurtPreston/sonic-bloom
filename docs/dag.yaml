@@ -230,10 +230,22 @@ nodes:
       - Explicit ADVANCING vs RETRYING status indicator and animated canvas phrase banners
       - Escalating multi-bar Boss Echo phases and Traversal section gates with crescendo sky glow
 
+  - id: C4
+    wave: 3
+    type: implementation
+    title: Layered drum curriculum (isolate kick, snare, hi-hat before combining)
+    status: done
+    depends_on: [C3]
+    notes: First P3 playtest found the jump to hi-hats too steep for new drummers
+    deliverables:
+      - First Groove song with 1a kick / 1b snare / 1c both, a push-beat 2a-2c, a 1c+2c run, and 3a-3c hat layering
+      - Each step adds at most one new voice, then 2-, 4-, and 8-bar full-groove runs
+      - Progress bar grouped by lesson with compact step codes
+
   - id: P3
     wave: 3
     type: playtest
     title: Song progression, crescendo, and phrase-gate playtest (Wave 3 gate)
     status: ready
-    depends_on: [C3]
+    depends_on: [C4]
     requires_human_approval: true

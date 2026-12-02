@@ -62,6 +62,7 @@ export interface SectionProgressSnapshot {
     readonly id: string
     readonly index: number
     readonly title: string
+    readonly group?: string
     readonly measures: number
     readonly intensity: CrescendoIntensity
   }[]
@@ -262,6 +263,7 @@ export class SectionTracker {
         id: s.id,
         index: s.index,
         title: s.title,
+        group: s.group,
         measures: s.measures,
         intensity: s.intensity,
       })),
