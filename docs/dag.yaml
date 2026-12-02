@@ -291,7 +291,7 @@ nodes:
     wave: 4
     type: implementation
     title: Crash lesson in the First Groove curriculum
-    status: pending
+    status: done
     depends_on: [D4]
 
   - id: P4

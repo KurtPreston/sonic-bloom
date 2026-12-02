@@ -101,7 +101,15 @@ const repeat = (bars: readonly BarPattern[], times: number): BarPattern[] =>
 const BASIC_FULL = layer({ pattern: BASIC_BEAT, voices: ['kick', 'snare'], hats: true })
 const PUSH_FULL = layer({ pattern: PUSH_BEAT, voices: ['kick', 'snare'], hats: true })
 
-// Curriculum: isolate each voice, combine, then introduce hats one layer at a time
+// Crash on the downbeat; the hat drops out there, as a drummer's right hand moves to the cymbal
+const CRASH_ON_ONE: readonly number[] = [0]
+const withCrash = (bar: BarPattern): BarPattern => ({
+  ...bar,
+  crash: CRASH_ON_ONE,
+  ...(bar['hihat-closed'] ? { 'hihat-closed': bar['hihat-closed'].filter((b) => b !== 0) } : {}),
+})
+
+// Curriculum: isolate each voice, combine, then introduce hats and crash one layer at a time
 const STEPS: readonly StepSpec[] = [
   { id: 'fg-1a', group: '1 · Basic Beat', title: '1a Kick', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['kick'] })] },
   { id: 'fg-1b', group: '1 · Basic Beat', title: '1b Snare', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['snare'] })] },
@@ -122,6 +130,17 @@ const STEPS: readonly StepSpec[] = [
   { id: 'fg-4a', group: '4 · Full Groove', title: '4a Two Bars', intensity: 2, bars: [BASIC_FULL, PUSH_FULL] },
   { id: 'fg-4b', group: '4 · Full Groove', title: '4b Four Bars', intensity: 3, bars: repeat([BASIC_FULL, PUSH_FULL], 2) },
   { id: 'fg-4c', group: '4 · Full Groove', title: '4c Eight Bars', intensity: 3, bars: repeat([BASIC_FULL, BASIC_FULL, BASIC_FULL, PUSH_FULL], 2) },
+  { id: 'fg-5a', group: '5 · Crash', title: '5a Crash on 1', intensity: 2, bars: [{ crash: CRASH_ON_ONE }, { crash: CRASH_ON_ONE }] },
+  { id: 'fg-5b', group: '5 · Crash', title: '5b Crash + Kick', intensity: 2, bars: [withCrash(layer({ pattern: BASIC_BEAT, voices: ['kick'] }))] },
+  { id: 'fg-5c', group: '5 · Crash', title: '5c Crash + Kick + Snare', intensity: 2, bars: [withCrash(layer({ pattern: BASIC_BEAT, voices: ['kick', 'snare'] }))] },
+  { id: 'fg-5d', group: '5 · Crash', title: '5d Full Groove + Crash', intensity: 3, bars: [withCrash(BASIC_FULL), PUSH_FULL] },
+  {
+    id: 'fg-5e',
+    group: '5 · Crash',
+    title: '5e Finale',
+    intensity: 3,
+    bars: repeat([withCrash(BASIC_FULL), BASIC_FULL, BASIC_FULL, PUSH_FULL], 2),
+  },
 ]
 
 // Build sections with a running chord offset so the harmony progresses through the song
@@ -138,7 +157,7 @@ function buildSections(): SongSection[] {
 export const FIRST_GROOVE_SONG: SongChart = {
   id: 'first-groove',
   title: 'First Groove (Layered Lessons)',
-  description: 'Learn kick, snare, and hi-hat one at a time before combining them into longer grooves',
+  description: 'Learn kick, snare, hi-hat, and crash one at a time before combining them into longer grooves',
   mode: 'traversal',
   defaultBpm: 80,
   beatsPerMeasure: 4,

@@ -110,6 +110,11 @@ describe('FIRST_GROOVE_SONG curriculum', () => {
       s.expectedDrums.some((n) => n.voice === 'hihat-closed'),
     )
     expect([...voicesOf(hatIntro)]).toEqual(['hihat-closed'])
+    const crashIntro = FIRST_GROOVE_SONG.sections.findIndex((s) =>
+      s.expectedDrums.some((n) => n.voice === 'crash'),
+    )
+    expect(crashIntro).toBeGreaterThan(hatIntro)
+    expect([...voicesOf(crashIntro)]).toEqual(['crash'])
   })
 
   it('never adds more than one new voice between consecutive steps', () => {

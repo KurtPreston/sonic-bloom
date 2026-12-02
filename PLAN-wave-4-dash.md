@@ -96,4 +96,10 @@ Out:
 
 ## Obstacles
 
+- Extracting the gate renderer hit a slicing off-by-one; the gate now takes an explicit `width`.
+- `heroState.ts` was lost mid-phase and had to be recreated.
+- Early-but-good kicks clipped the chasm edge; narrowed the chasm from 0.3 to 0.22 beats.
+- A missed kick is judged after the chasm passes, so the fall reaction drifts back with the scroll to land in the pit.
+- Going from crash + kick straight to the full groove adds snare and hat at once, which breaks the one-new-voice rule. Added 5c Crash + Kick + Snare, so the lesson runs 5a to 5e.
+
 ## Found bugs
