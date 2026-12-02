@@ -441,10 +441,46 @@ export class GameSession {
       })
     }
 
+    if (result.grade === 'extra') {
+      this.pushWrongHatHint(result.voice)
+    }
+
     // Stop backing audio immediately if Challenge mode fails
     if (this.stats.failed) {
       this.backing.stopAll()
     }
+  }
+
+  // Point at the other hi-hat when the section only expects that one, e.g. open played for closed
+  private pushWrongHatHint(voice: DrumVoice): void {
+    const otherHat: Partial<Record<DrumVoice, DrumVoice>> = {
+      'hihat-open': 'hihat-closed',
+      'hihat-closed': 'hihat-open',
+    }
+    const expectedHat = otherHat[voice]
+    if (!expectedHat) {
+      return
+    }
+
+    // Only hint when the section wants the other hat and never this one
+    const playerVoices = new Set(
+      this.tracker
+        .getActiveRun()
+        .section.expectedDrums.filter((note) => note.role !== 'boss')
+        .map((note) => note.voice),
+    )
+    if (!playerVoices.has(expectedHat) || playerVoices.has(voice)) {
+      return
+    }
+
+    this.callouts.push({
+      id: this.nextVisualId++,
+      text: expectedHat === 'hihat-closed' ? 'CLOSED HAT' : 'OPEN HAT',
+      color: '#fbbf24',
+      voice: expectedHat,
+      ageSec: 0,
+      durationSec: 1.1,
+    })
   }
 
   private scheduleUpcomingAudio(
