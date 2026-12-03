@@ -143,8 +143,9 @@ A basic rock groove (kick on 1 and 3, snare on 2 and 4, eighth-note hi-hats) sho
 - Every threat reaches the hero exactly on its beat, so watching the world is as reliable as watching a note lane.
 - Each threat and the hero's matching prop use that drum's palette color. Future toms and ride threats follow the same rule, so the colors stay coherent.
 - A miss shows a visible mishap, such as a stumble, bonk, or soaking, and the run keeps going. The phrase gate alone decides whether a section is retried.
-- Introduce new instruments gradually across levels rather than packing the whole kit into one level: Level 1 focuses entirely on kick and snare with increasingly tricky patterns, Level 2 introduces hi-hat, and Level 3 adds crash accents.
-- When a player struggles on a multi-layer section, automatically isolate layers (for example: kick → kick + snare → hi-hat → hi-hat + kick → full groove) while dropped voices play softly as automated backing so the musical groove stays intact.
+- Introduce new instruments gradually across levels rather than packing the whole kit into one level: Level 1 focuses on kick and snare with increasingly tricky patterns, foreshadows hi-hat rain clouds near the end, and culminates in the first boss; Level 2 builds out full hi-hat grooves; Level 3 adds crash accents.
+- When a player struggles on a multi-layer groove section, automatically isolate layers (for example: kick → kick + snare → hi-hat → hi-hat + kick → full groove) while dropped voices play softly as automated backing so the musical groove stays intact.
+- Each Traversal level ends with an integrated cartoon boss seated at a drum kit on a wheeled rig rolling backwards ahead of the walking hero. The boss plays a call phrase on their kit — each hit visibly summons the matching obstacle (kick cracks the earth, snare raises a wall, hi-hat summons a rain cloud) that reaches the hero on the response phrase. Level 1's boss is **Claus the Mouse** (house drummer: 4-on-the-floor kick, backbeat snare/clap, and hi-hat rain clouds), escalating through 1-bar phrases, three 2-bar phrases, and a 4-bar climax.
 - Later: harmony shapes become platforms that kicks jump onto.
 
 ### Combat prototype
