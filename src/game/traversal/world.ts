@@ -256,6 +256,10 @@ export function renderTraversalWorld({
       if (note.role === 'boss') {
         return
       }
+      // Once the boss is defeated, stop spawning new boss obstacles on the victory cruise
+      if (session.bossDefeatedAgeSec !== null && slice.section.boss && slice.startBeat >= activeRun.startBeat) {
+        return
+      }
       // Hide boss obstacles until the boss actually plays their call beat
       if (
         slice.section.boss &&

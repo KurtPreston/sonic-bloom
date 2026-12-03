@@ -636,8 +636,11 @@ export class GameSession {
       }
     }
 
-    // Schedule boss call audio: synth cues in Boss Echo mode, punchy house kit in Traversal boss sections
-    if (this.mode === 'boss' || (this.mode === 'traversal' && run.section.boss)) {
+    // Schedule boss call audio unless the boss has already been defeated
+    if (
+      this.bossDefeatedAgeSec === null &&
+      (this.mode === 'boss' || (this.mode === 'traversal' && run.section.boss))
+    ) {
       for (const note of run.section.expectedDrums) {
         if (note.role !== 'boss') {
           continue
@@ -671,7 +674,11 @@ export class GameSession {
     }
 
     // Foreshadow boss rain clouds in pre-boss storm sections: fire a hi-hat call 1 bar before each hat
-    if (this.mode === 'traversal' && this.song.sections.some((s) => Boolean(s.boss))) {
+    if (
+      this.bossDefeatedAgeSec === null &&
+      this.mode === 'traversal' &&
+      this.song.sections.some((s) => Boolean(s.boss))
+    ) {
       const projected = this.tracker.getProjectedNextSection()
       const cloudSlices = [
         { section: run.section, startBeat: run.startBeat, tag: String(run.runId) },

@@ -128,6 +128,27 @@ describe('GameSession adaptive layer isolation', () => {
     expect(session.outcomeBanner?.outcome.isolationTransition).toBe('entered')
   })
 
+  it('stops scheduling boss drums once the boss has been defeated', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing, scheduledBossDrumVoices } = createSpyBacking()
+    const session = new GameSession({ clock, backing })
+
+    session.setMode('traversal')
+    session.setTraversalSong('level-1-kick-snare')
+    const lastIndex = session.getSnapshot().progress.sections.length - 1
+    session.jumpToSection(lastIndex)
+    const beatSec = 60 / session.getSnapshot().bpm
+    const startOffset = 0.05 + 4 * beatSec
+
+    // Simulate defeating Claus and stepping into the post-victory loop
+    session.bossDefeatedAgeSec = 0
+    for (let beat = 0.1; beat <= 4.5; beat += 0.25) {
+      setTime(startOffset + beat * beatSec)
+      session.step(0.016)
+    }
+    expect(scheduledBossDrumVoices).toEqual([])
+  })
+
   it('hit-tests top-down spatial drum kit pads accurately for direct mouse/touch triggering', () => {
     expect(hitTestSpatialKit({ x: 0.39 * 480, y: 0.68 * 150, width: 480, height: 150 })).toBe(
       'snare',
