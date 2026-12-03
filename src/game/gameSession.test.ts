@@ -28,6 +28,7 @@ function createFakeClock(): { clock: AudioClock; setTime: (sec: number) => void 
 
 function createSpyBacking() {
   const scheduledBackingVoices: DrumVoice[] = []
+  const scheduledBossDrumVoices: DrumVoice[] = []
   const backing = {
     setChordsEnabled: vi.fn(),
     isChordsEnabled: () => true,
@@ -36,13 +37,16 @@ function createSpyBacking() {
     scheduleChord: vi.fn(),
     scheduleClick: vi.fn(),
     scheduleBossCue: vi.fn(),
+    scheduleBossDrum: vi.fn(({ voice }: { voice: DrumVoice }) => {
+      scheduledBossDrumVoices.push(voice)
+    }),
     scheduleBackingDrum: vi.fn(({ voice }: { voice: DrumVoice }) => {
       scheduledBackingVoices.push(voice)
     }),
     playPhraseOutcomeStinger: vi.fn(),
     stopAll: vi.fn(),
   } as unknown as WebAudioBackingEngine
-  return { backing, scheduledBackingVoices }
+  return { backing, scheduledBackingVoices, scheduledBossDrumVoices }
 }
 
 describe('GameSession adaptive layer isolation', () => {
@@ -77,5 +81,38 @@ describe('GameSession adaptive layer isolation', () => {
       session.step(0.016)
     }
     expect(scheduledBackingVoices).toEqual(['snare', 'snare'])
+  })
+
+  it('schedules boss drum hits during Traversal boss sections and retries without layer isolation', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing, scheduledBossDrumVoices } = createSpyBacking()
+    const session = new GameSession({ clock, backing })
+
+    session.setMode('traversal')
+    session.setTraversalSong('level-1-kick-snare')
+    const clausBackbeatIndex = session
+      .getSnapshot()
+      .progress.sections.findIndex((s) => s.id === 'claus-1b')
+    expect(clausBackbeatIndex).toBeGreaterThan(0)
+
+    session.jumpToSection(clausBackbeatIndex)
+    const beatSec = 60 / session.getSnapshot().bpm
+    const startOffset = 0.05 + 4 * beatSec
+
+    // Step across the 1-bar call (beats 0..4) and verify Claus plays 4-on-the-floor kick + 2&4 snare
+    for (let beat = 0.1; beat <= 3.9; beat += 0.25) {
+      setTime(startOffset + beat * beatSec)
+      session.step(0.016)
+    }
+    expect(scheduledBossDrumVoices).toEqual(['kick', 'kick', 'snare', 'kick', 'kick', 'snare'])
+
+    // Let two 2-bar boss attempts fail completely and verify clean retry without layer isolation
+    setTime(startOffset + 8.1 * beatSec)
+    session.step(0.016)
+    setTime(startOffset + 16.1 * beatSec)
+    session.step(0.016)
+    const snap = session.getSnapshot()
+    expect(snap.progress.attemptNumber).toBe(3)
+    expect(snap.progress.isolation).toBeNull()
   })
 })

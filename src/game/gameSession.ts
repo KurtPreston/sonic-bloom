@@ -561,8 +561,8 @@ export class GameSession {
       }
     }
 
-    // Schedule Boss Echo telegraph cues for the active section
-    if (this.mode === 'boss') {
+    // Schedule boss call audio: synth cues in Boss Echo mode, punchy house kit in Traversal boss sections
+    if (this.mode === 'boss' || (this.mode === 'traversal' && run.section.boss)) {
       for (const note of run.section.expectedDrums) {
         if (note.role !== 'boss') {
           continue
@@ -575,10 +575,12 @@ export class GameSession {
           !this.scheduledBossCues.has(key)
         ) {
           this.scheduledBossCues.add(key)
-          this.backing.scheduleBossCue({
-            voice: note.voice,
-            timeSec: this.transport.rawBeatToAudioTime(targetBeat),
-          })
+          const timeSec = this.transport.rawBeatToAudioTime(targetBeat)
+          if (this.mode === 'traversal') {
+            this.backing.scheduleBossDrum({ voice: note.voice, timeSec })
+          } else {
+            this.backing.scheduleBossCue({ voice: note.voice, timeSec })
+          }
           this.bossPulse = 1
           this.lastBossCallVoice = note.voice
           this.pulses.push({

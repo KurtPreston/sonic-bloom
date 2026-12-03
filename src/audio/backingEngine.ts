@@ -30,6 +30,11 @@ export interface ScheduleBackingDrumParams {
   readonly timeSec: number
 }
 
+export interface ScheduleBossDrumParams {
+  readonly voice: DrumVoice
+  readonly timeSec: number
+}
+
 // Schedules automated chord pads, metronome clicks, and boss telegraph cues on the Web Audio clock
 export class WebAudioBackingEngine {
   private readonly clock: WebAudioClock
@@ -371,6 +376,72 @@ export class WebAudioBackingEngine {
         duration: 0.085,
         filterHz: 1900,
         gainLevel: 0.055,
+      })
+    }
+  }
+
+  // Schedule a punchy, distinct house-kit drum hit for Traversal boss call phrases
+  scheduleBossDrum({ voice, timeSec }: ScheduleBossDrumParams): void {
+    const context = this.clock.getContext()
+    if (!context || context.state !== 'running') {
+      return
+    }
+    this.ensureGraph(context)
+    const dest = this.masterGain
+    if (!dest) {
+      return
+    }
+
+    const start = Math.max(context.currentTime, timeSec)
+    if (voice === 'hihat-closed' || voice === 'hihat-open' || voice === 'crash' || voice === 'ride') {
+      const duration = voice === 'hihat-closed' ? 0.05 : voice === 'crash' ? 0.28 : 0.16
+      const gainLevel = voice === 'hihat-closed' ? 0.14 : 0.16
+      const filterHz = voice === 'hihat-closed' ? 7800 : 4800
+      this.scheduleSoftNoiseHit({ context, dest, start, duration, filterHz, gainLevel })
+      return
+    }
+
+    // Punchy 909-inspired house drum body for kick, snare/clap, and toms
+    const osc = context.createOscillator()
+    const gain = context.createGain()
+    const profiles: Record<string, { startHz: number; endHz: number; dur: number; peak: number }> = {
+      kick: { startHz: 165, endHz: 46, dur: 0.16, peak: 0.34 },
+      snare: { startHz: 255, endHz: 145, dur: 0.1, peak: 0.18 },
+      'tom-high': { startHz: 270, endHz: 170, dur: 0.14, peak: 0.2 },
+      'tom-mid': { startHz: 205, endHz: 125, dur: 0.15, peak: 0.2 },
+      'tom-low': { startHz: 150, endHz: 88, dur: 0.16, peak: 0.22 },
+    }
+    const profile = profiles[voice] ?? profiles.snare
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(profile.startHz, start)
+    osc.frequency.exponentialRampToValueAtTime(profile.endHz, start + profile.dur)
+    gain.gain.setValueAtTime(profile.peak, start)
+    gain.gain.exponentialRampToValueAtTime(0.001, start + profile.dur)
+    osc.connect(gain)
+    gain.connect(dest)
+    osc.start(start)
+    osc.stop(start + profile.dur + 0.02)
+    this.trackNode(osc)
+
+    if (voice === 'kick') {
+      // Short beater click so the boss's 4-on-the-floor kick cuts through the mix
+      this.scheduleSoftNoiseHit({
+        context,
+        dest,
+        start,
+        duration: 0.018,
+        filterHz: 2200,
+        gainLevel: 0.12,
+      })
+    } else if (voice === 'snare') {
+      // Crisp house clap/snare wire burst
+      this.scheduleSoftNoiseHit({
+        context,
+        dest,
+        start,
+        duration: 0.11,
+        filterHz: 1600,
+        gainLevel: 0.2,
       })
     }
   }
