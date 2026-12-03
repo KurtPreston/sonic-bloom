@@ -180,6 +180,46 @@ function renderClausMouse({
   ctx.quadraticCurveTo(baseX + 50, baseY - 22, baseX + 42, baseY - 44 - grooveBob)
   ctx.stroke()
 
+  // Claus's seated leg + foot stomping the bass-drum kick pedal on every kick call hit
+  const stomp = kickHit
+  const footX = -6 - stomp * 6
+  const footY = -44 + stomp * 5
+  ctx.strokeStyle = '#6d28d9'
+  ctx.lineWidth = 8
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(baseX - 8, baseY - 8)
+  ctx.quadraticCurveTo(10, baseY - 18 - stomp * 5, footX + 6, footY - 4)
+  ctx.stroke()
+
+  // Pink cartoon mouse sneaker/paw pressing the kick pedal
+  ctx.fillStyle = '#f472b6'
+  ctx.strokeStyle = '#fce7f3'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.ellipse(footX, footY, 10, 5.5, -0.25 + stomp * 0.45, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Hinged kick-drum pedal plate & beater arm swinging into the bass drum
+  ctx.strokeStyle = stomp > 0.1 ? '#fde047' : '#cbd5e1'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(footX + 9, -41)
+  ctx.lineTo(footX - 9, -45 + stomp * 5)
+  ctx.stroke()
+
+  ctx.strokeStyle = '#e2e8f0'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.moveTo(-12, -43)
+  ctx.lineTo(-15 - stomp * 6, -59)
+  ctx.stroke()
+  ctx.fillStyle = stomp > 0.1 ? '#fde047' : '#f8fafc'
+  ctx.beginPath()
+  ctx.arc(-15 - stomp * 6, -60, 4, 0, Math.PI * 2)
+  ctx.fill()
+
   // Mouse torso (purple house-DJ hoodie)
   ctx.fillStyle = '#7c3aed'
   ctx.strokeStyle = '#e9d5ff'
@@ -362,7 +402,7 @@ function renderBossDrumKit({
   ctx.restore()
 }
 
-// Render visual summon bursts radiating from Claus's drum kit on each call beat
+// Render visual summon bursts, impact rings, and floating voice labels on each call beat
 function renderSummonEffects({
   ctx,
   kickHit,
@@ -374,47 +414,76 @@ function renderSummonEffects({
   snareHit: number
   hatHit: number
 }): void {
-  // Kick cracks the earth: glowing shockwave arc racing left along the ground
+  // Kick cracks the earth: glowing shockwave arc + pulsing ring + KICK! call flash
   if (kickHit > 0.02) {
     const progress = 1 - kickHit
     ctx.save()
     ctx.strokeStyle = '#f59e0b'
-    ctx.globalAlpha = kickHit * 0.85
-    ctx.lineWidth = 4 * kickHit + 1
+    ctx.globalAlpha = kickHit * 0.95
+    ctx.lineWidth = 5 * kickHit + 1.5
     ctx.beginPath()
-    ctx.arc(-60 - progress * 90, 0, 18 + progress * 34, Math.PI, Math.PI * 2)
+    ctx.arc(-60 - progress * 105, 0, 20 + progress * 40, Math.PI, Math.PI * 2)
     ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(-34, -62, 24 + progress * 34, 0, Math.PI * 2)
+    ctx.stroke()
+
+    ctx.fillStyle = '#fde047'
+    ctx.font = '900 13px ui-sans-serif, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('KICK!', -34, -96 - progress * 18)
     ctx.restore()
   }
 
-  // Snare summons a barrier wave shooting left from the snare
+  // Snare summons a barrier wave + bright impact ring + SNARE! call flash
   if (snareHit > 0.02) {
     const progress = 1 - snareHit
     ctx.save()
     ctx.strokeStyle = '#fb7185'
-    ctx.globalAlpha = snareHit * 0.85
-    ctx.lineWidth = 3.5
-    const x = -52 - progress * 95
+    ctx.globalAlpha = snareHit * 0.95
+    ctx.lineWidth = 4
+    const x = -52 - progress * 105
     ctx.beginPath()
-    ctx.moveTo(x, -92)
-    ctx.lineTo(x - 10, -48)
+    ctx.moveTo(x, -96)
+    ctx.lineTo(x - 12, -48)
     ctx.lineTo(x, -4)
     ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(-22, -74, 16 + progress * 30, 0, Math.PI * 2)
+    ctx.stroke()
+
+    ctx.fillStyle = '#fda4af'
+    ctx.font = '900 13px ui-sans-serif, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('SNARE!', -22, -110 - progress * 18)
     ctx.restore()
   }
 
-  // Hi-hat summons a rain cloud puff rising from the cymbals toward the sky
+  // Hi-hat summons a rain cloud puff + cymbal flash ring + HAT! call flash
   if (hatHit > 0.02) {
     const progress = 1 - hatHit
     ctx.save()
     ctx.fillStyle = '#38bdf8'
-    ctx.globalAlpha = hatHit * 0.75
-    const cy = -110 - progress * 75
+    ctx.globalAlpha = hatHit * 0.85
+    const cy = -112 - progress * 80
     ctx.beginPath()
-    ctx.arc(-68, cy, 14 + progress * 8, 0, Math.PI * 2)
-    ctx.arc(-52, cy - 6, 12 + progress * 6, 0, Math.PI * 2)
-    ctx.arc(-82, cy - 2, 10 + progress * 5, 0, Math.PI * 2)
+    ctx.arc(-68, cy, 15 + progress * 9, 0, Math.PI * 2)
+    ctx.arc(-52, cy - 6, 13 + progress * 7, 0, Math.PI * 2)
+    ctx.arc(-82, cy - 2, 11 + progress * 6, 0, Math.PI * 2)
     ctx.fill()
+
+    ctx.strokeStyle = '#7dd3fc'
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.arc(-56, -94, 16 + progress * 26, 0, Math.PI * 2)
+    ctx.stroke()
+
+    ctx.fillStyle = '#bae6fd'
+    ctx.font = '900 13px ui-sans-serif, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('HAT!', -56, -124 - progress * 18)
     ctx.restore()
   }
 }

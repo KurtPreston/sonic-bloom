@@ -380,36 +380,33 @@ export class WebAudioBackingEngine {
     }
   }
 
-  // Schedule a punchy, distinct house-kit drum hit for Traversal boss call phrases
+  // Schedule a loud, punchy house-kit drum hit so Traversal boss call phrases cut clearly through the mix
   scheduleBossDrum({ voice, timeSec }: ScheduleBossDrumParams): void {
     const context = this.clock.getContext()
     if (!context || context.state !== 'running') {
       return
     }
     this.ensureGraph(context)
-    const dest = this.masterGain
-    if (!dest) {
-      return
-    }
+    const dest = context.destination
 
     const start = Math.max(context.currentTime, timeSec)
     if (voice === 'hihat-closed' || voice === 'hihat-open' || voice === 'crash' || voice === 'ride') {
-      const duration = voice === 'hihat-closed' ? 0.05 : voice === 'crash' ? 0.28 : 0.16
-      const gainLevel = voice === 'hihat-closed' ? 0.14 : 0.16
-      const filterHz = voice === 'hihat-closed' ? 7800 : 4800
+      const duration = voice === 'hihat-closed' ? 0.06 : voice === 'crash' ? 0.3 : 0.18
+      const gainLevel = voice === 'hihat-closed' ? 0.38 : 0.42
+      const filterHz = voice === 'hihat-closed' ? 6800 : 4400
       this.scheduleSoftNoiseHit({ context, dest, start, duration, filterHz, gainLevel })
       return
     }
 
-    // Punchy 909-inspired house drum body for kick, snare/clap, and toms
+    // Loud, punchy 909-inspired house drum body for kick, snare/clap, and toms
     const osc = context.createOscillator()
     const gain = context.createGain()
     const profiles: Record<string, { startHz: number; endHz: number; dur: number; peak: number }> = {
-      kick: { startHz: 165, endHz: 46, dur: 0.16, peak: 0.34 },
-      snare: { startHz: 255, endHz: 145, dur: 0.1, peak: 0.18 },
-      'tom-high': { startHz: 270, endHz: 170, dur: 0.14, peak: 0.2 },
-      'tom-mid': { startHz: 205, endHz: 125, dur: 0.15, peak: 0.2 },
-      'tom-low': { startHz: 150, endHz: 88, dur: 0.16, peak: 0.22 },
+      kick: { startHz: 175, endHz: 44, dur: 0.19, peak: 0.78 },
+      snare: { startHz: 265, endHz: 140, dur: 0.11, peak: 0.44 },
+      'tom-high': { startHz: 270, endHz: 170, dur: 0.15, peak: 0.45 },
+      'tom-mid': { startHz: 205, endHz: 125, dur: 0.16, peak: 0.45 },
+      'tom-low': { startHz: 150, endHz: 88, dur: 0.17, peak: 0.48 },
     }
     const profile = profiles[voice] ?? profiles.snare
     osc.type = 'sine'
@@ -424,24 +421,24 @@ export class WebAudioBackingEngine {
     this.trackNode(osc)
 
     if (voice === 'kick') {
-      // Short beater click so the boss's 4-on-the-floor kick cuts through the mix
+      // Crisp beater attack so the boss's 4-on-the-floor kick is unmistakable
       this.scheduleSoftNoiseHit({
         context,
         dest,
         start,
-        duration: 0.018,
-        filterHz: 2200,
-        gainLevel: 0.12,
+        duration: 0.022,
+        filterHz: 1800,
+        gainLevel: 0.3,
       })
     } else if (voice === 'snare') {
-      // Crisp house clap/snare wire burst
+      // Loud house clap/snare snap
       this.scheduleSoftNoiseHit({
         context,
         dest,
         start,
-        duration: 0.11,
-        filterHz: 1600,
-        gainLevel: 0.2,
+        duration: 0.13,
+        filterHz: 1450,
+        gainLevel: 0.5,
       })
     }
   }
