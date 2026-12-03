@@ -214,7 +214,17 @@ export function renderTraversalWorld({
       ) {
         return
       }
+      // Hide pre-boss storm clouds until 1 measure before hit so they shoot in with the hi-hat sound
+      const songHasBoss = session.getSong().sections.some((s) => Boolean(s.boss))
       const beatsUntil = slice.startBeat + note.beat - rawBeat
+      if (
+        songHasBoss &&
+        !slice.section.boss &&
+        (note.voice === 'hihat-closed' || note.voice === 'hihat-open') &&
+        beatsUntil > 4.08
+      ) {
+        return
+      }
       const x = beatToX(slice.startBeat + note.beat)
       if (x < -160 || x > width + 160) {
         return
@@ -247,6 +257,11 @@ export function renderTraversalWorld({
   // Draw glowing Section Gate Arch at the end of the active section
   renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
 
+  // Draw off-screen cloud-launch gust on the right edge when pre-boss storm clouds shoot in
+  if (!activeRun.section.boss) {
+    renderOffscreenCloudGust({ ctx, width, ceilingY: frame.ceilingY, session })
+  }
+
   // Draw the rolling boss rig ahead of the hero during (and approaching) boss sections
   renderTraversalBossRig({
     ctx,
@@ -263,6 +278,59 @@ export function renderTraversalWorld({
   renderJudgmentCallouts({ ctx, x: runnerX, y: runnerY - 36, session })
   renderBossPhaseBanner({ ctx, width, y: 42, session, rawBeat })
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })
+}
+
+// Dramatic cyan puff + shockwave at the right edge whenever an off-screen hi-hat shoots a cloud in
+function renderOffscreenCloudGust({
+  ctx,
+  width,
+  ceilingY,
+  session,
+}: {
+  ctx: CanvasRenderingContext2D
+  width: number
+  ceilingY: number
+  session: GameSession
+}): void {
+  const color = DRUM_VOICE_BY_ID['hihat-closed'].color
+  for (const pulse of session.pulses) {
+    if (
+      pulse.grade !== 'boss-call' ||
+      (pulse.voice !== 'hihat-closed' && pulse.voice !== 'hihat-open')
+    ) {
+      continue
+    }
+    const progress = Math.min(1, pulse.ageSec / pulse.durationSec)
+    const fade = 1 - progress
+    const originX = width - 10
+    const originY = ceilingY + 12
+
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.globalAlpha = fade * 0.75
+    ctx.lineWidth = 2.6
+    ctx.beginPath()
+    ctx.arc(originX, originY, 16 + progress * 44, Math.PI * 0.55, Math.PI * 1.45)
+    ctx.stroke()
+
+    // Puff + wind streaks shooting left into the sky
+    ctx.fillStyle = color
+    ctx.globalAlpha = fade * 0.5
+    ctx.beginPath()
+    ctx.arc(originX - progress * 26, originY - progress * 14, 14 * fade + 4, 0, Math.PI * 2)
+    ctx.fill()
+
+    ctx.lineCap = 'round'
+    ctx.globalAlpha = fade * 0.7
+    ctx.lineWidth = 2
+    for (const dy of [-12, 0, 12]) {
+      ctx.beginPath()
+      ctx.moveTo(originX - 8 - progress * 16, originY + dy)
+      ctx.lineTo(originX - 42 - progress * 64, originY + dy - progress * 10)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
 }
 
 // Compact beat-position badge ("1", "2+", "3") under approaching obstacles to eliminate beat-seeking

@@ -136,23 +136,55 @@ function drawDebris({
   }
 }
 
-// Raindrop: hangs under a hat-colored cloud, falls onto the umbrella, splashes on a hit
+// Raindrop: shoots out from the right as a hat-colored cloud, hangs overhead, then falls onto the umbrella
 function drawRaindrop({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
   const pose = encounterPose({ kind: 'raindrop', beatsUntil, frame })
   const color = DRUM_VOICE_BY_ID['hihat-closed'].color
+
+  // During the first 0.75 beats after launch (1 measure before hit), shoot the cloud in from the right
+  const launchWindow = 0.75
+  const isLaunching = beatsUntil > 4 - launchWindow && beatsUntil <= 4.08
+  const launchT = isLaunching ? Math.max(0, Math.min(1, (4.05 - beatsUntil) / launchWindow)) : 1
+  const launchEase = 1 - Math.pow(1 - launchT, 3)
+  const shootOffsetX = (1 - launchEase) * 140
+  const shootOffsetY = (1 - launchEase) * 28
+  const cloudX = pose.x + shootOffsetX
+  const cloudY = frame.ceilingY - 10 + shootOffsetY
+
+  // Wind-streak trail behind the cloud while it shoots in from the right
+  if (isLaunching) {
+    ctx.save()
+    ctx.strokeStyle = color
+    ctx.lineCap = 'round'
+    for (let i = 0; i < 3; i += 1) {
+      ctx.globalAlpha = (1 - launchT) * (0.65 - i * 0.16)
+      ctx.lineWidth = 3 - i * 0.7
+      const sy = cloudY + (i - 1) * 7
+      ctx.beginPath()
+      ctx.moveTo(cloudX + 12, sy)
+      ctx.lineTo(cloudX + 34 + (1 - launchT) * 58 - i * 10, sy + (1 - launchT) * 8)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
 
   // Little cloud that releases the drop, fading once it has fallen
   const cloudFade = Math.max(0, Math.min(1, beatsUntil + 0.4))
   if (cloudFade > 0) {
     ctx.save()
-    ctx.globalAlpha *= 0.55 * cloudFade
+    ctx.globalAlpha *= (isLaunching ? 0.82 : 0.55) * cloudFade
     ctx.fillStyle = color
     for (const [dx, r] of [[-9, 8], [0, 11], [10, 8]] as const) {
       ctx.beginPath()
-      ctx.arc(pose.x + dx, frame.ceilingY - 10, r, 0, Math.PI * 2)
+      ctx.arc(cloudX + dx, cloudY, r, 0, Math.PI * 2)
       ctx.fill()
     }
     ctx.restore()
+  }
+
+  // Hide the hanging teardrop until the cloud finishes shooting into its sky slot
+  if (isLaunching && launchT < 0.75) {
+    return
   }
 
   // Splash outward from the umbrella on a hit; otherwise a falling teardrop

@@ -225,7 +225,7 @@ describe('Traversal level progression', () => {
     ])
   })
 
-  it('ends Level 1 with Storm Clouds foreshadowing and Claus the Mouse (3x1, 3x2, 1x4 call-response)', () => {
+  it('ends Level 1 with Storm Clouds foreshadowing and Claus the Mouse (hat intro + house call-response)', () => {
     const stormSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
       (s) => s.group === '5 · Storm Clouds',
     )
@@ -235,7 +235,11 @@ describe('Traversal level progression', () => {
     )
 
     const clausSections = LEVEL_1_KICK_SNARE_SONG.sections.filter((s) => s.boss?.id === 'claus')
-    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 2, 2, 2, 4])
+    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 1, 2, 2, 2, 4])
+    // Claus's opening phase continues the hi-hat rain cloud pattern so his source is unmistakable
+    expect(new Set(clausSections[0].expectedDrums.map((n) => n.voice))).toEqual(
+      new Set(['hihat-closed']),
+    )
 
     for (const sec of clausSections) {
       expect(sec.kind).toBe('call-response')

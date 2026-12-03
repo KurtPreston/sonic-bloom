@@ -235,19 +235,20 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
   // Foreshadowing: rain clouds drift in before meeting their source, Claus the Mouse
   { id: 'l1-5a', group: '5 · Storm Clouds', title: '5a Rain Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
   { id: 'l1-5b', group: '5 · Storm Clouds', title: '5b Storm Pulse', intensity: 2, bars: [{ kick: [0, 2], 'hihat-closed': HAT_QUARTERS }] },
-  // Boss: Claus the Mouse (3x 1-bar, 3x 2-bar, 1x 4-bar house call-and-response)
-  { id: 'claus-1a', group: '6 · Boss: Claus', title: 'B1 4-on-Floor', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_FOUR_FLOOR] },
-  { id: 'claus-1b', group: '6 · Boss: Claus', title: 'B2 House Clap', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_CLAP] },
-  { id: 'claus-1c', group: '6 · Boss: Claus', title: 'B3 Rainy House', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT] },
-  { id: 'claus-2a', group: '6 · Boss: Claus', title: 'B4 Double Bounce', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP] },
-  { id: 'claus-2b', group: '6 · Boss: Claus', title: 'B5 Offbeat Storm', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_SNARE_FILL] },
-  { id: 'claus-2c', group: '6 · Boss: Claus', title: 'B6 Sync House', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_SYNC_KICK, HOUSE_KICK_PICKUP] },
-  { id: 'claus-4a', group: '6 · Boss: Claus', title: 'B7 Claus Climax', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP, HOUSE_SYNC_KICK, HOUSE_SNARE_FILL] },
+  // Boss: Claus the Mouse — opens continuing the hi-hat rain clouds, then escalates into house grooves
+  { id: 'claus-hat', group: '6 · Boss: Claus', title: 'B1 Storm Source', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
+  { id: 'claus-1a', group: '6 · Boss: Claus', title: 'B2 4-on-Floor', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_FOUR_FLOOR] },
+  { id: 'claus-1b', group: '6 · Boss: Claus', title: 'B3 House Clap', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_CLAP] },
+  { id: 'claus-1c', group: '6 · Boss: Claus', title: 'B4 Rainy House', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT] },
+  { id: 'claus-2a', group: '6 · Boss: Claus', title: 'B5 Double Bounce', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP] },
+  { id: 'claus-2b', group: '6 · Boss: Claus', title: 'B6 Offbeat Storm', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_SNARE_FILL] },
+  { id: 'claus-2c', group: '6 · Boss: Claus', title: 'B7 Sync House', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_SYNC_KICK, HOUSE_KICK_PICKUP] },
+  { id: 'claus-4a', group: '6 · Boss: Claus', title: 'B8 Claus Climax', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP, HOUSE_SYNC_KICK, HOUSE_SNARE_FILL] },
 ]
 
 export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   id: 'level-1-kick-snare',
-  version: '1.1.0',
+  version: '1.2.0',
   title: 'Level 1 · Kick & Snare (Boss: Claus)',
   description: 'Master kick and snare patterns, brave the storm clouds, and face Claus the Mouse',
   mode: 'traversal',

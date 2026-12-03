@@ -661,5 +661,43 @@ export class GameSession {
         }
       }
     }
+
+    // Foreshadow boss rain clouds in pre-boss storm sections: fire a hi-hat call 1 bar before each hat
+    if (this.mode === 'traversal' && this.song.sections.some((s) => Boolean(s.boss))) {
+      const projected = this.tracker.getProjectedNextSection()
+      const cloudSlices = [
+        { section: run.section, startBeat: run.startBeat, tag: String(run.runId) },
+        { section: projected, startBeat: run.endBeat, tag: `next:${run.runId}:${projected.id}` },
+      ]
+      for (const slice of cloudSlices) {
+        if (slice.section.boss) {
+          continue
+        }
+        for (const note of slice.section.expectedDrums) {
+          if (note.voice !== 'hihat-closed' && note.voice !== 'hihat-open') {
+            continue
+          }
+          const launchBeat = slice.startBeat + note.beat - this.song.beatsPerMeasure
+          const key = `storm-launch:${slice.tag}:${note.id}`
+          if (
+            launchBeat >= currentBeat - 0.12 &&
+            launchBeat <= horizonBeat &&
+            !this.scheduledBossCues.has(key)
+          ) {
+            this.scheduledBossCues.add(key)
+            const timeSec = this.transport.rawBeatToAudioTime(launchBeat)
+            this.backing.scheduleBossDrum({ voice: note.voice, timeSec })
+            this.pulses.push({
+              id: this.nextVisualId++,
+              voice: note.voice,
+              grade: 'boss-call',
+              rawBeat: launchBeat,
+              ageSec: 0,
+              durationSec: 0.48,
+            })
+          }
+        }
+      }
+    }
   }
 }
