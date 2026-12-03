@@ -71,6 +71,38 @@ export function JamSandbox() {
   const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
   const [hitCount, setHitCount] = useState(0)
 
+  // Toggle pause/resume on Escape (or close open drawers/modals first)
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat) {
+        return
+      }
+      if (drawerOpen) {
+        setDrawerOpen(false)
+      } else if (telemetryOpen) {
+        setTelemetryOpen(false)
+      } else if (levelCompleteOpen) {
+        setLevelCompleteOpen(false)
+      } else if (runtime.game.getMode() !== 'jam') {
+        if (runtime.game.transport.isRunning()) {
+          runtime.game.pause()
+          setGameSnapshot(runtime.game.getSnapshot())
+        } else if (runtime.game.transport.isPaused()) {
+          void runtime.unlockAudio().then(() => {
+            setAudioState(runtime.clock.getState())
+            setClockSnapshot(runtime.clock.now())
+            runtime.game.resume()
+            setGameSnapshot(runtime.game.getSnapshot())
+          })
+        }
+      }
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => {
+      window.removeEventListener('keydown', handleEscape)
+    }
+  }, [drawerOpen, telemetryOpen, levelCompleteOpen, runtime])
+
   // Open the Level Complete score card shortly after finishing (letting Claus's explosion play first)
   useEffect(() => {
     if (!gameSnapshot.progress.songCompleted || gameSnapshot.mode !== 'traversal') {

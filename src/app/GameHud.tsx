@@ -88,7 +88,12 @@ export function GameHud({
               {snapshot.running || snapshot.paused ? 'Restart' : 'Start Run'}
             </button>
             {snapshot.running && (
-              <button type="button" className="btn-ghost" onClick={onPause}>
+              <button
+                type="button"
+                className="btn-ghost"
+                title="Pause (Esc)"
+                onClick={onPause}
+              >
                 Pause
               </button>
             )}
@@ -230,7 +235,7 @@ export function GameHud({
       {snapshot.paused && !snapshot.stats.failed && (
         <div className="pause-overlay" role="dialog" aria-label="Game paused">
           <h2>Paused</h2>
-          <p>Session idled while unfocused — ready when you are.</p>
+          <p>Press Esc or click Resume when you&apos;re ready.</p>
           <div className="hud-controls">
             <button type="button" className="btn-primary" onClick={onResume}>
               Resume
