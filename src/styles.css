@@ -685,6 +685,97 @@ body,
   border: 1px solid rgba(251, 191, 36, 0.8);
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.level-complete-card {
+  width: min(460px, 94vw);
+  padding: 24px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 2px solid rgba(52, 211, 153, 0.65);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.level-complete-card h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.boss-defeated-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #fef08a;
+  background: rgba(124, 58, 237, 0.5);
+  border: 1px solid rgba(192, 132, 252, 0.85);
+}
+
+.level-complete-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #94a3b8;
+}
+
+.level-complete-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.level-stat {
+  padding: 10px 6px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 178, 224, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.level-stat-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.level-stat strong {
+  font-size: 1.05rem;
+  color: #f8fafc;
+}
+
+.level-stat-rank {
+  color: #fde047 !important;
+  font-size: 1.25rem !important;
+}
+
+.level-complete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .drawer-header,
 .row {
   display: flex;

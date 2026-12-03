@@ -17,6 +17,7 @@ import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { ControlDrawer } from './ControlDrawer'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
+import { LevelCompleteModal } from './LevelCompleteModal'
 import { TelemetryDrawer } from './TelemetryDrawer'
 
 function formatKeyHint(code: string): string {
@@ -51,6 +52,7 @@ export function JamSandbox() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [telemetryOpen, setTelemetryOpen] = useState(false)
   const [telemetryStore] = useState(() => new PlaytestTelemetryStore())
+  const [levelCompleteOpen, setLevelCompleteOpen] = useState(false)
   const [dockMode, setDockMode] = useState<'drums' | 'piano'>('drums')
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
@@ -68,6 +70,21 @@ export function JamSandbox() {
   )
   const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
   const [hitCount, setHitCount] = useState(0)
+
+  // Open the Level Complete score card shortly after finishing (letting Claus's explosion play first)
+  useEffect(() => {
+    if (!gameSnapshot.progress.songCompleted || gameSnapshot.mode !== 'traversal') {
+      setLevelCompleteOpen(false)
+      return
+    }
+    const delayMs = runtime.game.bossDefeatedAgeSec !== null ? 2100 : 600
+    const timer = window.setTimeout(() => {
+      setLevelCompleteOpen(true)
+    }, delayMs)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [gameSnapshot.progress.songCompleted, gameSnapshot.mode, runtime])
 
   const syncGameSnapshot = () => {
     setGameSnapshot(runtime.game.getSnapshot())
@@ -544,6 +561,33 @@ export function JamSandbox() {
           </div>
         )}
       </footer>
+
+      {levelCompleteOpen && (
+        <LevelCompleteModal
+          songId={gameSnapshot.songId}
+          stats={gameSnapshot.stats}
+          progress={gameSnapshot.progress}
+          bossName={runtime.game.getActiveRun().section.boss?.name}
+          onNextLevel={(nextSongId) => {
+            setLevelCompleteOpen(false)
+            void handleUnlockAudio().then(() => {
+              runtime.game.setTraversalSong(nextSongId)
+              runtime.game.restart()
+              syncGameSnapshot()
+            })
+          }}
+          onReplay={() => {
+            setLevelCompleteOpen(false)
+            void handleUnlockAudio().then(() => {
+              runtime.game.restart()
+              syncGameSnapshot()
+            })
+          }}
+          onDismiss={() => {
+            setLevelCompleteOpen(false)
+          }}
+        />
+      )}
 
       {telemetryOpen && (
         <TelemetryDrawer

@@ -90,6 +90,7 @@ export class GameSession {
   readonly missedNoteKeys = new Set<string>()
 
   outcomeBanner: OutcomeBannerState | null = null
+  bossDefeatedAgeSec: number | null = null
   readonly hero = new HeroState()
   bossPulse = 0
   bossDamageFlash = 0
@@ -328,6 +329,9 @@ export class GameSession {
     this.hero.step(dt)
     this.bossPulse = Math.max(0, this.bossPulse - dt * 3.2)
     this.bossDamageFlash = Math.max(0, this.bossDamageFlash - dt * 3.5)
+    if (this.bossDefeatedAgeSec !== null) {
+      this.bossDefeatedAgeSec += dt
+    }
 
     if (this.outcomeBanner) {
       this.outcomeBanner.ageSec += dt
@@ -396,6 +400,10 @@ export class GameSession {
       }
       this.currentRunRawHits = []
 
+      if (outcome.status === 'song-complete' && finishedRun?.section.boss) {
+        this.bossDefeatedAgeSec = 0
+      }
+
       this.outcomeBanner = {
         outcome,
         ageSec: 0,
@@ -435,6 +443,7 @@ export class GameSession {
     this.scheduledBackingDrums.clear()
     this.currentRunRawHits = []
     this.outcomeBanner = null
+    this.bossDefeatedAgeSec = null
     this.hero.reset()
     this.bossPulse = 0
     this.bossDamageFlash = 0

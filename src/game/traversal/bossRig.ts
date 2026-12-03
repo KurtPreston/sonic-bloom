@@ -70,6 +70,18 @@ export function renderTraversalBossRig({
   ctx.save()
   ctx.translate(bossX, groundY)
 
+  // Cartoon defeat sequence: shocked grimace + rig shake, then starburst explosion & flying parts
+  if (session.bossDefeatedAgeSec !== null) {
+    renderBossDefeatSequence({
+      ctx,
+      tSec: session.bossDefeatedAgeSec,
+      rawBeat,
+      bossName: boss.name,
+    })
+    ctx.restore()
+    return
+  }
+
   // Render summon shockwaves radiating from the rig on each boss call hit
   renderSummonEffects({ ctx, kickHit, snareHit, hatHit })
 
@@ -519,5 +531,166 @@ function renderBossNameplate({
   ctx.fillStyle = '#f5d0fe'
   ctx.textAlign = 'center'
   ctx.fillText(label, 0, y + 15.5)
+  ctx.restore()
+}
+
+// Render Claus's cartoon defeat: 0.85s shocked grimace + shake, followed by a classic explosion
+function renderBossDefeatSequence({
+  ctx,
+  tSec,
+  rawBeat,
+  bossName,
+}: {
+  ctx: CanvasRenderingContext2D
+  tSec: number
+  rawBeat: number
+  bossName: string
+}): void {
+  const grimaceDuration = 0.85
+
+  if (tSec < grimaceDuration) {
+    // Rig shakes violently while Claus throws a horrified look of defeat
+    const shakeX = Math.sin(tSec * 72) * (5 + tSec * 8)
+    const shakeY = Math.cos(tSec * 58) * 3
+    ctx.save()
+    ctx.translate(shakeX, shakeY)
+    renderWheeledPlatform({ ctx, rawBeat, kickHit: 0 })
+    renderClausMouse({ ctx, grooveBob: 0, snareHit: 0, hatHit: 0, kickHit: 0 })
+    renderBossDrumKit({ ctx, kickHit: 0, snareHit: 0, hatHit: 0 })
+
+    // Overlay cartoon X-eyes, grimace, sweat drops, and panic speech bubble
+    const headX = 32
+    const headY = -100
+    ctx.strokeStyle = '#ef4444'
+    ctx.lineWidth = 2.6
+    ctx.beginPath()
+    ctx.moveTo(headX - 14, headY - 8)
+    ctx.lineTo(headX - 6, headY)
+    ctx.moveTo(headX - 6, headY - 8)
+    ctx.lineTo(headX - 14, headY)
+    ctx.stroke()
+
+    ctx.strokeStyle = '#0f172a'
+    ctx.lineWidth = 2.2
+    ctx.beginPath()
+    ctx.arc(headX - 18, headY + 9, 5, Math.PI * 1.1, Math.PI * 1.9)
+    ctx.stroke()
+
+    // Comic speech bubble above Claus
+    ctx.fillStyle = '#ffffff'
+    ctx.strokeStyle = '#0f172a'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.roundRect(-52, -184, 152, 30, 12)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = '#dc2626'
+    ctx.font = '900 12px ui-sans-serif, system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('NOOO! MY 4/4!!', 24, -165)
+    ctx.restore()
+    return
+  }
+
+  const boomT = tSec - grimaceDuration
+  if (boomT > 2.6) {
+    // Linger a small fading smoke wisp after the explosion settles
+    const wispAlpha = Math.max(0, 1 - (boomT - 2.6) / 1.4)
+    if (wispAlpha > 0.01) {
+      ctx.save()
+      ctx.globalAlpha = wispAlpha * 0.35
+      ctx.fillStyle = '#94a3b8'
+      ctx.beginPath()
+      ctx.arc(0, -34 - (boomT - 2.6) * 18, 18, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
+    return
+  }
+
+  // Jagged comic starburst flash
+  const flashAlpha = Math.max(0, 1 - boomT / 0.65)
+  if (flashAlpha > 0.01) {
+    const outerR = 45 + boomT * 195
+    const innerR = outerR * 0.52
+    const spikes = 12
+    ctx.save()
+    ctx.translate(0, -68)
+    ctx.globalAlpha = flashAlpha
+    ctx.fillStyle = '#fde047'
+    ctx.strokeStyle = '#f97316'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    for (let i = 0; i < spikes * 2; i += 1) {
+      const r = i % 2 === 0 ? outerR : innerR
+      const a = (i * Math.PI) / spikes + boomT * 1.4
+      if (i === 0) {
+        ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r)
+      } else {
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+      }
+    }
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Billowing cartoon smoke puffs
+  const smokeAlpha = Math.max(0, 1 - boomT / 1.9)
+  const puffs = [
+    { vx: -58, vy: -72, r: 26 },
+    { vx: 48, vy: -84, r: 30 },
+    { vx: -12, vy: -108, r: 34 },
+    { vx: 72, vy: -42, r: 22 },
+    { vx: -76, vy: -36, r: 24 },
+  ]
+  ctx.save()
+  ctx.globalAlpha = smokeAlpha * 0.78
+  ctx.fillStyle = '#cbd5e1'
+  for (const puff of puffs) {
+    ctx.beginPath()
+    ctx.arc(puff.vx * boomT * 1.1, -55 + puff.vy * boomT * 0.9, puff.r + boomT * 16, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+
+  // Flying drum pieces and wheels arcing under gravity
+  const gravity = 240
+  const debris = [
+    { vx: -115, vy: -190, color: '#4c1d95', r: 16 },
+    { vx: 95, vy: -210, color: '#facc15', r: 13 },
+    { vx: -65, vy: -235, color: '#38bdf8', r: 10 },
+    { vx: 130, vy: -155, color: '#94a3b8', r: 14 },
+    { vx: -140, vy: -145, color: '#c084fc', r: 12 },
+  ]
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, 1 - boomT / 2.2)
+  for (const piece of debris) {
+    const px = piece.vx * boomT
+    const py = -65 + piece.vy * boomT + 0.5 * gravity * boomT * boomT
+    ctx.save()
+    ctx.translate(px, Math.min(0, py))
+    ctx.rotate(boomT * 8)
+    ctx.fillStyle = piece.color
+    ctx.strokeStyle = '#f8fafc'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(0, 0, piece.r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Victory shout text rising from the cartoon explosion
+  ctx.globalAlpha = Math.max(0, 1 - boomT / 2.1)
+  ctx.fillStyle = '#fde047'
+  ctx.strokeStyle = '#0f172a'
+  ctx.lineWidth = 4
+  ctx.font = '900 18px ui-sans-serif, system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  const bannerText = `${bossName.toUpperCase()} DEFEATED!`
+  ctx.strokeText(bannerText, 0, -135 - boomT * 26)
+  ctx.fillText(bannerText, 0, -135 - boomT * 26)
   ctx.restore()
 }

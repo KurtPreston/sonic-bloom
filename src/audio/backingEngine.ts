@@ -452,7 +452,7 @@ export class WebAudioBackingEngine {
     gainLevel,
   }: {
     context: AudioContext
-    dest: GainNode
+    dest: AudioNode
     start: number
     duration: number
     filterHz: number
