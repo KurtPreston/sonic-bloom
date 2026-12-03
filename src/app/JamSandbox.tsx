@@ -13,12 +13,14 @@ import {
   type PerformanceEvent,
 } from '../music-core'
 import { renderStage } from '../visual'
+import { renderAvSynthStage, type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { ControlDrawer } from './ControlDrawer'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
 import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
+import { SynthLabPanel } from './SynthLabPanel'
 import { TelemetryDrawer } from './TelemetryDrawer'
 
 // One-octave C4-C5 on-screen piano keys for quick playtesting without hardware
@@ -56,7 +58,15 @@ export function JamSandbox() {
   const [telemetryOpen, setTelemetryOpen] = useState(false)
   const [telemetryStore] = useState(() => new PlaytestTelemetryStore())
   const [levelCompleteOpen, setLevelCompleteOpen] = useState(false)
-  const [dockMode, setDockMode] = useState<'drums' | 'piano'>('drums')
+  const [dockMode, setDockMode] = useState<'drums' | 'piano'>(() =>
+    runtime.game.getMode() === 'synth' ? 'piano' : 'drums',
+  )
+  const [avSynthPatch, setAvSynthPatch] = useState<AvSynthPatch>(() =>
+    runtime.avSynth.getPatch(),
+  )
+  const [avSynthBpm, setAvSynthBpm] = useState<number>(() =>
+    runtime.avSynth.getBpm(),
+  )
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
   )
@@ -160,6 +170,10 @@ export function JamSandbox() {
         runtime.game.setTraversalSong(route.songId)
       }
       runtime.game.setMode(route.mode)
+      runtime.syncInputMode(route.mode)
+      if (route.mode === 'synth') {
+        setDockMode('piano')
+      }
       const canonical = formatRoutePath(route)
       if (replaceCanonical && window.location.pathname !== canonical) {
         window.history.replaceState(null, '', canonical)
@@ -192,6 +206,10 @@ export function JamSandbox() {
 
   const handleModeChange = (mode: ExperienceMode) => {
     runtime.game.setMode(mode)
+    runtime.syncInputMode(mode)
+    if (mode === 'synth') {
+      setDockMode('piano')
+    }
     const snapshot = runtime.game.getSnapshot()
     pushRoute({
       mode,
@@ -248,6 +266,7 @@ export function JamSandbox() {
     let lastFrameMs = performance.now()
     let hudSyncAccumulator = 0
     let loopActive = true
+    const scopeBuffer = new Float32Array(256)
 
     const renderLoop = (nowMs: number) => {
       if (!loopActive) {
@@ -256,12 +275,23 @@ export function JamSandbox() {
       const dtSec = Math.min(0.1, (nowMs - lastFrameMs) / 1000)
       lastFrameMs = nowMs
 
+      const activeMode = runtime.game.getMode()
       runtime.stage.step(dtSec)
       runtime.game.step(dtSec)
+      if (activeMode === 'synth') {
+        runtime.avSynthVisual.step({
+          dtSec,
+          patch: runtime.avSynth.getPatch(),
+        })
+      }
 
       // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
       hudSyncAccumulator += dtSec
-      if (hudSyncAccumulator >= 0.08 && runtime.game.getMode() !== 'jam') {
+      if (
+        hudSyncAccumulator >= 0.08 &&
+        activeMode !== 'jam' &&
+        activeMode !== 'synth'
+      ) {
         hudSyncAccumulator = 0
         setGameSnapshot(runtime.game.getSnapshot())
       }
@@ -280,19 +310,30 @@ export function JamSandbox() {
         if (ctx) {
           ctx.save()
           ctx.scale(dpr, dpr)
-          const mode = runtime.game.getMode()
-          if (mode === 'jam') {
+          if (activeMode === 'jam') {
             renderStage({
               ctx,
               width: rect.width,
               height: rect.height,
               state: runtime.stage,
             })
+          } else if (activeMode === 'synth') {
+            const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
+            renderAvSynthStage({
+              ctx,
+              width: rect.width,
+              height: rect.height,
+              state: runtime.avSynthVisual,
+              patch: runtime.avSynth.getPatch(),
+              timeSec: runtime.clock.now().audioTimeSec,
+              bpm: runtime.avSynth.getBpm(),
+              waveformSamples: hasScope ? scopeBuffer : undefined,
+            })
           } else {
             const rawBeat = runtime.game.transport.getRawBeat(
               runtime.clock.now().audioTimeSec,
             )
-            if (mode === 'traversal') {
+            if (activeMode === 'traversal') {
               renderTraversalWorld({
                 ctx,
                 width: rect.width,
@@ -364,6 +405,8 @@ export function JamSandbox() {
         rafId = 0
       }
       runtime.piano.releaseAll()
+      runtime.avSynth.releaseAll()
+      runtime.avSynthVisual.releaseAll(runtime.avSynth.getPatch())
       if (runtime.game.transport.isRunning()) {
         runtime.game.pause()
         setGameSnapshot(runtime.game.getSnapshot())
@@ -435,6 +478,7 @@ export function JamSandbox() {
             {(
               [
                 ['jam', 'Jam'],
+                ['synth', 'Synth Lab'],
                 ['traversal', 'Traversal'],
                 ['boss', 'Boss Echo'],
               ] as const
@@ -577,6 +621,22 @@ export function JamSandbox() {
       {/* Main unobstructed game canvas viewport */}
       <div className="stage-viewport">
         <canvas ref={canvasRef} className="stage-canvas" />
+
+        {/* Floating interactive Synth Rack in Synth Lab mode */}
+        {gameSnapshot.mode === 'synth' && (
+          <SynthLabPanel
+            patch={avSynthPatch}
+            bpm={avSynthBpm}
+            onChangePatch={(next) => {
+              runtime.setAvSynthPatch(next)
+              setAvSynthPatch(runtime.avSynth.getPatch())
+            }}
+            onChangeBpm={(nextBpm) => {
+              runtime.setAvSynthBpm(nextBpm)
+              setAvSynthBpm(runtime.avSynth.getBpm())
+            }}
+          />
+        )}
 
         {/* Initial quiet prompt before first hit in Jam mode */}
         {gameSnapshot.mode === 'jam' && hitCount === 0 && (

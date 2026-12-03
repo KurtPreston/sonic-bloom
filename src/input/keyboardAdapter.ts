@@ -31,6 +31,7 @@ export class KeyboardDrumAdapter {
   private readonly keyMap: KeyboardCodeMap
   private readonly onKeyDownBound: (event: KeyboardEvent) => void
   private attachedTarget: Window | null = null
+  private enabled = true
 
   constructor({ bus, clock, keyMap }: KeyboardDrumAdapterOptions) {
     this.bus = bus
@@ -39,6 +40,10 @@ export class KeyboardDrumAdapter {
     this.onKeyDownBound = (event) => {
       this.handleKeyDown(event)
     }
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled
   }
 
   attach(target: Window = window): void {
@@ -58,8 +63,8 @@ export class KeyboardDrumAdapter {
   }
 
   handleKeyDown(event: Pick<KeyboardEvent, 'code' | 'repeat' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey' | 'timeStamp' | 'target' | 'preventDefault'>): void {
-    // Ignore auto-repeat and modifier shortcuts, or typing inside form controls
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+    // Ignore when disabled, auto-repeat, modifier shortcuts, or typing inside form controls
+    if (!this.enabled || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
       return
     }
 

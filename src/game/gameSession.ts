@@ -24,7 +24,7 @@ import {
 } from '../music-core'
 import { HeroState } from './traversal/heroState'
 
-export type ExperienceMode = 'jam' | 'traversal' | 'boss'
+export type ExperienceMode = 'jam' | 'traversal' | 'boss' | 'synth'
 
 export interface ActionPulse {
   readonly id: number
@@ -297,7 +297,12 @@ export class GameSession {
 
   // Evaluate a live drum performance event against the active section without suppressing expression
   handlePerformanceEvent(event: PerformanceEvent): void {
-    if (this.mode === 'jam' || event.kind !== 'note-on' || !event.voice) {
+    if (
+      this.mode === 'jam' ||
+      this.mode === 'synth' ||
+      event.kind !== 'note-on' ||
+      !event.voice
+    ) {
       return
     }
 
@@ -362,7 +367,12 @@ export class GameSession {
       }
     }
 
-    if (this.mode === 'jam' || !this.transport.isRunning() || this.stats.failed) {
+    if (
+      this.mode === 'jam' ||
+      this.mode === 'synth' ||
+      !this.transport.isRunning() ||
+      this.stats.failed
+    ) {
       return
     }
 

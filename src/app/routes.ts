@@ -26,6 +26,8 @@ export function parseRoute(pathname: string): AppRoute {
     return { mode: 'traversal', songId }
   } else if (head === 'boss') {
     return { mode: 'boss' }
+  } else if (head === 'synth') {
+    return { mode: 'synth' }
   }
 
   return { mode: 'jam' }
@@ -41,6 +43,8 @@ export function formatRoutePath(route: AppRoute): string {
     return `/traversal/${songId}`
   } else if (route.mode === 'boss') {
     return '/boss'
+  } else if (route.mode === 'synth') {
+    return '/synth'
   }
   return '/jam'
 }
@@ -52,6 +56,8 @@ export function formatRouteTitle(route: AppRoute): string {
     return song ? `Sonic Bloom — ${song.title}` : 'Sonic Bloom — Traversal'
   } else if (route.mode === 'boss') {
     return 'Sonic Bloom — Boss Echo'
+  } else if (route.mode === 'synth') {
+    return 'Sonic Bloom — Synth Lab'
   }
   return 'Sonic Bloom — Jam'
 }

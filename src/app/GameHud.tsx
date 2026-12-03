@@ -39,7 +39,7 @@ export function GameHud({
   onToggleChords,
   onToggleClick,
 }: GameHudProps) {
-  if (snapshot.mode === 'jam') {
+  if (snapshot.mode === 'jam' || snapshot.mode === 'synth') {
     return null
   }
 

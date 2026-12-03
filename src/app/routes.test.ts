@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { formatRoutePath, formatRouteTitle, parseRoute } from './routes'
 
 describe('app routes', () => {
-  it('parses jam, traversal (with or without level), boss, and fallback paths', () => {
+  it('parses jam, synth, traversal (with or without level), boss, and fallback paths', () => {
     expect(parseRoute('/')).toEqual({ mode: 'jam' })
     expect(parseRoute('/jam')).toEqual({ mode: 'jam' })
+    expect(parseRoute('/synth')).toEqual({ mode: 'synth' })
     expect(parseRoute('/boss')).toEqual({ mode: 'boss' })
     expect(parseRoute('/traversal')).toEqual({
       mode: 'traversal',
@@ -23,10 +24,12 @@ describe('app routes', () => {
 
   it('formats canonical paths and document titles for each route', () => {
     expect(formatRoutePath({ mode: 'jam' })).toBe('/jam')
+    expect(formatRoutePath({ mode: 'synth' })).toBe('/synth')
     expect(formatRoutePath({ mode: 'boss' })).toBe('/boss')
     expect(formatRoutePath({ mode: 'traversal', songId: 'level-3-crash' })).toBe(
       '/traversal/level-3-crash',
     )
+    expect(formatRouteTitle({ mode: 'synth' })).toBe('Sonic Bloom — Synth Lab')
     expect(formatRouteTitle({ mode: 'boss' })).toBe('Sonic Bloom — Boss Echo')
     expect(formatRouteTitle({ mode: 'traversal', songId: 'level-1-kick-snare' })).toContain(
       'Level 1',
