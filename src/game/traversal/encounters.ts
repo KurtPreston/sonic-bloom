@@ -1,4 +1,10 @@
-import type { DrumVoice, SongSection } from '../../music-core'
+import {
+  TIMING_WINDOW_PRESETS,
+  msToBeats,
+  type DrumVoice,
+  type SongSection,
+  type TimingPresetId,
+} from '../../music-core'
 
 // Each drum voice maps to a threat; toms and ride get their own kinds later
 export type EncounterKind = 'chasm' | 'wall' | 'raindrop' | 'missile'
@@ -101,6 +107,7 @@ export interface EncounterFrame {
   readonly groundY: number
   readonly ceilingY: number
   readonly pixelsPerBeat: number
+  readonly chasmWidthBeats?: number
 }
 
 // Hero body landmarks that each threat must touch exactly on its beat
@@ -115,8 +122,23 @@ export const HERO_CONTACT = {
   shieldRadius: 46,
 } as const
 
-// Width of a chasm in beats: narrow enough that an early-but-good kick still clears it
+// Default chasm width in beats; dynamically scaled from timing window + jump airtime during gameplay
 export const CHASM_WIDTH_BEATS = 0.22
+
+// Size the chasm so the earliest legal Good jump (-goodMs) lands right on the far lip:
+// tighter timing windows leave less margin, making the pit visibly wider
+export function computeChasmWidthBeats({
+  timingPreset,
+  bpm,
+  jumpAirtimeBeats = 0.45,
+}: {
+  timingPreset: TimingPresetId
+  bpm: number
+  jumpAirtimeBeats?: number
+}): number {
+  const goodBeats = msToBeats(TIMING_WINDOW_PRESETS[timingPreset].goodMs, bpm)
+  return Math.max(0.14, Math.min(0.42, jumpAirtimeBeats - goodBeats))
+}
 // Raindrops cling to the ceiling, then fall during the final beat before contact
 export const RAINDROP_FALL_BEATS = 1
 // Missiles launch from off-screen and home in over the final two beats

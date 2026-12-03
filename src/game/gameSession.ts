@@ -157,6 +157,10 @@ export class GameSession {
     return this.tracker.getProjectedNextSection()
   }
 
+  getTimingPreset(): TimingPresetId {
+    return this.timingPreset
+  }
+
   getStats(): PerformanceStats {
     return this.stats
   }

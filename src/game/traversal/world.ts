@@ -2,6 +2,7 @@ import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
 import { renderTraversalBossRig } from './bossRig'
 import {
+  computeChasmWidthBeats,
   encounterForVoice,
   formatBeatRulerLabel,
   formatObstacleBeatTag,
@@ -73,6 +74,10 @@ export function renderTraversalWorld({
     groundY,
     ceilingY: Math.max(150, groundY - 250),
     pixelsPerBeat: PIXELS_PER_BEAT,
+    chasmWidthBeats: computeChasmWidthBeats({
+      timingPreset: session.getTimingPreset(),
+      bpm: session.transport.getBpm(),
+    }),
   }
 
   // Draw scrolling beat grid lines with illuminated measure downbeats and a 1 + 2 + 3 + 4 + ruler

@@ -26,7 +26,7 @@ const INK = '#1e1b2e'
 // Chasm: a dark pit cut into the ground with kick-colored glowing edges
 function drawChasm({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
   const pose = encounterPose({ kind: 'chasm', beatsUntil, frame })
-  const w = CHASM_WIDTH_BEATS * frame.pixelsPerBeat
+  const w = (frame.chasmWidthBeats ?? CHASM_WIDTH_BEATS) * frame.pixelsPerBeat
   const edge = state === 'missed' ? MISS_TINT : DRUM_VOICE_BY_ID.kick.color
   const pit = ctx.createLinearGradient(0, frame.groundY, 0, frame.groundY + 120)
   pit.addColorStop(0, '#05060c')

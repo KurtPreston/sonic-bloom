@@ -3,6 +3,7 @@ import { LEVEL_1_KICK_SNARE_SONG } from '../../music-core'
 import {
   CHASM_WIDTH_BEATS,
   HERO_CONTACT,
+  computeChasmWidthBeats,
   encounterPose,
   formatBeatRulerLabel,
   formatObstacleBeatTag,
@@ -118,5 +119,15 @@ describe('boss obstacle reveal and phase timing', () => {
       '4e',
       '4a',
     ])
+  })
+
+  it('scales chasm width with the timing window preset so tighter windows show wider pits', () => {
+    const generous = computeChasmWidthBeats({ timingPreset: 'generous', bpm: 85 })
+    const standard = computeChasmWidthBeats({ timingPreset: 'standard', bpm: 85 })
+    const tight = computeChasmWidthBeats({ timingPreset: 'tight', bpm: 85 })
+
+    expect(generous).toBeLessThan(standard)
+    expect(standard).toBeLessThan(tight)
+    expect(tight).toBeLessThan(JUMP_AIRTIME_BEATS)
   })
 })
