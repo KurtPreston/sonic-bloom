@@ -7,7 +7,7 @@ Incorporate all 7 findings from the 4-player MIDI drum set playtest: data-driven
 ## Scope
 
 **In scope:**
-- Anti-thrashing accuracy penalty (`hits / (totalExpected + extraHits)`) + immediate backoff into layer isolation on ultra-low accuracy (`< 35%`).
+- Per-voice **hit shadow** anti-thrashing: each chart declares `minBeatSpacing` (e.g. `1` for quarter notes, `0.5` for eighth notes, `0.25` for sixteenth notes); any hit on a voice places a judgment shadow of `minBeatSpacing / 2` beats on that voice so rapid out-of-time hammering cannot brute-force a pass, while live audio stays immediate and skilled drummers can still embellish musically without penalty. Ultra-low accuracy (`< 35%`) or heavy shadowing triggers immediate backoff into layer isolation.
 - Extending `buildIsolationLadder` to `call-response` boss sections so Claus breaks down patterns drum-by-drum when players struggle.
 - Chart `version` field on all `SongChart` definitions + playtest telemetry (`localStorage`, JSON/CSV export, Vite dev middleware appending to `playtest-logs/attempts.jsonl`, and an in-app Telemetry drawer showing per-section pass rates and difficulty spikes).
 - Beat-seeking visual language: illuminated downbeat pillars, `1 + 2 + 3 + 4 +` ground ruler, and compact beat tags (`1`, `2+`, etc.) on obstacles.
@@ -37,9 +37,10 @@ pnpm lint && pnpm test && pnpm build
 
 ## Phases
 
-### Phase 1: Anti-thrashing accuracy & boss layer isolation
+### Phase 1: Per-voice hit shadow anti-thrashing & boss layer isolation
 
-- Track `extraHits` per `SectionRun` in `src/music-core/progression.ts` and compute section accuracy as `hits / (totalExpected + extraHits)` so rapid out-of-time thrashing registers ultra-low accuracy and cannot accidentally pass a section.
+- Add `minBeatSpacing: number` (in beats, e.g. `0.5` for 8th-note charts, `0.25` for 16th-note charts) to `SongChart` in `src/music-core/songCharts.ts` and all built-in charts.
+- Add a per-voice judgment **hit shadow** in `SectionTracker` (`src/music-core/progression.ts`): each performed hit on a voice sets a shadow cooldown of `minBeatSpacing / 2` beats on that voice; subsequent hits arriving inside the shadow are ignored for scoring (returning `grade: 'extra'`) and counted as `shadowedHits`, preventing rapid thrashing from brute-forcing a pass while leaving musical embellishments unpunished and live drum audio immediate.
 - Trigger immediate layer isolation on the next attempt when a full-section failure has ultra-low accuracy (`< 0.35`), treating thrashing/overwhelm as a frustration signal.
 - Extend `buildIsolationLadder` in `src/music-core/layerIsolation.ts` to support `call-response` boss sections, filtering both `boss` and `player` notes to the active voice subset so Claus breaks down call/response phrases drum-by-drum.
 - Update and add focused tests in `src/music-core/layerIsolation.test.ts`, `src/music-core/progression.test.ts`, and `src/game/gameSession.test.ts`.
