@@ -1,7 +1,7 @@
 import type { DrumVoice } from '../../music-core'
 import { encounterForVoice, type EncounterKind } from './encounters'
 
-export type HeroActionKind = 'jump' | 'punch' | 'umbrella' | 'shield'
+export type HeroActionKind = 'jump' | 'punch' | 'umbrella' | 'umbrella-open' | 'shield'
 export type HeroMissKind = 'fall' | 'bonk' | 'soaked' | 'knockback'
 
 interface Timed<K> {
@@ -38,23 +38,55 @@ function actionDurationSec({ kind, bpm }: { kind: HeroActionKind; bpm: number })
   if (kind === 'jump') {
     return (JUMP_AIRTIME_BEATS * 60) / bpm
   }
-  return { punch: 0.25, umbrella: 0.35, shield: 0.6 }[kind]
+  return { punch: 0.25, umbrella: 0.35, 'umbrella-open': 0.42, shield: 0.6 }[kind]
 }
+
+const MISSING_STICK_ALERT_SEC = 0.9
 
 // Hero animation state: immediate actions from raw input, mishaps from judged misses
 export class HeroState {
   private actions = new Map<HeroActionKind, Timed<HeroActionKind>>()
   reaction: Timed<HeroMissKind> | null = null
+  // Live hi-hat pedal state (MIDI CC#4 held down) — renders the umbrella stick ready
+  hiHatPedalDown = false
+  // Flashes red in the missing-stick space when open hat is played for a closed-hat raindrop
+  private missingStickAlert: { ageSec: number; readonly durationSec: number } | null = null
   // Seconds of elapsed animation time, for run-cycle and blink timing
   clockSec = 0
 
+  setHiHatPedalDown(down: boolean): void {
+    this.hiHatPedalDown = down
+  }
+
+  triggerMissingStickAlert(): void {
+    this.missingStickAlert = { ageSec: 0, durationSec: MISSING_STICK_ALERT_SEC }
+  }
+
+  missingStickAlertProgress(): number | null {
+    if (!this.missingStickAlert) {
+      return null
+    }
+    return Math.min(1, this.missingStickAlert.ageSec / this.missingStickAlert.durationSec)
+  }
+
   // Expression: perform the drum's action the moment it is played, regardless of timing
   onInput({ voice, bpm }: { voice: DrumVoice; bpm: number }): void {
+    if (voice === 'hihat-open') {
+      this.actions.set('umbrella-open', {
+        kind: 'umbrella-open',
+        ageSec: 0,
+        durationSec: actionDurationSec({ kind: 'umbrella-open', bpm }),
+      })
+      return
+    }
     const encounter = encounterForVoice(voice)
     if (!encounter) {
       return
     }
     const kind = ACTION_FOR[encounter]
+    if (kind === 'umbrella') {
+      this.missingStickAlert = null
+    }
     this.actions.set(kind, { kind, ageSec: 0, durationSec: actionDurationSec({ kind, bpm }) })
   }
 
@@ -95,10 +127,17 @@ export class HeroState {
         this.reaction = null
       }
     }
+    if (this.missingStickAlert) {
+      this.missingStickAlert.ageSec += dt
+      if (this.missingStickAlert.ageSec >= this.missingStickAlert.durationSec) {
+        this.missingStickAlert = null
+      }
+    }
   }
 
   reset(): void {
     this.actions.clear()
     this.reaction = null
+    this.missingStickAlert = null
   }
 }

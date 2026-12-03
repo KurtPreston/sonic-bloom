@@ -218,6 +218,7 @@ export function JamSandbox() {
 
     const unsubMidi = runtime.midi.subscribe((nextState) => {
       setMidiState(nextState)
+      runtime.game.setHiHatPedalDown((nextState.hiHatPedalCc4 ?? 0) >= 64)
     })
 
     const unsubBus = runtime.bus.subscribe((event) => {

@@ -47,37 +47,176 @@ function drawPunch({ ctx, hero, x, y }: PropAnchor): void {
   }
 }
 
-// Hat-colored umbrella that pops open over the bunny's head
-function drawUmbrella({ ctx, hero, x, y, groundY }: PropAnchor): void {
-  const p = hero.actionProgress('umbrella')
-  if (p === null) {
-    return
-  }
-  const open = Math.min(1, p / 0.15) * Math.min(1, (1 - p) / 0.25)
-  // Dome peak sits ~15px above canopyY, right where falling raindrops make contact
-  const canopyY = Math.min(groundY - HERO_CONTACT.umbrellaHeight + 15, y - 44)
-  const halfW = 6 + 22 * open
-  const color = DRUM_VOICE_BY_ID['hihat-closed'].color
-
-  // Handle from paw to canopy, then a scalloped dome
-  ctx.strokeStyle = OUTLINE
-  ctx.lineWidth = 2
+// Draw the umbrella shaft and curved J-handle from the bunny's paw up to canopy height
+function drawUmbrellaStick({
+  ctx,
+  pawX,
+  pawY,
+  topX,
+  topY,
+  strokeStyle,
+  lineWidth = 2.4,
+}: {
+  ctx: CanvasRenderingContext2D
+  pawX: number
+  pawY: number
+  topX: number
+  topY: number
+  strokeStyle: string
+  lineWidth?: number
+}): void {
+  ctx.strokeStyle = strokeStyle
+  ctx.lineWidth = lineWidth
+  ctx.lineCap = 'round'
   ctx.beginPath()
-  ctx.moveTo(x + 4, y - 4)
-  ctx.lineTo(x + 2, canopyY)
+  ctx.moveTo(pawX, pawY)
+  ctx.lineTo(topX, topY)
   ctx.stroke()
-  ctx.fillStyle = color
+
+  // Small J-hook handle below the paw
   ctx.beginPath()
-  ctx.moveTo(x + 2 - halfW, canopyY)
-  ctx.quadraticCurveTo(x + 2, canopyY - 14 - 16 * open, x + 2 + halfW, canopyY)
+  ctx.arc(pawX - 3, pawY + 1, 3.2, 0, Math.PI, false)
+  ctx.stroke()
+}
+
+// Draw the scalloped umbrella canopy dome (shared by full closed-hat and canopy-only open-hat)
+function drawUmbrellaCanopy({
+  ctx,
+  centerX,
+  canopyY,
+  halfW,
+  open,
+  color,
+  openHatStyle,
+}: {
+  ctx: CanvasRenderingContext2D
+  centerX: number
+  canopyY: number
+  halfW: number
+  open: number
+  color: string
+  openHatStyle: boolean
+}): void {
+  ctx.save()
+  ctx.fillStyle = color
+  ctx.strokeStyle = openHatStyle ? '#e0f2fe' : OUTLINE
+  ctx.lineWidth = openHatStyle ? 2.2 : 2
+  if (openHatStyle) {
+    ctx.globalAlpha *= 0.85
+  }
+  ctx.beginPath()
+  ctx.moveTo(centerX - halfW, canopyY)
+  ctx.quadraticCurveTo(centerX, canopyY - 14 - 16 * open, centerX + halfW, canopyY)
   const scallops = 4
   for (let i = scallops; i > 0; i -= 1) {
-    const sx = x + 2 - halfW + ((i - 0.5) / scallops) * halfW * 2
-    ctx.quadraticCurveTo(sx, canopyY - 6, x + 2 - halfW + ((i - 1) / scallops) * halfW * 2, canopyY)
+    const sx = centerX - halfW + ((i - 0.5) / scallops) * halfW * 2
+    ctx.quadraticCurveTo(
+      sx,
+      canopyY - 6,
+      centerX - halfW + ((i - 1) / scallops) * halfW * 2,
+      canopyY,
+    )
   }
   ctx.closePath()
   ctx.fill()
   ctx.stroke()
+  ctx.restore()
+}
+
+// Hat-colored umbrella: pedal held = stick ready, closed hat = full umbrella, open hat = canopy only
+function drawUmbrella({ ctx, hero, x, y, groundY }: PropAnchor): void {
+  const closedP = hero.actionProgress('umbrella')
+  const openP = hero.actionProgress('umbrella-open')
+  const alertP = hero.missingStickAlertProgress()
+
+  // Dome peak sits ~15px above canopyY, right where falling raindrops make contact
+  const canopyY = Math.min(groundY - HERO_CONTACT.umbrellaHeight + 15, y - 44)
+  const pawX = x + 4
+  const pawY = y - 4
+  const topX = x + 2
+
+  // 1. Pedal-held indicator: draw the stick held up ready when pedal is down (and no full umbrella yet)
+  if (hero.hiHatPedalDown && closedP === null) {
+    ctx.save()
+    drawUmbrellaStick({
+      ctx,
+      pawX,
+      pawY,
+      topX,
+      topY: canopyY + 4,
+      strokeStyle: DRUM_VOICE_BY_ID['hihat-closed'].color,
+      lineWidth: 2.6,
+    })
+    // Small closed-umbrella ferrule tip at the top of the stick
+    ctx.fillStyle = DRUM_VOICE_BY_ID['hihat-closed'].color
+    ctx.beginPath()
+    ctx.arc(topX, canopyY + 2, 3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  // 2. Closed hat: full umbrella (stick + scalloped canopy)
+  if (closedP !== null) {
+    const open = Math.min(1, closedP / 0.15) * Math.min(1, (1 - closedP) / 0.25)
+    const halfW = 6 + 22 * open
+    drawUmbrellaStick({ ctx, pawX, pawY, topX, topY: canopyY, strokeStyle: OUTLINE, lineWidth: 2.2 })
+    drawUmbrellaCanopy({
+      ctx,
+      centerX: topX,
+      canopyY,
+      halfW,
+      open,
+      color: DRUM_VOICE_BY_ID['hihat-closed'].color,
+      openHatStyle: false,
+    })
+  } else if (openP !== null) {
+    // 3. Open hat: only the top canopy pops overhead without the stick
+    const open = Math.min(1, openP / 0.15) * Math.min(1, (1 - openP) / 0.25)
+    const halfW = 6 + 22 * open
+    drawUmbrellaCanopy({
+      ctx,
+      centerX: topX,
+      canopyY: canopyY - 4,
+      halfW,
+      open,
+      color: DRUM_VOICE_BY_ID['hihat-open'].color,
+      openHatStyle: true,
+    })
+  }
+
+  // 4. Missing-stick warning: flash the empty stick space red when open hat is played for a raindrop
+  if (alertP !== null && closedP === null) {
+    const fade = 1 - alertP
+    const pulse = 0.45 + 0.55 * Math.abs(Math.sin(alertP * Math.PI * 5))
+    ctx.save()
+
+    // Soft red highlight capsule showing the empty space where the stick belongs
+    ctx.strokeStyle = '#ef4444'
+    ctx.globalAlpha = fade * pulse * 0.42
+    ctx.lineWidth = 10
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(pawX, pawY)
+    ctx.lineTo(topX, canopyY + 2)
+    ctx.stroke()
+
+    // Crisp pulsing red dashed outline of the missing stick
+    ctx.strokeStyle = '#f87171'
+    ctx.globalAlpha = fade * pulse * 0.95
+    ctx.lineWidth = 2.6
+    ctx.setLineDash([4, 4])
+    ctx.beginPath()
+    ctx.moveTo(pawX, pawY)
+    ctx.lineTo(topX, canopyY + 2)
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    // Pulsing red J-handle outline at the paw
+    ctx.beginPath()
+    ctx.arc(pawX - 3, pawY + 1, 3.6, 0, Math.PI, false)
+    ctx.stroke()
+    ctx.restore()
+  }
 }
 
 // Crash-colored shield bubble that swells out to the missile contact radius

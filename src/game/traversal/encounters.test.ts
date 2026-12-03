@@ -130,4 +130,18 @@ describe('boss obstacle reveal and phase timing', () => {
     expect(standard).toBeLessThan(tight)
     expect(tight).toBeLessThan(JUMP_AIRTIME_BEATS)
   })
+
+  it('distinguishes open-hat canopy from closed-hat umbrella and clears missing-stick alert on closed hat', () => {
+    const hero = new HeroState()
+    hero.onInput({ voice: 'hihat-open', bpm: 90 })
+    expect(hero.actionProgress('umbrella-open')).toBe(0)
+    expect(hero.actionProgress('umbrella')).toBeNull()
+
+    hero.triggerMissingStickAlert()
+    expect(hero.missingStickAlertProgress()).toBe(0)
+
+    hero.onInput({ voice: 'hihat-closed', bpm: 90 })
+    expect(hero.actionProgress('umbrella')).toBe(0)
+    expect(hero.missingStickAlertProgress()).toBeNull()
+  })
 })

@@ -222,6 +222,10 @@ export class GameSession {
     this.backing.setClickEnabled(enabled)
   }
 
+  setHiHatPedalDown(down: boolean): void {
+    this.hero.setHiHatPedalDown(down)
+  }
+
   start(): void {
     this.resetRunState()
     const audioNow = this.clock.now().audioTimeSec
@@ -553,10 +557,14 @@ export class GameSession {
       return
     }
 
+    if (voice === 'hihat-open' && expectedHat === 'hihat-closed') {
+      this.hero.triggerMissingStickAlert()
+    }
+
     this.callouts.push({
       id: this.nextVisualId++,
-      text: expectedHat === 'hihat-closed' ? 'CLOSED HAT' : 'OPEN HAT',
-      color: '#fbbf24',
+      text: expectedHat === 'hihat-closed' ? 'HOLD PEDAL · CLOSED HAT' : 'OPEN HAT',
+      color: expectedHat === 'hihat-closed' ? '#f87171' : '#fbbf24',
       voice: expectedHat,
       ageSec: 0,
       durationSec: 1.1,
