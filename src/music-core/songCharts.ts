@@ -11,12 +11,19 @@ export type SongSectionKind = 'groove' | 'call-response'
 
 export type CrescendoIntensity = 0 | 1 | 2 | 3
 
+export interface BossIdentity {
+  readonly id: 'claus'
+  readonly name: string
+  readonly subtitle: string
+}
+
 export interface SongSection {
   readonly id: string
   readonly index: number
   readonly title: string
   // Optional curriculum group label (e.g. '1 · Basic Beat') for grouping sub-steps in the HUD
   readonly group?: string
+  readonly boss?: BossIdentity
   readonly kind: SongSectionKind
   readonly measures: number
   readonly phraseMeasures: number

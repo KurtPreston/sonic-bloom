@@ -143,8 +143,12 @@ describe('Traversal level progression', () => {
     ])
   })
 
-  it('limits Level 1 to kick and snare, introduces hi-hat in Level 2, and adds crash in Level 3', () => {
-    expect([...allVoicesOf(LEVEL_1_KICK_SNARE_SONG)].sort()).toEqual(['kick', 'snare'])
+  it('limits Level 1 core groups to kick and snare, teases hi-hat before Claus, and adds crash in Level 3', () => {
+    const l1CoreSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
+      (s) => s.group !== '5 · Storm Clouds' && !s.boss,
+    )
+    const l1CoreVoices = new Set(l1CoreSections.flatMap((s) => s.expectedDrums.map((n) => n.voice)))
+    expect([...l1CoreVoices].sort()).toEqual(['kick', 'snare'])
     expect([...allVoicesOf(LEVEL_2_HIHAT_GROOVE_SONG)].sort()).toEqual(['hihat-closed', 'kick', 'snare'])
     expect([...allVoicesOf(LEVEL_3_CRASH_DYNAMICS_SONG)].sort()).toEqual([
       'crash',
@@ -152,6 +156,31 @@ describe('Traversal level progression', () => {
       'kick',
       'snare',
     ])
+  })
+
+  it('ends Level 1 with Storm Clouds foreshadowing and Claus the Mouse (3x1, 3x2, 1x4 call-response)', () => {
+    const stormSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
+      (s) => s.group === '5 · Storm Clouds',
+    )
+    expect(stormSections.length).toBe(2)
+    expect(stormSections.some((s) => s.expectedDrums.some((n) => n.voice === 'hihat-closed'))).toBe(
+      true,
+    )
+
+    const clausSections = LEVEL_1_KICK_SNARE_SONG.sections.filter((s) => s.boss?.id === 'claus')
+    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 2, 2, 2, 4])
+
+    for (const sec of clausSections) {
+      expect(sec.kind).toBe('call-response')
+      const bossNotes = sec.expectedDrums.filter((n) => n.role === 'boss')
+      const playerNotes = sec.expectedDrums.filter((n) => n.role === 'player')
+      expect(playerNotes.length).toBe(bossNotes.length)
+      const phraseBeats = sec.phraseMeasures * 4
+      for (let i = 0; i < bossNotes.length; i += 1) {
+        expect(playerNotes[i].voice).toBe(bossNotes[i].voice)
+        expect(playerNotes[i].beat).toBe(bossNotes[i].beat + phraseBeats)
+      }
+    }
   })
 
   it('never adds more than one new voice between consecutive steps in Levels 1–3', () => {

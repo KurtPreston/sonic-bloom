@@ -1,7 +1,7 @@
 import { buildChordCycle } from './chordCycle'
 import type { DrumVoice } from './events'
 import type { ExpectedDrumNote } from './fixtures'
-import type { CrescendoIntensity, SongChart, SongSection } from './songCharts'
+import type { BossIdentity, CrescendoIntensity, SongChart, SongSection } from './songCharts'
 
 // One bar of a drum pattern: beat offsets (0-based quarter notes) per voice
 type BarPattern = Partial<Record<DrumVoice, readonly number[]>>
@@ -101,36 +101,125 @@ interface StepSpec {
   readonly title: string
   readonly intensity: CrescendoIntensity
   readonly bars: readonly BarPattern[]
+  readonly boss?: BossIdentity
 }
 
-// Convert curriculum step specs into song sections with continuous chord motion
+// Convert curriculum step specs (groove or boss call-and-response) into sections with chord motion
 function buildLevelSections(steps: readonly StepSpec[]): SongSection[] {
   let chordStart = 0
   return steps.map((spec, index) => {
-    const measures = spec.bars.length
-    const chords = buildChordCycle({ prefix: spec.id, measures, startChord: chordStart })
+    const phraseMeasures = spec.bars.length
+    const isBossCallResponse = Boolean(spec.boss)
+    const measures = isBossCallResponse ? phraseMeasures * 2 : phraseMeasures
+    const chords = buildChordCycle({
+      prefix: spec.id,
+      measures,
+      measuresPerChord: Math.max(1, Math.min(2, phraseMeasures)),
+      startChord: chordStart,
+    })
     chordStart += chords.length
+
+    // Boss sections mirror every call bar as a player echo exactly phraseMeasures bars later
+    const expectedDrums = isBossCallResponse
+      ? buildCallResponseNotes({ prefix: spec.id, bars: spec.bars })
+      : buildNotes({ prefix: spec.id, bars: spec.bars })
+
     return {
       id: spec.id,
       index,
       title: spec.title,
       group: spec.group,
-      kind: 'groove',
+      boss: spec.boss,
+      kind: isBossCallResponse ? 'call-response' : 'groove',
       measures,
-      phraseMeasures: measures,
+      phraseMeasures,
       totalBeats: measures * 4,
       passThreshold: 0.7,
       intensity: spec.intensity,
-      expectedDrums: buildNotes({ prefix: spec.id, bars: spec.bars }),
+      expectedDrums,
       chords,
     }
   })
 }
 
+// Expand call bars into paired boss call notes and player echo notes shifted by one phrase
+function buildCallResponseNotes({
+  prefix,
+  bars,
+}: {
+  prefix: string
+  bars: readonly BarPattern[]
+}): ExpectedDrumNote[] {
+  const phraseBeats = bars.length * 4
+  const callNotes = buildNotes({ prefix: `${prefix}-call`, bars })
+  const paired: ExpectedDrumNote[] = []
+  let idx = 1
+
+  for (const note of callNotes) {
+    paired.push({
+      id: `${prefix}-boss-${idx}`,
+      beat: note.beat,
+      voice: note.voice,
+      role: 'boss',
+      accent: note.accent,
+    })
+    paired.push({
+      id: `${prefix}-echo-${idx}`,
+      beat: phraseBeats + note.beat,
+      voice: note.voice,
+      role: 'player',
+      accent: note.accent,
+    })
+    idx += 1
+  }
+
+  return paired.sort((a, b) => a.beat - b.beat)
+}
+
 const repeat = (bars: readonly BarPattern[], times: number): BarPattern[] =>
   Array.from({ length: times }, () => bars).flat()
 
-// Level 1: Kick and snare only, scaling from basic backbeat to syncopation and 4-bar phrases
+// Claus the Mouse: Level 1's house-music boss on a wheeled drum rig
+export const CLAUS_THE_MOUSE: BossIdentity = {
+  id: 'claus',
+  name: 'Claus the Mouse',
+  subtitle: 'House Groove Boss',
+}
+
+const HOUSE_FOUR_FLOOR: BarPattern = {
+  kick: [0, 1, 2, 3],
+}
+
+const HOUSE_CLAP: BarPattern = {
+  kick: [0, 1, 2, 3],
+  snare: [1, 3],
+}
+
+const HOUSE_OFFBEAT_HAT: BarPattern = {
+  kick: [0, 1, 2, 3],
+  snare: [1, 3],
+  'hihat-closed': [0.5, 1.5, 2.5, 3.5],
+}
+
+const HOUSE_KICK_PICKUP: BarPattern = {
+  kick: [0, 1, 2, 2.5, 3],
+  snare: [1, 3],
+  'hihat-closed': [0.5, 1.5, 2.5, 3.5],
+}
+
+const HOUSE_SNARE_FILL: BarPattern = {
+  kick: [0, 1, 2, 3],
+  snare: [1, 3, 3.5],
+  'hihat-closed': [0.5, 1.5, 2.5],
+}
+
+const HOUSE_SYNC_KICK: BarPattern = {
+  kick: [0, 1, 2, 3, 3.5],
+  snare: [1, 3],
+  'hihat-closed': [0.5, 1.5, 2.5, 3.5],
+}
+
+// Level 1: Kick and snare foundation, Storm Clouds hi-hat tease, then Boss Claus the Mouse
 const LEVEL_1_STEPS: readonly StepSpec[] = [
   { id: 'l1-1a', group: '1 · Basic Beat', title: '1a Kick', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['kick'] })] },
   { id: 'l1-1b', group: '1 · Basic Beat', title: '1b Snare', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['snare'] })] },
@@ -143,12 +232,23 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
   { id: 'l1-4a', group: '4 · Syncopated', title: '4a Syncopation', intensity: 2, bars: [SYNCOPATED_BEAT] },
   { id: 'l1-4b', group: '4 · Syncopated', title: '4b Four-Bar Run', intensity: 3, bars: [BASIC_BEAT, PUSH_BEAT, BASIC_BEAT, DOUBLE_KICK_BEAT] },
   { id: 'l1-4c', group: '4 · Syncopated', title: '4c Finale', intensity: 3, bars: [BASIC_BEAT, PUSH_BEAT, SYNCOPATED_BEAT, TURNAROUND_BEAT] },
+  // Foreshadowing: rain clouds drift in before meeting their source, Claus the Mouse
+  { id: 'l1-5a', group: '5 · Storm Clouds', title: '5a Rain Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
+  { id: 'l1-5b', group: '5 · Storm Clouds', title: '5b Storm Pulse', intensity: 2, bars: [{ kick: [0, 2], 'hihat-closed': HAT_QUARTERS }] },
+  // Boss: Claus the Mouse (3x 1-bar, 3x 2-bar, 1x 4-bar house call-and-response)
+  { id: 'claus-1a', group: '6 · Boss: Claus', title: 'B1 4-on-Floor', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_FOUR_FLOOR] },
+  { id: 'claus-1b', group: '6 · Boss: Claus', title: 'B2 House Clap', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_CLAP] },
+  { id: 'claus-1c', group: '6 · Boss: Claus', title: 'B3 Rainy House', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT] },
+  { id: 'claus-2a', group: '6 · Boss: Claus', title: 'B4 Double Bounce', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP] },
+  { id: 'claus-2b', group: '6 · Boss: Claus', title: 'B5 Offbeat Storm', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_SNARE_FILL] },
+  { id: 'claus-2c', group: '6 · Boss: Claus', title: 'B6 Sync House', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_SYNC_KICK, HOUSE_KICK_PICKUP] },
+  { id: 'claus-4a', group: '6 · Boss: Claus', title: 'B7 Claus Climax', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [HOUSE_OFFBEAT_HAT, HOUSE_KICK_PICKUP, HOUSE_SYNC_KICK, HOUSE_SNARE_FILL] },
 ]
 
 export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   id: 'level-1-kick-snare',
-  title: 'Level 1 · Kick & Snare',
-  description: 'Master kick and snare patterns from basic backbeats to syncopated 4-bar grooves',
+  title: 'Level 1 · Kick & Snare (Boss: Claus)',
+  description: 'Master kick and snare patterns, brave the storm clouds, and face Claus the Mouse',
   mode: 'traversal',
   defaultBpm: 78,
   beatsPerMeasure: 4,
