@@ -109,12 +109,8 @@ function planVoiceSubsets(presentVoices: readonly DrumVoice[]): DrumVoice[][] {
   return unique
 }
 
-// Derive an isolation ladder for a multi-voice groove section; returns [] for single-voice or boss sections
+// Derive an isolation ladder for multi-voice groove and call-response boss sections
 export function buildIsolationLadder(section: SongSection): IsolationStep[] {
-  if (section.kind !== 'groove') {
-    return []
-  }
-
   const playerNotes = section.expectedDrums.filter((note) => note.role !== 'boss')
   const presentSet = new Set(playerNotes.map((note) => note.voice))
   const presentVoices = VOICE_PRIORITY.filter((voice) => presentSet.has(voice))
@@ -122,6 +118,7 @@ export function buildIsolationLadder(section: SongSection): IsolationStep[] {
     return []
   }
 
+  const isCallResponse = section.kind === 'call-response'
   const subsets = planVoiceSubsets(presentVoices)
   return subsets.map((activeVoices, stepIndex) => {
     const activeSet = new Set(activeVoices)
@@ -129,7 +126,12 @@ export function buildIsolationLadder(section: SongSection): IsolationStep[] {
     const backingDrums: ExpectedDrumNote[] = []
 
     for (const note of section.expectedDrums) {
-      if (note.role === 'boss' || activeSet.has(note.voice)) {
+      if (isCallResponse) {
+        // In call-response, isolate both boss call and player echo to the active voices
+        if (activeSet.has(note.voice)) {
+          expectedDrums.push(note)
+        }
+      } else if (activeSet.has(note.voice)) {
         expectedDrums.push(note)
       } else {
         backingDrums.push(note)

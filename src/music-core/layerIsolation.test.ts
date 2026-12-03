@@ -46,14 +46,22 @@ describe('buildIsolationLadder', () => {
     }
   })
 
-  it('builds a single kick step for a kick+snare section and returns empty for single-voice or boss sections', () => {
+  it('builds a single kick step for a kick+snare section, supports boss call-response isolation, and returns empty for single-voice sections', () => {
     const kickOnly = LEVEL_1_KICK_SNARE_SONG.sections[0]
     const kickSnare = LEVEL_1_KICK_SNARE_SONG.sections[2]
     const bossSection = ECHO_SENTINEL_SONG.sections[2]
 
     expect(buildIsolationLadder(kickOnly)).toEqual([])
-    expect(buildIsolationLadder(bossSection)).toEqual([])
     expect(buildIsolationLadder(kickSnare).map((s) => s.label)).toEqual(['Kick'])
+
+    // Multi-voice call-response boss sections isolate both boss call and player echo voices
+    const bossLadder = buildIsolationLadder(bossSection)
+    expect(bossLadder.length).toBeGreaterThan(0)
+    expect(bossLadder[0].label).toBe('Kick')
+    expect(bossLadder[0].section.expectedDrums.every((n) => n.voice === 'kick')).toBe(true)
+    expect(bossLadder[0].section.expectedDrums.some((n) => n.role === 'boss')).toBe(true)
+    expect(bossLadder[0].section.expectedDrums.some((n) => n.role === 'player')).toBe(true)
+    expect(bossLadder[0].backingDrums).toEqual([])
   })
 })
 

@@ -17,6 +17,8 @@ import type { CrescendoIntensity, SongChart, SongSection } from './songCharts'
 
 export const DEFAULT_INITIAL_ISOLATION_FAILS = 2
 export const DEFAULT_REWEAVE_ISOLATION_FAILS = 4
+export const DEFAULT_MIN_BEAT_SPACING = 0.5
+const THRASH_SHADOW_THRESHOLD = 3
 
 export interface SectionRun {
   readonly runId: number
@@ -29,6 +31,8 @@ export interface SectionRun {
   readonly attemptNumber: number
   hits: number
   misses: number
+  extraHits: number
+  shadowedHits: number
   readonly totalExpected: number
 }
 
@@ -50,6 +54,8 @@ export interface SectionOutcome {
   readonly nextSectionMeasures?: number
   readonly hits: number
   readonly total: number
+  readonly extraHits?: number
+  readonly shadowedHits?: number
   readonly accuracyPct: number
   readonly requiredPct: number
   readonly attemptNumber: number
@@ -100,6 +106,8 @@ export class SectionTracker {
   private previousRun: SectionRun | null = null
   // Unmatched hits just before the section ends, judged against the next section once it starts
   private heldHits: { voice: DrumVoice; rawBeat: number }[] = []
+  // Last hit beat per voice for the anti-thrashing hit shadow (minBeatSpacing / 2)
+  private lastHitBeatByVoice = new Map<DrumVoice, number>()
   private resolvedKeys = new Set<string>()
   private completedSections = new Set<number>()
   private songCompleted = false
@@ -160,6 +168,7 @@ export class SectionTracker {
     this.lastOutcome = null
     this.previousRun = null
     this.heldHits = []
+    this.lastHitBeatByVoice.clear()
     this.nextRunId = 1
     this.resetSectionAdaptiveState()
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
@@ -177,6 +186,7 @@ export class SectionTracker {
     this.lastOutcome = null
     this.previousRun = null
     this.heldHits = []
+    this.lastHitBeatByVoice.clear()
     this.nextRunId = 1
     this.resetSectionAdaptiveState()
     this.activeRun = this.createRun({ sectionIndex: clamped, startBeat: 0, attemptNumber: 1 })
@@ -224,11 +234,33 @@ export class SectionTracker {
     voice,
     rawBeat,
     bpm,
+    bypassShadow = false,
   }: {
     voice: DrumVoice
     rawBeat: number
     bpm: number
+    bypassShadow?: boolean
   }): JudgmentResult | null {
+    // Per-voice hit shadow: hits arriving faster than minBeatSpacing / 2 cannot score a beat
+    if (!bypassShadow) {
+      const shadowBeats = (this.chart.minBeatSpacing ?? DEFAULT_MIN_BEAT_SPACING) / 2
+      const prevHitBeat = this.lastHitBeatByVoice.get(voice)
+      this.lastHitBeatByVoice.set(voice, rawBeat)
+      if (prevHitBeat !== undefined && rawBeat >= prevHitBeat && rawBeat - prevHitBeat < shadowBeats) {
+        this.activeRun.extraHits += 1
+        this.activeRun.shadowedHits += 1
+        return {
+          grade: 'extra',
+          voice,
+          deltaMs: 0,
+          timing: 'on-time',
+          beat: rawBeat,
+          loopIteration: this.activeRun.runId,
+          shadowed: true,
+        }
+      }
+    }
+
     const goodWindowBeats = msToBeats(this.windows.goodMs, bpm)
     const runs = this.previousRun
       ? [this.previousRun, this.activeRun]
@@ -268,6 +300,7 @@ export class SectionTracker {
     }
 
     if (!bestMatch) {
+      this.activeRun.extraHits += 1
       return {
         grade: 'extra',
         voice,
@@ -329,7 +362,7 @@ export class SectionTracker {
       const held = this.heldHits
       this.heldHits = []
       for (const hit of held) {
-        const result = this.evaluateHit({ ...hit, bpm })
+        const result = this.evaluateHit({ ...hit, bpm, bypassShadow: true })
         if (result) {
           heldResults.push(result)
         }
@@ -416,6 +449,8 @@ export class SectionTracker {
       attemptNumber,
       hits: 0,
       misses: 0,
+      extraHits: 0,
+      shadowedHits: 0,
       totalExpected,
     }
   }
@@ -670,11 +705,15 @@ export class SectionTracker {
       return outcome
     }
 
-    // Track consecutive full-section failures and auto-isolate when reaching the backoff threshold
+    // Track consecutive full-section failures and auto-isolate on threshold or heavy thrashing
     this.consecutiveFullFails += 1
     const failThreshold = this.getIsolationFailThreshold()
+    const thrashing = finished.shadowedHits >= THRASH_SHADOW_THRESHOLD
     const baseSection = this.chart.sections[finished.sectionIndex]
-    const ladder = this.consecutiveFullFails >= failThreshold ? buildIsolationLadder(baseSection) : []
+    const ladder =
+      this.consecutiveFullFails >= failThreshold || thrashing
+        ? buildIsolationLadder(baseSection)
+        : []
 
     if (ladder.length > 0) {
       this.isolationLadder = ladder

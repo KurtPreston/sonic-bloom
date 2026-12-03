@@ -118,6 +118,55 @@ describe('SectionTracker', () => {
     expect(snap.completedSections.length).toBe(clausIndex)
     expect(snap.isolation).toBeNull()
   })
+
+  it('blocks rapid out-of-time thrashing via per-voice hit shadow while allowing musical embellishments', () => {
+    const tracker = new SectionTracker({
+      chart: LEVEL_1_KICK_SNARE_SONG,
+      windows: TIMING_WINDOW_PRESETS.generous,
+    })
+
+    // Jump to a kick+snare section (l1-1c: Basic Groove, kick on 1 & 3, snare on 2 & 4)
+    const kickSnareIdx = LEVEL_1_KICK_SNARE_SONG.sections.findIndex((s) => s.id === 'l1-1c')
+    tracker.jumpToSection(kickSnareIdx)
+    const run = tracker.getActiveRun()
+
+    // Rapidly hammer kick every 0.15 beats (< shadow of 0.25 beats): target beats get shadowed
+    let shadowedCount = 0
+    for (let b = -0.15; b <= 3.85; b += 0.15) {
+      const res = tracker.evaluateHit({ voice: 'kick', rawBeat: run.startBeat + b, bpm: 80 })
+      if (res?.shadowed) {
+        shadowedCount += 1
+      }
+    }
+    expect(shadowedCount).toBeGreaterThanOrEqual(3)
+
+    // Thrashing causes immediate backoff into Kick-only isolation after a single failed attempt
+    const { outcome } = tracker.advance({ rawBeat: run.endBeat + 0.01, bpm: 80 })
+    expect(outcome?.status).toBe('retrying')
+    expect(outcome?.isolationTransition).toBe('entered')
+    expect(outcome?.nextIsolation?.label).toBe('Kick')
+
+    // Contrast: a skilled drummer embellishing on 8th-note offbeats (spacing 0.5 >= 0.25) still passes cleanly
+    tracker.jumpToSection(kickSnareIdx)
+    const cleanRun = tracker.getActiveRun()
+    for (const note of cleanRun.section.expectedDrums) {
+      const res = tracker.evaluateHit({
+        voice: note.voice,
+        rawBeat: cleanRun.startBeat + note.beat,
+        bpm: 80,
+      })
+      expect(res?.grade).toBe('perfect')
+      // Add an embellishment 0.5 beats later on the same voice
+      const emb = tracker.evaluateHit({
+        voice: note.voice,
+        rawBeat: cleanRun.startBeat + note.beat + 0.5,
+        bpm: 80,
+      })
+      expect(emb?.shadowed).toBeUndefined()
+    }
+    const cleanOutcome = tracker.advance({ rawBeat: cleanRun.endBeat + 0.01, bpm: 80 }).outcome
+    expect(cleanOutcome?.status).toBe('passed')
+  })
 })
 
 describe('SectionTracker section handover', () => {

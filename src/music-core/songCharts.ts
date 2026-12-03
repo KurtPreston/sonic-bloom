@@ -41,6 +41,8 @@ export interface SongChart {
   readonly mode: 'traversal' | 'boss'
   readonly defaultBpm: number
   readonly beatsPerMeasure: number
+  // Smallest rhythmic subdivision in beats (e.g. 0.5 = 8th notes); drives per-voice hit shadow
+  readonly minBeatSpacing?: number
   readonly sections: readonly SongSection[]
 }
 

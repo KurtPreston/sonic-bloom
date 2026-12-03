@@ -106,13 +106,15 @@ describe('GameSession adaptive layer isolation', () => {
     }
     expect(scheduledBossDrumVoices).toEqual(['kick', 'kick', 'snare', 'kick', 'kick', 'snare'])
 
-    // Let two 2-bar boss attempts fail completely and verify clean retry without layer isolation
+    // Let two 2-bar boss attempts fail completely and verify Claus enters drum-by-drum layer isolation
     setTime(startOffset + 8.1 * beatSec)
     session.step(0.016)
+    expect(session.getSnapshot().progress.isolation).toBeNull()
+
     setTime(startOffset + 16.1 * beatSec)
     session.step(0.016)
     const snap = session.getSnapshot()
-    expect(snap.progress.attemptNumber).toBe(3)
-    expect(snap.progress.isolation).toBeNull()
+    expect(snap.progress.isolation?.label).toBe('Kick')
+    expect(session.outcomeBanner?.outcome.isolationTransition).toBe('entered')
   })
 })

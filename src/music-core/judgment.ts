@@ -29,6 +29,7 @@ export interface JudgmentResult {
   readonly timing: TimingDirection
   readonly beat: number
   readonly loopIteration: number
+  readonly shadowed?: boolean
 }
 
 export interface EvaluateHitParams {
