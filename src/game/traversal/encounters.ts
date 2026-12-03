@@ -102,6 +102,37 @@ export function encounterForVoice(voice: DrumVoice): EncounterKind | null {
 }
 
 // Screen-space frame the encounters move through, anchored on the hero's feet
+export const BASE_PIXELS_PER_BEAT = 165
+const MIN_PIXELS_PER_BEAT = 46
+
+// Compute target camera zoom (pixelsPerBeat), runner anchor, and boss call lead distance
+export function computeTraversalCamera({
+  width,
+  section,
+}: {
+  width: number
+  section: SongSection
+}): {
+  readonly pixelsPerBeat: number
+  readonly runnerX: number
+  readonly bossLeadBeats: number
+} {
+  const isBossCallResponse = Boolean(section.boss && section.kind === 'call-response')
+  const bossLeadBeats = isBossCallResponse ? Math.max(4, section.phraseMeasures * 4) : 4
+  const runnerFrac = bossLeadBeats >= 16 ? 0.14 : bossLeadBeats >= 8 ? 0.18 : 0.24
+  const runnerX = width * runnerFrac
+  if (bossLeadBeats <= 4) {
+    return { pixelsPerBeat: BASE_PIXELS_PER_BEAT, runnerX, bossLeadBeats }
+  }
+  // Zoom out so the full boss call phrase fits between the bunny and Claus's rig on the right
+  const availableSpan = Math.max(240, width - runnerX - 115)
+  const pixelsPerBeat = Math.max(
+    MIN_PIXELS_PER_BEAT,
+    Math.min(BASE_PIXELS_PER_BEAT, availableSpan / bossLeadBeats),
+  )
+  return { pixelsPerBeat, runnerX, bossLeadBeats }
+}
+
 export interface EncounterFrame {
   readonly heroX: number
   readonly groundY: number
@@ -110,6 +141,8 @@ export interface EncounterFrame {
   readonly chasmWidthBeats?: number
   // Screen-space origin of Claus's hi-hat cymbal so storm clouds always launch directly from it
   readonly cloudOrigin?: { readonly x: number; readonly y: number }
+  // Beats before hit when storm clouds launch from Claus's hi-hat (4 for 1-bar, 8 for 2-bar, 16 for 4-bar)
+  readonly cloudLaunchBeat?: number
 }
 
 // Hero body landmarks that each threat must touch exactly on its beat

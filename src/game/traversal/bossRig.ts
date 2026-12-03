@@ -7,6 +7,7 @@ export interface RenderBossRigParams {
   readonly groundY: number
   readonly runnerX: number
   readonly pixelsPerBeat: number
+  readonly leadBeats?: number
   readonly session: GameSession
   readonly rawBeat: number
 }
@@ -42,6 +43,7 @@ function computeBossRigLayout({
   width,
   runnerX,
   pixelsPerBeat,
+  leadBeats = 4,
   session,
   rawBeat,
 }: Omit<RenderBossRigParams, 'ctx' | 'groundY'>): BossRigLayout {
@@ -51,8 +53,11 @@ function computeBossRigLayout({
   const activeBoss = activeRun.section.boss
   const teasingBoss = !activeBoss ? sections[activeRun.sectionIndex + 1]?.boss : undefined
 
-  // Place Claus 1 bar ahead of the hero (clamped inside the right edge)
-  const restingX = Math.min(width - 130, Math.max(runnerX + 360, runnerX + 4 * pixelsPerBeat))
+  // Place Claus `leadBeats` ahead of the hero (1 bar, 2 bars, or 4 bars) clamped inside the right edge
+  const restingX = Math.min(
+    width - 115,
+    Math.max(runnerX + 360, runnerX + leadBeats * pixelsPerBeat),
+  )
   const teaseX = width + 36
   let bossX = restingX
   let showNameplate = true
@@ -87,6 +92,7 @@ export function computeBossHiHatOrigin({
   groundY,
   runnerX,
   pixelsPerBeat,
+  leadBeats = 4,
   session,
   rawBeat,
 }: Omit<RenderBossRigParams, 'ctx'>): { readonly x: number; readonly y: number } | undefined {
@@ -94,7 +100,14 @@ export function computeBossHiHatOrigin({
   if (!songHasBoss) {
     return undefined
   }
-  const { bossX } = computeBossRigLayout({ width, runnerX, pixelsPerBeat, session, rawBeat })
+  const { bossX } = computeBossRigLayout({
+    width,
+    runnerX,
+    pixelsPerBeat,
+    leadBeats,
+    session,
+    rawBeat,
+  })
   return {
     x: bossX + BOSS_HIHAT_OFFSET_X,
     y: groundY + BOSS_HIHAT_OFFSET_Y,
@@ -108,6 +121,7 @@ export function renderTraversalBossRig({
   groundY,
   runnerX,
   pixelsPerBeat,
+  leadBeats = 4,
   session,
   rawBeat,
 }: RenderBossRigParams): void {
@@ -115,6 +129,7 @@ export function renderTraversalBossRig({
     width,
     runnerX,
     pixelsPerBeat,
+    leadBeats,
     session,
     rawBeat,
   })

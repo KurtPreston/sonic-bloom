@@ -2,7 +2,9 @@ import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
 import { computeBossHiHatOrigin, renderTraversalBossRig } from './bossRig'
 import {
+  BASE_PIXELS_PER_BEAT,
   computeChasmWidthBeats,
+  computeTraversalCamera,
   encounterForVoice,
   formatBeatRulerLabel,
   formatObstacleBeatTag,
@@ -26,7 +28,46 @@ export interface RenderTraversalParams {
   readonly rawBeat: number
 }
 
-const PIXELS_PER_BEAT = 165
+// Smoothly interpolated camera state so zooming out for 2-bar / 4-bar boss phrases feels cinematic
+const cameraState = {
+  pixelsPerBeat: BASE_PIXELS_PER_BEAT,
+  runnerX: 0,
+  bossLeadBeats: 4,
+  lastWidth: 0,
+  lastTimeMs: 0,
+}
+
+function stepTraversalCamera({
+  width,
+  section,
+}: {
+  width: number
+  section: SongSection
+}): { readonly pixelsPerBeat: number; readonly runnerX: number; readonly bossLeadBeats: number } {
+  const target = computeTraversalCamera({ width, section })
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : 0
+  const widthChanged = Math.abs(width - cameraState.lastWidth) > 2
+
+  if (cameraState.lastTimeMs === 0 || widthChanged) {
+    cameraState.pixelsPerBeat = target.pixelsPerBeat
+    cameraState.runnerX = target.runnerX
+    cameraState.bossLeadBeats = target.bossLeadBeats
+  } else {
+    const dtSec = Math.min(0.1, Math.max(0, (nowMs - cameraState.lastTimeMs) / 1000))
+    const blend = 1 - Math.exp(-dtSec * 4.5)
+    cameraState.pixelsPerBeat += (target.pixelsPerBeat - cameraState.pixelsPerBeat) * blend
+    cameraState.runnerX += (target.runnerX - cameraState.runnerX) * blend
+    cameraState.bossLeadBeats += (target.bossLeadBeats - cameraState.bossLeadBeats) * blend
+  }
+
+  cameraState.lastWidth = width
+  cameraState.lastTimeMs = nowMs
+  return {
+    pixelsPerBeat: cameraState.pixelsPerBeat,
+    runnerX: cameraState.runnerX,
+    bossLeadBeats: cameraState.bossLeadBeats,
+  }
+}
 
 interface SectionDrawSlice {
   readonly runId: number | null
@@ -49,7 +90,10 @@ export function renderTraversalWorld({
   const stats = session.getStats()
   const energy = stats.energy
   const intensity = activeRun.section.intensity
-  const runnerX = width * 0.24
+  const camera = stepTraversalCamera({ width, section: activeRun.section })
+  const pixelsPerBeat = camera.pixelsPerBeat
+  const runnerX = camera.runnerX
+  const bossLeadBeats = camera.bossLeadBeats
   const groundY = height * 0.72
 
   // Background horizon warms and brightens with both energy and song crescendo tier (0..3)
@@ -64,16 +108,17 @@ export function renderTraversalWorld({
   ctx.fillRect(0, 0, width, height)
 
   const beatToX = (targetBeat: number): number =>
-    runnerX + (targetBeat - rawBeat) * PIXELS_PER_BEAT
+    runnerX + (targetBeat - rawBeat) * pixelsPerBeat
 
-  const minVisibleBeat = rawBeat - runnerX / PIXELS_PER_BEAT - 2
-  const maxVisibleBeat = rawBeat + (width - runnerX) / PIXELS_PER_BEAT + 2
+  const minVisibleBeat = rawBeat - runnerX / pixelsPerBeat - 2
+  const maxVisibleBeat = rawBeat + (width - runnerX) / pixelsPerBeat + 2
 
   const cloudOrigin = computeBossHiHatOrigin({
     width,
     groundY,
     runnerX,
-    pixelsPerBeat: PIXELS_PER_BEAT,
+    pixelsPerBeat,
+    leadBeats: bossLeadBeats,
     session,
     rawBeat,
   })
@@ -82,7 +127,7 @@ export function renderTraversalWorld({
     heroX: runnerX,
     groundY,
     ceilingY: Math.max(150, groundY - 250),
-    pixelsPerBeat: PIXELS_PER_BEAT,
+    pixelsPerBeat,
     chasmWidthBeats: computeChasmWidthBeats({
       timingPreset: session.getTimingPreset(),
       bpm: session.transport.getBpm(),
@@ -224,12 +269,16 @@ export function renderTraversalWorld({
       ) {
         return
       }
-      // Hide storm clouds until 1 measure before hit so they always launch directly from Claus's hi-hat
+      // Hide storm clouds until their launch lead beat so they always shoot directly from Claus's hi-hat
+      const sliceLaunchBeat =
+        slice.section.boss && slice.section.kind === 'call-response'
+          ? Math.max(4, slice.section.phraseMeasures * 4)
+          : 4
       const beatsUntil = slice.startBeat + note.beat - rawBeat
       if (
         cloudOrigin &&
         (note.voice === 'hihat-closed' || note.voice === 'hihat-open') &&
-        beatsUntil > 4.08
+        beatsUntil > sliceLaunchBeat + 0.08
       ) {
         return
       }
@@ -248,7 +297,15 @@ export function renderTraversalWorld({
         renderGenericNote({ ctx, x, y: groundY - 92, color: DRUM_VOICE_BY_ID[note.voice].color })
         return
       }
-      renderEncounter({ ctx, kind, beatsUntil, frame, state, variant: Math.round(note.beat * 2), alpha: alphaScale })
+      renderEncounter({
+        ctx,
+        kind,
+        beatsUntil,
+        frame: { ...frame, cloudLaunchBeat: sliceLaunchBeat },
+        state,
+        variant: Math.round(note.beat * 2),
+        alpha: alphaScale,
+      })
       if (state === 'pending' && beatsUntil >= -0.15) {
         renderObstacleBeatTag({
           ctx,
@@ -281,13 +338,14 @@ export function renderTraversalWorld({
     width,
     groundY,
     runnerX,
-    pixelsPerBeat: PIXELS_PER_BEAT,
+    pixelsPerBeat,
+    leadBeats: bossLeadBeats,
     session,
     rawBeat,
   })
 
   // Draw the musical runner, then judgment callouts, boss phase cue, and phrase banner
-  const runnerY = renderRunner({ ctx, session, runnerX, groundY, pixelsPerBeat: PIXELS_PER_BEAT })
+  const runnerY = renderRunner({ ctx, session, runnerX, groundY, pixelsPerBeat })
   renderJudgmentCallouts({ ctx, x: runnerX, y: runnerY - 36, session })
   renderBossPhaseBanner({ ctx, width, y: 42, session, rawBeat })
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })

@@ -142,11 +142,12 @@ function drawRaindrop({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
   const color = DRUM_VOICE_BY_ID['hihat-closed'].color
   const targetCloudY = frame.ceilingY - 10
 
-  // During the first 0.75 beats after launch (1 measure before hit), arc the cloud out of Claus's hi-hat
+  // During the first 0.75 beats after launch (at the boss call beat), arc the cloud out of Claus's hi-hat
   const launchWindow = 0.75
+  const launchBeat = frame.cloudLaunchBeat ?? 4
   const origin = frame.cloudOrigin
-  const isLaunching = Boolean(origin) && beatsUntil > 4 - launchWindow && beatsUntil <= 4.08
-  const launchT = isLaunching ? Math.max(0, Math.min(1, (4.05 - beatsUntil) / launchWindow)) : 1
+  const isLaunching = Boolean(origin) && beatsUntil > launchBeat - launchWindow && beatsUntil <= launchBeat + 0.08
+  const launchT = isLaunching ? Math.max(0, Math.min(1, (launchBeat + 0.05 - beatsUntil) / launchWindow)) : 1
   const launchEase = 1 - Math.pow(1 - launchT, 3)
 
   const cloudX = isLaunching && origin

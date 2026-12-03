@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_1_KICK_SNARE_SONG } from '../../music-core'
 import {
+  BASE_PIXELS_PER_BEAT,
   CHASM_WIDTH_BEATS,
   HERO_CONTACT,
   computeChasmWidthBeats,
+  computeTraversalCamera,
   encounterPose,
   formatBeatRulerLabel,
   formatObstacleBeatTag,
@@ -143,5 +145,23 @@ describe('boss obstacle reveal and phase timing', () => {
     hero.onInput({ voice: 'hihat-closed', bpm: 90 })
     expect(hero.actionProgress('umbrella')).toBe(0)
     expect(hero.missingStickAlertProgress()).toBeNull()
+  })
+
+  it('zooms out camera and backs Claus up to 2 bars / 4 bars for longer boss phrases', () => {
+    const oneBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-1c')!
+    const twoBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-2a')!
+    const fourBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-4a')!
+
+    const cam1 = computeTraversalCamera({ width: 1280, section: oneBar })
+    const cam2 = computeTraversalCamera({ width: 1280, section: twoBar })
+    const cam4 = computeTraversalCamera({ width: 1280, section: fourBar })
+
+    expect(cam1.bossLeadBeats).toBe(4)
+    expect(cam1.pixelsPerBeat).toBe(BASE_PIXELS_PER_BEAT)
+    expect(cam2.bossLeadBeats).toBe(8)
+    expect(cam2.pixelsPerBeat).toBeLessThan(cam1.pixelsPerBeat)
+    expect(cam2.runnerX + cam2.bossLeadBeats * cam2.pixelsPerBeat).toBeLessThanOrEqual(1280 - 110)
+    expect(cam4.bossLeadBeats).toBe(16)
+    expect(cam4.pixelsPerBeat).toBeLessThan(cam2.pixelsPerBeat)
   })
 })
