@@ -229,7 +229,7 @@ describe('Traversal level progression', () => {
     const stormSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
       (s) => s.group === '5 · Storm Clouds',
     )
-    expect(stormSections.length).toBe(2)
+    expect(stormSections.length).toBe(3)
     expect(stormSections.some((s) => s.expectedDrums.some((n) => n.voice === 'hihat-closed'))).toBe(
       true,
     )

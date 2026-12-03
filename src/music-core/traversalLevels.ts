@@ -32,6 +32,7 @@ const TURNAROUND_BEAT: BarPattern = {
 }
 
 const HAT_QUARTERS: readonly number[] = [0, 1, 2, 3]
+const HAT_UPBEATS: readonly number[] = [0.5, 1.5, 2.5, 3.5]
 const HAT_EIGHTHS: readonly number[] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
 const CRASH_ON_ONE: readonly number[] = [0]
 
@@ -239,9 +240,10 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
   { id: 'l1-4c', group: '4 · Syncopated', title: '4c Finale', intensity: 3, bars: [BASIC_BEAT, PUSH_BEAT, SYNCOPATED_BEAT, TURNAROUND_BEAT] },
   // Foreshadowing: rain clouds drift in before meeting their source, Claus the Mouse
   { id: 'l1-5a', group: '5 · Storm Clouds', title: '5a Rain Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
-  { id: 'l1-5b', group: '5 · Storm Clouds', title: '5b Storm Pulse', intensity: 2, bars: [{ kick: [0, 2], 'hihat-closed': HAT_QUARTERS }] },
-  // Boss: Claus the Mouse — opens continuing the hi-hat rain clouds, then escalates into house grooves
-  { id: 'claus-hat', group: '6 · Boss: Claus', title: 'B1 Storm Source', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
+  { id: 'l1-5b', group: '5 · Storm Clouds', title: '5b Upbeat Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_UPBEATS }] },
+  { id: 'l1-5c', group: '5 · Storm Clouds', title: '5c Storm Pulse', intensity: 2, bars: [{ kick: [0, 2], 'hihat-closed': HAT_UPBEATS }] },
+  // Boss: Claus the Mouse — opens continuing the house upbeat hi-hat clouds, then escalates into house grooves
+  { id: 'claus-hat', group: '6 · Boss: Claus', title: 'B1 Storm Source', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [{ 'hihat-closed': HAT_UPBEATS }] },
   { id: 'claus-1a', group: '6 · Boss: Claus', title: 'B2 4-on-Floor', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_FOUR_FLOOR] },
   { id: 'claus-1b', group: '6 · Boss: Claus', title: 'B3 House Clap', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_CLAP] },
   { id: 'claus-1c-hat', group: '6 · Boss: Claus', title: 'B4 Offbeat Hat', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [HOUSE_KICK_OFFBEAT_HAT] },
@@ -254,7 +256,7 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
 
 export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   id: 'level-1-kick-snare',
-  version: '1.3.0',
+  version: '1.4.0',
   title: 'Level 1 · Kick & Snare (Boss: Claus)',
   description: 'Master kick and snare patterns, brave the storm clouds, and face Claus the Mouse',
   mode: 'traversal',
