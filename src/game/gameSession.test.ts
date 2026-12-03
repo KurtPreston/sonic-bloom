@@ -91,21 +91,30 @@ describe('GameSession adaptive layer isolation', () => {
 
     session.setMode('traversal')
     session.setTraversalSong('level-1-kick-snare')
-    const clausBackbeatIndex = session
+    const clausBootsAndCatsIndex = session
       .getSnapshot()
-      .progress.sections.findIndex((s) => s.id === 'claus-1b')
-    expect(clausBackbeatIndex).toBeGreaterThan(0)
+      .progress.sections.findIndex((s) => s.id === 'claus-1c')
+    expect(clausBootsAndCatsIndex).toBeGreaterThan(0)
 
-    session.jumpToSection(clausBackbeatIndex)
+    session.jumpToSection(clausBootsAndCatsIndex)
     const beatSec = 60 / session.getSnapshot().bpm
     const startOffset = 0.05 + 4 * beatSec
 
-    // Step across the 1-bar call (beats 0..4) and verify Claus plays 4-on-the-floor kick + 2&4 snare
+    // Step across the 1-bar call (beats 0..4) and verify Claus plays boots-and-cats (kick-hat-snare-hat)
     for (let beat = 0.1; beat <= 3.9; beat += 0.25) {
       setTime(startOffset + beat * beatSec)
       session.step(0.016)
     }
-    expect(scheduledBossDrumVoices).toEqual(['kick', 'kick', 'snare', 'kick', 'kick', 'snare'])
+    expect(scheduledBossDrumVoices).toEqual([
+      'kick',
+      'hihat-closed',
+      'snare',
+      'hihat-closed',
+      'kick',
+      'hihat-closed',
+      'snare',
+      'hihat-closed',
+    ])
 
     // Let two 2-bar boss attempts fail completely and verify Claus enters drum-by-drum layer isolation
     setTime(startOffset + 8.1 * beatSec)
