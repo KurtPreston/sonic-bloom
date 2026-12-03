@@ -74,35 +74,66 @@ export function JamSandbox() {
   const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
   const [hitCount, setHitCount] = useState(0)
 
-  // Toggle pause/resume on Escape (or close open drawers/modals first)
+  // Keyboard shortcuts: Escape toggles pause/closes overlays; Enter starts or resumes a run
   useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat) {
+    const handleShortcuts = (event: KeyboardEvent) => {
+      if (event.repeat) {
         return
       }
-      if (drawerOpen) {
-        setDrawerOpen(false)
-      } else if (telemetryOpen) {
-        setTelemetryOpen(false)
-      } else if (levelCompleteOpen) {
-        setLevelCompleteOpen(false)
-      } else if (runtime.game.getMode() !== 'jam') {
-        if (runtime.game.transport.isRunning()) {
-          runtime.game.pause()
-          setGameSnapshot(runtime.game.getSnapshot())
-        } else if (runtime.game.transport.isPaused()) {
+      if (event.key === 'Escape') {
+        if (drawerOpen) {
+          setDrawerOpen(false)
+        } else if (telemetryOpen) {
+          setTelemetryOpen(false)
+        } else if (levelCompleteOpen) {
+          setLevelCompleteOpen(false)
+        } else if (runtime.game.getMode() !== 'jam') {
+          if (runtime.game.transport.isRunning()) {
+            runtime.game.pause()
+            setGameSnapshot(runtime.game.getSnapshot())
+          } else if (runtime.game.transport.isPaused()) {
+            void runtime.unlockAudio().then(() => {
+              setAudioState(runtime.clock.getState())
+              setClockSnapshot(runtime.clock.now())
+              runtime.game.resume()
+              setGameSnapshot(runtime.game.getSnapshot())
+            })
+          }
+        }
+      } else if (event.key === 'Enter') {
+        if (drawerOpen || telemetryOpen || levelCompleteOpen) {
+          return
+        }
+        const target = event.target as HTMLElement | null
+        const tag = target?.tagName
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
+          return
+        }
+        if (runtime.game.getMode() === 'jam') {
+          return
+        }
+        if (runtime.game.transport.isPaused()) {
+          event.preventDefault()
           void runtime.unlockAudio().then(() => {
             setAudioState(runtime.clock.getState())
             setClockSnapshot(runtime.clock.now())
             runtime.game.resume()
             setGameSnapshot(runtime.game.getSnapshot())
           })
+        } else if (!runtime.game.transport.isRunning()) {
+          event.preventDefault()
+          void runtime.unlockAudio().then(() => {
+            setAudioState(runtime.clock.getState())
+            setClockSnapshot(runtime.clock.now())
+            runtime.game.restart()
+            setGameSnapshot(runtime.game.getSnapshot())
+          })
         }
       }
     }
-    window.addEventListener('keydown', handleEscape)
+    window.addEventListener('keydown', handleShortcuts)
     return () => {
-      window.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('keydown', handleShortcuts)
     }
   }, [drawerOpen, telemetryOpen, levelCompleteOpen, runtime])
 
