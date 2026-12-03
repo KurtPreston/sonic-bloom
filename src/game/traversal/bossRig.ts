@@ -37,28 +37,38 @@ export function renderTraversalBossRig({
   rawBeat,
 }: RenderBossRigParams): void {
   const activeRun = session.getActiveRun()
-  const projectedNext = session.getProjectedNextSection()
+  const sections = session.getSong().sections
 
   const activeBoss = activeRun.section.boss
-  const approachingBoss = !activeBoss ? projectedNext.boss : undefined
-  if (!activeBoss && !approachingBoss) {
+  const teasingBoss = !activeBoss ? sections[activeRun.sectionIndex + 1]?.boss : undefined
+  if (!activeBoss && !teasingBoss) {
     return
   }
 
-  // Place Claus 1 bar ahead of the hero (clamped inside the right edge), rolling in on approach
+  // Place Claus 1 bar ahead of the hero (clamped inside the right edge)
   const restingX = Math.min(width - 130, Math.max(runnerX + 360, runnerX + 4 * pixelsPerBeat))
+  const teaseX = width + 36
   let bossX = restingX
-  if (!activeBoss && approachingBoss) {
-    const beatsToBoss = activeRun.endBeat - rawBeat
-    if (beatsToBoss > 4.5) {
-      return
+  let showNameplate = true
+
+  if (!activeBoss && teasingBoss) {
+    // Keep only the front edge of the rig peeking in from the right so retries never pop him off-screen
+    bossX = teaseX + Math.sin(rawBeat * Math.PI) * 4
+    showNameplate = false
+  } else {
+    // Wheel fully onto screen only after passing into the first boss section
+    const prevHasBoss =
+      activeRun.sectionIndex > 0 && Boolean(sections[activeRun.sectionIndex - 1]?.boss)
+    if (!prevHasBoss && activeRun.attemptNumber === 1) {
+      const entranceBeats = 1.5
+      const elapsed = Math.max(0, rawBeat - activeRun.startBeat)
+      const t = Math.min(1, elapsed / entranceBeats)
+      const eased = 1 - Math.pow(1 - t, 3)
+      bossX = teaseX + (restingX - teaseX) * eased
     }
-    const approachT = Math.max(0, Math.min(1, 1 - beatsToBoss / 4.5))
-    const eased = 1 - Math.pow(1 - approachT, 3)
-    bossX = width + 180 + (restingX - (width + 180)) * eased
   }
 
-  const boss = activeBoss ?? approachingBoss!
+  const boss = activeBoss ?? teasingBoss!
   const kickHit = recentBossHitIntensity(session.pulses, 'kick')
   const snareHit = recentBossHitIntensity(session.pulses, 'snare')
   const hatHit = Math.max(
@@ -94,8 +104,10 @@ export function renderTraversalBossRig({
   // Draw the house drum kit in front of Claus
   renderBossDrumKit({ ctx, kickHit, snareHit, hatHit })
 
-  // Floating nameplate above Claus
-  renderBossNameplate({ ctx, name: boss.name, subtitle: boss.subtitle, y: -162 + grooveBob * 0.4 })
+  // Floating nameplate above Claus once he has wheeled onto the stage
+  if (showNameplate) {
+    renderBossNameplate({ ctx, name: boss.name, subtitle: boss.subtitle, y: -162 + grooveBob * 0.4 })
+  }
 
   ctx.restore()
 }
