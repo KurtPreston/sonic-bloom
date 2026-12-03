@@ -1,5 +1,6 @@
-import type { DrumVoice } from '../../music-core'
+import type { BossIdentity, DrumVoice } from '../../music-core'
 import type { ActionPulse, GameSession } from '../gameSession'
+import { getBossVisualTheme, renderBossCharacter } from './bossCharacters'
 
 export interface RenderBossRigParams {
   readonly ctx: CanvasRenderingContext2D
@@ -155,7 +156,7 @@ export function renderTraversalBossRig({
       ctx,
       tSec: session.bossDefeatedAgeSec,
       rawBeat,
-      bossName: boss.name,
+      boss,
     })
     ctx.restore()
     return
@@ -167,13 +168,17 @@ export function renderTraversalBossRig({
   // Draw rolling wheeled platform (moving backwards ahead of the hero)
   renderWheeledPlatform({ ctx, rawBeat, kickHit })
 
-  // Draw Claus the Mouse seated behind the kit (facing left toward the player)
-  renderClausMouse({ ctx, grooveBob, snareHit, hatHit, kickHit })
+  // Draw the boss character seated behind the kit (facing left toward the player)
+  renderBossCharacter({
+    bossId: boss.id,
+    params: { ctx, grooveBob, snareHit, hatHit, kickHit },
+  })
 
-  // Draw the house drum kit in front of Claus
-  renderBossDrumKit({ ctx, kickHit, snareHit, hatHit })
+  // Draw the house drum kit in front of the boss
+  const theme = getBossVisualTheme(boss.id)
+  renderBossDrumKit({ ctx, kickHit, snareHit, hatHit, kickBadgeText: theme.kickBadgeText })
 
-  // Floating nameplate above Claus once he has wheeled onto the stage
+  // Floating nameplate above the boss once wheeled onto the stage
   if (showNameplate) {
     renderBossNameplate({ ctx, name: boss.name, subtitle: boss.subtitle, y: -162 + grooveBob * 0.4 })
   }
@@ -247,190 +252,19 @@ function renderWheeledPlatform({
   }
 }
 
-// Draw Claus the Mouse: big round ears, DJ headphones, whiskers, and animated drumsticks
-function renderClausMouse({
-  ctx,
-  grooveBob,
-  snareHit,
-  hatHit,
-  kickHit,
-}: {
-  ctx: CanvasRenderingContext2D
-  grooveBob: number
-  snareHit: number
-  hatHit: number
-  kickHit: number
-}): void {
-  const baseX = 36
-  const baseY = -42 + grooveBob
-
-  // Curled mouse tail waving behind the throne
-  ctx.strokeStyle = '#f472b6'
-  ctx.lineWidth = 4
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(baseX + 20, baseY - 12)
-  ctx.quadraticCurveTo(baseX + 50, baseY - 22, baseX + 42, baseY - 44 - grooveBob)
-  ctx.stroke()
-
-  // Claus's seated leg + foot stomping the bass-drum kick pedal on every kick call hit
-  const stomp = kickHit
-  const footX = -6 - stomp * 6
-  const footY = -44 + stomp * 5
-  ctx.strokeStyle = '#6d28d9'
-  ctx.lineWidth = 8
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(baseX - 8, baseY - 8)
-  ctx.quadraticCurveTo(10, baseY - 18 - stomp * 5, footX + 6, footY - 4)
-  ctx.stroke()
-
-  // Pink cartoon mouse sneaker/paw pressing the kick pedal
-  ctx.fillStyle = '#f472b6'
-  ctx.strokeStyle = '#fce7f3'
-  ctx.lineWidth = 1.6
-  ctx.beginPath()
-  ctx.ellipse(footX, footY, 10, 5.5, -0.25 + stomp * 0.45, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
-
-  // Hinged kick-drum pedal plate & beater arm swinging into the bass drum
-  ctx.strokeStyle = stomp > 0.1 ? '#fde047' : '#cbd5e1'
-  ctx.lineWidth = 3
-  ctx.beginPath()
-  ctx.moveTo(footX + 9, -41)
-  ctx.lineTo(footX - 9, -45 + stomp * 5)
-  ctx.stroke()
-
-  ctx.strokeStyle = '#e2e8f0'
-  ctx.lineWidth = 2.5
-  ctx.beginPath()
-  ctx.moveTo(-12, -43)
-  ctx.lineTo(-15 - stomp * 6, -59)
-  ctx.stroke()
-  ctx.fillStyle = stomp > 0.1 ? '#fde047' : '#f8fafc'
-  ctx.beginPath()
-  ctx.arc(-15 - stomp * 6, -60, 4, 0, Math.PI * 2)
-  ctx.fill()
-
-  // Mouse torso (purple house-DJ hoodie)
-  ctx.fillStyle = '#7c3aed'
-  ctx.strokeStyle = '#e9d5ff'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.ellipse(baseX, baseY - 22, 22, 26, 0.1, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
-
-  // Head positioned slightly forward, facing left toward the player
-  const headX = baseX - 4
-  const headY = baseY - 58 - kickHit * 2
-
-  // Big round mouse ears (back ear then front ear)
-  for (const ear of [
-    { x: headX + 16, y: headY - 22, r: 17 },
-    { x: headX - 8, y: headY - 24, r: 16 },
-  ]) {
-    ctx.fillStyle = '#94a3b8'
-    ctx.strokeStyle = '#e2e8f0'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(ear.x, ear.y, ear.r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.stroke()
-
-    ctx.fillStyle = '#f472b6'
-    ctx.beginPath()
-    ctx.arc(ear.x, ear.y, ear.r * 0.58, 0, Math.PI * 2)
-    ctx.fill()
-  }
-
-  // Mouse head + pointed snout facing left
-  ctx.fillStyle = '#cbd5e1'
-  ctx.strokeStyle = '#f8fafc'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.ellipse(headX, headY, 21, 18, -0.05, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
-
-  ctx.beginPath()
-  ctx.moveTo(headX - 16, headY - 6)
-  ctx.lineTo(headX - 31, headY + 2)
-  ctx.lineTo(headX - 15, headY + 11)
-  ctx.closePath()
-  ctx.fill()
-
-  // Pink nose, expressive eye, and whiskers
-  ctx.fillStyle = '#fb7185'
-  ctx.beginPath()
-  ctx.arc(headX - 31, headY + 2, 4, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.fillStyle = '#0f172a'
-  ctx.beginPath()
-  ctx.arc(headX - 10, headY - 4, 3.2, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.fillStyle = '#ffffff'
-  ctx.beginPath()
-  ctx.arc(headX - 11, headY - 5, 1.1, 0, Math.PI * 2)
-  ctx.fill()
-
-  ctx.strokeStyle = '#475569'
-  ctx.lineWidth = 1.4
-  ctx.beginPath()
-  ctx.moveTo(headX - 24, headY + 5)
-  ctx.lineTo(headX - 37, headY + 3)
-  ctx.moveTo(headX - 24, headY + 8)
-  ctx.lineTo(headX - 36, headY + 11)
-  ctx.stroke()
-
-  // House-DJ headphone band + glowing earcup
-  ctx.strokeStyle = '#38bdf8'
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.arc(headX + 2, headY - 4, 21, -Math.PI * 0.78, -Math.PI * 0.12)
-  ctx.stroke()
-
-  ctx.fillStyle = '#0284c7'
-  ctx.strokeStyle = '#7dd3fc'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.ellipse(headX + 6, headY + 1, 7, 10, 0.1, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
-
-  // Animated drumsticks swinging down toward snare and hi-hat on call hits
-  const snareSwing = snareHit * 0.65
-  const hatSwing = hatHit * 0.6
-  ctx.strokeStyle = '#fde68a'
-  ctx.lineWidth = 3.2
-  ctx.lineCap = 'round'
-
-  // Left-hand stick (aimed at snare)
-  ctx.beginPath()
-  ctx.moveTo(baseX - 14, baseY - 26)
-  ctx.lineTo(baseX - 52, baseY - 38 + snareSwing * 28)
-  ctx.stroke()
-
-  // Right-hand stick (aimed at hi-hat)
-  ctx.beginPath()
-  ctx.moveTo(baseX - 10, baseY - 32)
-  ctx.lineTo(baseX - 66, baseY - 64 + hatSwing * 26)
-  ctx.stroke()
-}
-
-// Draw Claus's house drum kit: kick drum, snare on stand, and hi-hat cymbals
+// Draw the boss drum kit: kick drum, snare on stand, and hi-hat cymbals
 function renderBossDrumKit({
   ctx,
   kickHit,
   snareHit,
   hatHit,
+  kickBadgeText,
 }: {
   ctx: CanvasRenderingContext2D
   kickHit: number
   snareHit: number
   hatHit: number
+  kickBadgeText: string
 }): void {
   const deckTop = -42
 
@@ -491,7 +325,7 @@ function renderBossDrumKit({
   ctx.fillStyle = '#7c3aed'
   ctx.font = '800 9px ui-sans-serif, system-ui, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('4/4', -4, 3)
+  ctx.fillText(kickBadgeText, -4, 3)
   ctx.restore()
 }
 
@@ -615,29 +449,33 @@ function renderBossNameplate({
   ctx.restore()
 }
 
-// Render Claus's cartoon defeat: 0.85s shocked grimace + shake, followed by a classic explosion
+// Render the boss's cartoon defeat: 0.85s shocked grimace + shake, followed by a classic explosion
 function renderBossDefeatSequence({
   ctx,
   tSec,
   rawBeat,
-  bossName,
+  boss,
 }: {
   ctx: CanvasRenderingContext2D
   tSec: number
   rawBeat: number
-  bossName: string
+  boss: BossIdentity
 }): void {
   const grimaceDuration = 0.85
+  const theme = getBossVisualTheme(boss.id)
 
   if (tSec < grimaceDuration) {
-    // Rig shakes violently while Claus throws a horrified look of defeat
+    // Rig shakes violently while the boss throws a horrified look of defeat
     const shakeX = Math.sin(tSec * 72) * (5 + tSec * 8)
     const shakeY = Math.cos(tSec * 58) * 3
     ctx.save()
     ctx.translate(shakeX, shakeY)
     renderWheeledPlatform({ ctx, rawBeat, kickHit: 0 })
-    renderClausMouse({ ctx, grooveBob: 0, snareHit: 0, hatHit: 0, kickHit: 0 })
-    renderBossDrumKit({ ctx, kickHit: 0, snareHit: 0, hatHit: 0 })
+    renderBossCharacter({
+      bossId: boss.id,
+      params: { ctx, grooveBob: 0, snareHit: 0, hatHit: 0, kickHit: 0 },
+    })
+    renderBossDrumKit({ ctx, kickHit: 0, snareHit: 0, hatHit: 0, kickBadgeText: theme.kickBadgeText })
 
     // Overlay cartoon X-eyes, grimace, sweat drops, and panic speech bubble
     const headX = 32
@@ -657,7 +495,7 @@ function renderBossDefeatSequence({
     ctx.arc(headX - 18, headY + 9, 5, Math.PI * 1.1, Math.PI * 1.9)
     ctx.stroke()
 
-    // Comic speech bubble above Claus
+    // Comic speech bubble above the boss
     ctx.fillStyle = '#ffffff'
     ctx.strokeStyle = '#0f172a'
     ctx.lineWidth = 2
@@ -668,7 +506,7 @@ function renderBossDefeatSequence({
     ctx.fillStyle = '#dc2626'
     ctx.font = '900 12px ui-sans-serif, system-ui, sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText('NOOO! MY 4/4!!', 24, -165)
+    ctx.fillText(theme.defeatSpeech, 24, -165)
     ctx.restore()
     return
   }
@@ -770,7 +608,7 @@ function renderBossDefeatSequence({
   ctx.lineWidth = 4
   ctx.font = '900 18px ui-sans-serif, system-ui, sans-serif'
   ctx.textAlign = 'center'
-  const bannerText = `${bossName.toUpperCase()} DEFEATED!`
+  const bannerText = `${boss.name.toUpperCase()} DEFEATED!`
   ctx.strokeText(bannerText, 0, -135 - boomT * 26)
   ctx.fillText(bannerText, 0, -135 - boomT * 26)
   ctx.restore()
