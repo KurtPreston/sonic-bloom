@@ -250,6 +250,12 @@ body,
   color: #fde68a;
 }
 
+.status-isolating {
+  background: rgba(14, 116, 144, 0.34);
+  border-color: rgba(56, 189, 248, 0.8);
+  color: #e0f2fe;
+}
+
 .status-complete {
   background: rgba(6, 95, 70, 0.42);
   border-color: rgba(52, 211, 153, 0.85);

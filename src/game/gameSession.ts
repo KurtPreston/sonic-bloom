@@ -98,6 +98,7 @@ export class GameSession {
   private scheduledClicks = new Set<number>()
   private scheduledChords = new Set<string>()
   private scheduledBossCues = new Set<string>()
+  private scheduledBackingDrums = new Set<string>()
   private nextVisualId = 1
 
   constructor({
@@ -219,6 +220,7 @@ export class GameSession {
     this.scheduledClicks.clear()
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
+    this.scheduledBackingDrums.clear()
   }
 
   // Resume from the paused beat position
@@ -367,6 +369,7 @@ export class GameSession {
     this.scheduledClicks.clear()
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
+    this.scheduledBackingDrums.clear()
     this.outcomeBanner = null
     this.hero.reset()
     this.bossPulse = 0
@@ -526,6 +529,25 @@ export class GameSession {
           intensity: run.section.intensity,
           bpm,
         })
+      }
+    }
+
+    // Play dropped drum voices softly as automated backing during layer isolation
+    if (this.mode === 'traversal' && run.backingDrums.length > 0) {
+      for (const note of run.backingDrums) {
+        const targetBeat = run.startBeat + note.beat
+        const key = `${run.runId}:backing:${note.id}`
+        if (
+          targetBeat >= currentBeat - 0.12 &&
+          targetBeat <= horizonBeat &&
+          !this.scheduledBackingDrums.has(key)
+        ) {
+          this.scheduledBackingDrums.add(key)
+          this.backing.scheduleBackingDrum({
+            voice: note.voice,
+            timeSec: this.transport.rawBeatToAudioTime(targetBeat),
+          })
+        }
       }
     }
 

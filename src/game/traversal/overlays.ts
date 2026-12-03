@@ -47,24 +47,51 @@ export function renderPhraseOutcomeBanner({
 
   const isPass = outcome.status === 'passed'
   const isComplete = outcome.status === 'song-complete'
-  const accent = isComplete ? '#fde047' : isPass ? '#34d399' : '#fbbf24'
+  const isEnteringIsolation = outcome.isolationTransition === 'entered'
+  const accent = isComplete
+    ? '#fde047'
+    : isEnteringIsolation
+      ? '#38bdf8'
+      : isPass
+        ? '#34d399'
+        : '#fbbf24'
   const bgColor = isComplete
     ? 'rgba(20, 42, 32, 0.9)'
-    : isPass
-      ? 'rgba(10, 36, 30, 0.88)'
-      : 'rgba(46, 26, 14, 0.9)'
+    : isEnteringIsolation
+      ? 'rgba(14, 30, 52, 0.92)'
+      : isPass
+        ? 'rgba(10, 36, 30, 0.88)'
+        : 'rgba(46, 26, 14, 0.9)'
 
-  const headline = isComplete
-    ? `SONG COMPLETE · FULL BLOOM!`
-    : isPass
-      ? `PHRASE PASSED → ADVANCING TO ${outcome.nextSectionTitle?.toUpperCase() ?? 'NEXT'} (${outcome.nextSectionMeasures ?? 0} BARS)`
-      : `RETRYING ${outcome.sectionTitle.toUpperCase()} · ATTEMPT ${outcome.attemptNumber + 1}`
+  let headline: string
+  let detail: string
 
-  const detail = isComplete
-    ? `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Keep grooving or hit Restart`
-    : isPass
-      ? `${outcome.sectionTitle} cleared · ${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%)`
-      : `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Need ${outcome.requiredPct}% to advance`
+  // Format encouraging isolation messages when auto-simplifying or weaving layers back together
+  if (outcome.isolationTransition === 'entered' && outcome.nextIsolation) {
+    const nextIso = outcome.nextIsolation
+    headline = `FOCUS MODE · ${nextIso.label.toUpperCase()} (${nextIso.stepIndex + 1}/${nextIso.totalSteps})`
+    detail = `Backing plays the rest · nail ${nextIso.label} to build back up`
+  } else if (outcome.isolationTransition === 'step-advanced' && outcome.nextIsolation) {
+    const nextIso = outcome.nextIsolation
+    headline = `LAYER CLEARED → NEXT: ${nextIso.label.toUpperCase()} (${nextIso.stepIndex + 1}/${nextIso.totalSteps})`
+    detail = `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Adding the next piece`
+  } else if (outcome.isolationTransition === 'weaving-back') {
+    headline = `LAYERS READY → WEAVING BACK FULL ${outcome.sectionTitle.toUpperCase()}`
+    detail = `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Put it all together!`
+  } else if (outcome.isolationTransition === 'retrying-step' && outcome.isolation) {
+    const iso = outcome.isolation
+    headline = `KEEP PRACTICING ${iso.label.toUpperCase()} · STEP ${iso.stepIndex + 1}/${iso.totalSteps}`
+    detail = `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Need ${outcome.requiredPct}% to add the next layer`
+  } else if (isComplete) {
+    headline = `SONG COMPLETE · FULL BLOOM!`
+    detail = `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Keep grooving or hit Restart`
+  } else if (isPass) {
+    headline = `PHRASE PASSED → ADVANCING TO ${outcome.nextSectionTitle?.toUpperCase() ?? 'NEXT'} (${outcome.nextSectionMeasures ?? 0} BARS)`
+    detail = `${outcome.sectionTitle} cleared · ${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%)`
+  } else {
+    headline = `RETRYING ${outcome.sectionTitle.toUpperCase()} · ATTEMPT ${outcome.attemptNumber + 1}`
+    detail = `${outcome.hits}/${outcome.total} hits (${outcome.accuracyPct}%) · Need ${outcome.requiredPct}% to advance`
+  }
 
   ctx.save()
   ctx.globalAlpha = alpha

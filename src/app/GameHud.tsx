@@ -58,15 +58,19 @@ export function GameHud({
 
   const statusTone = progress.songCompleted
     ? 'status-complete'
-    : progress.attemptNumber > 1
-      ? 'status-retrying'
-      : 'status-advancing'
+    : progress.isolation
+      ? 'status-isolating'
+      : progress.attemptNumber > 1
+        ? 'status-retrying'
+        : 'status-advancing'
 
   const statusLabel = progress.songCompleted
     ? 'SONG COMPLETE · FULL BLOOM'
-    : progress.attemptNumber > 1
-      ? `RETRYING · Attempt ${progress.attemptNumber} (${progress.sectionMeasures}b)`
-      : `SECTION ${progress.sectionIndex + 1}/${progress.totalSections} · ${progress.sectionTitle} (${progress.sectionMeasures}b)`
+    : progress.isolation
+      ? `FOCUS: ${progress.isolation.label} (${progress.isolation.stepIndex + 1}/${progress.isolation.totalSteps}) · ${progress.sectionMeasures}b`
+      : progress.attemptNumber > 1
+        ? `RETRYING · Attempt ${progress.attemptNumber} (${progress.sectionMeasures}b)`
+        : `SECTION ${progress.sectionIndex + 1}/${progress.totalSections} · ${progress.sectionTitle} (${progress.sectionMeasures}b)`
 
   return (
     <>

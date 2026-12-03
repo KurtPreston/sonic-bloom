@@ -25,6 +25,11 @@ export interface ScheduleBossCueParams {
   readonly timeSec: number
 }
 
+export interface ScheduleBackingDrumParams {
+  readonly voice: DrumVoice
+  readonly timeSec: number
+}
+
 // Schedules automated chord pads, metronome clicks, and boss telegraph cues on the Web Audio clock
 export class WebAudioBackingEngine {
   private readonly clock: WebAudioClock
@@ -313,6 +318,100 @@ export class WebAudioBackingEngine {
     osc.start(start)
     osc.stop(start + 0.18)
     this.trackNode(osc)
+  }
+
+  // Schedule a soft automated drum hit for voices temporarily dropped during layer isolation
+  scheduleBackingDrum({ voice, timeSec }: ScheduleBackingDrumParams): void {
+    const context = this.clock.getContext()
+    if (!context || context.state !== 'running') {
+      return
+    }
+    this.ensureGraph(context)
+    const dest = this.masterGain
+    if (!dest) {
+      return
+    }
+
+    const start = Math.max(context.currentTime, timeSec)
+    if (voice === 'hihat-closed' || voice === 'hihat-open' || voice === 'crash' || voice === 'ride') {
+      const duration = voice === 'hihat-closed' ? 0.045 : voice === 'crash' ? 0.24 : 0.14
+      const gainLevel = voice === 'hihat-closed' ? 0.045 : 0.06
+      const filterHz = voice === 'crash' ? 3200 : 5800
+      this.scheduleSoftNoiseHit({ context, dest, start, duration, filterHz, gainLevel })
+      return
+    }
+
+    // Soft pitched drum body for kick, snare, and toms
+    const osc = context.createOscillator()
+    const gain = context.createGain()
+    const profiles: Record<string, { startHz: number; endHz: number; dur: number; peak: number }> = {
+      kick: { startHz: 118, endHz: 44, dur: 0.14, peak: 0.13 },
+      snare: { startHz: 210, endHz: 120, dur: 0.09, peak: 0.08 },
+      'tom-high': { startHz: 230, endHz: 150, dur: 0.12, peak: 0.08 },
+      'tom-mid': { startHz: 175, endHz: 112, dur: 0.13, peak: 0.08 },
+      'tom-low': { startHz: 130, endHz: 82, dur: 0.14, peak: 0.09 },
+    }
+    const profile = profiles[voice] ?? profiles.snare
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(profile.startHz, start)
+    osc.frequency.exponentialRampToValueAtTime(profile.endHz, start + profile.dur)
+    gain.gain.setValueAtTime(profile.peak, start)
+    gain.gain.exponentialRampToValueAtTime(0.001, start + profile.dur)
+    osc.connect(gain)
+    gain.connect(dest)
+    osc.start(start)
+    osc.stop(start + profile.dur + 0.02)
+    this.trackNode(osc)
+
+    if (voice === 'snare') {
+      this.scheduleSoftNoiseHit({
+        context,
+        dest,
+        start,
+        duration: 0.085,
+        filterHz: 1900,
+        gainLevel: 0.055,
+      })
+    }
+  }
+
+  private scheduleSoftNoiseHit({
+    context,
+    dest,
+    start,
+    duration,
+    filterHz,
+    gainLevel,
+  }: {
+    context: AudioContext
+    dest: GainNode
+    start: number
+    duration: number
+    filterHz: number
+    gainLevel: number
+  }): void {
+    const sampleCount = Math.max(1, Math.floor(context.sampleRate * duration))
+    const buffer = context.createBuffer(1, sampleCount, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = Math.random() * 2 - 1
+    }
+
+    const noise = context.createBufferSource()
+    noise.buffer = buffer
+    const filter = context.createBiquadFilter()
+    filter.type = 'highpass'
+    filter.frequency.setValueAtTime(filterHz, start)
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(gainLevel, start)
+    gain.gain.exponentialRampToValueAtTime(0.0008, start + duration)
+
+    noise.connect(filter)
+    filter.connect(gain)
+    gain.connect(dest)
+    noise.start(start)
+    noise.stop(start + duration + 0.01)
+    this.trackNode(noise)
   }
 
   // Stop all currently scheduled backing audio on transport stop or restart
