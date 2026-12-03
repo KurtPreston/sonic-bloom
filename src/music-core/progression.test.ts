@@ -235,10 +235,15 @@ describe('Traversal level progression', () => {
     )
 
     const clausSections = LEVEL_1_KICK_SNARE_SONG.sections.filter((s) => s.boss?.id === 'claus')
-    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 1, 2, 2, 2, 4])
+    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 4])
     // Claus's opening phase continues the hi-hat rain cloud pattern so his source is unmistakable
     expect(new Set(clausSections[0].expectedDrums.map((n) => n.voice))).toEqual(
       new Set(['hihat-closed']),
+    )
+    // Offbeat hi-hat + kick reminder immediately precedes Rainy House combining all three voices
+    expect(clausSections[3].id).toBe('claus-1c-hat')
+    expect(new Set(clausSections[3].expectedDrums.map((n) => n.voice))).toEqual(
+      new Set(['kick', 'hihat-closed']),
     )
 
     for (const sec of clausSections) {
