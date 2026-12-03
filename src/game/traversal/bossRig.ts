@@ -26,24 +26,30 @@ function recentBossHitIntensity(pulses: readonly ActionPulse[], voice: DrumVoice
   return maxIntensity
 }
 
-// Render Claus the Mouse seated at his house drum kit on a rolling wheeled rig
-export function renderTraversalBossRig({
-  ctx,
+// Hi-hat cymbal offset relative to Claus's rig anchor (bossX, groundY)
+const BOSS_HIHAT_OFFSET_X = -56
+const BOSS_HIHAT_OFFSET_Y = -94
+
+interface BossRigLayout {
+  readonly bossX: number
+  readonly showNameplate: boolean
+  readonly activeBoss: NonNullable<ReturnType<GameSession['getActiveRun']>['section']['boss']> | undefined
+  readonly teasingBoss: NonNullable<ReturnType<GameSession['getActiveRun']>['section']['boss']> | undefined
+}
+
+// Shared rig position calculation so the boss visual and hi-hat cloud origin stay locked together
+function computeBossRigLayout({
   width,
-  groundY,
   runnerX,
   pixelsPerBeat,
   session,
   rawBeat,
-}: RenderBossRigParams): void {
+}: Omit<RenderBossRigParams, 'ctx' | 'groundY'>): BossRigLayout {
   const activeRun = session.getActiveRun()
   const sections = session.getSong().sections
 
   const activeBoss = activeRun.section.boss
   const teasingBoss = !activeBoss ? sections[activeRun.sectionIndex + 1]?.boss : undefined
-  if (!activeBoss && !teasingBoss) {
-    return
-  }
 
   // Place Claus 1 bar ahead of the hero (clamped inside the right edge)
   const restingX = Math.min(width - 130, Math.max(runnerX + 360, runnerX + 4 * pixelsPerBeat))
@@ -55,7 +61,7 @@ export function renderTraversalBossRig({
     // Keep only the front edge of the rig peeking in from the right so retries never pop him off-screen
     bossX = teaseX + Math.sin(rawBeat * Math.PI) * 4
     showNameplate = false
-  } else {
+  } else if (activeBoss) {
     // Wheel fully onto screen only after passing into the first boss section
     const prevHasBoss =
       activeRun.sectionIndex > 0 && Boolean(sections[activeRun.sectionIndex - 1]?.boss)
@@ -66,6 +72,54 @@ export function renderTraversalBossRig({
       const eased = 1 - Math.pow(1 - t, 3)
       bossX = teaseX + (restingX - teaseX) * eased
     }
+  } else {
+    // Earlier pre-boss foreshadowing: Claus sits just off-screen right
+    bossX = width + 100
+    showNameplate = false
+  }
+
+  return { bossX, showNameplate, activeBoss, teasingBoss }
+}
+
+// Compute the screen-space position of Claus's hi-hat cymbal (on-screen, peeking, or off-screen right)
+export function computeBossHiHatOrigin({
+  width,
+  groundY,
+  runnerX,
+  pixelsPerBeat,
+  session,
+  rawBeat,
+}: Omit<RenderBossRigParams, 'ctx'>): { readonly x: number; readonly y: number } | undefined {
+  const songHasBoss = session.getSong().sections.some((s) => Boolean(s.boss))
+  if (!songHasBoss) {
+    return undefined
+  }
+  const { bossX } = computeBossRigLayout({ width, runnerX, pixelsPerBeat, session, rawBeat })
+  return {
+    x: bossX + BOSS_HIHAT_OFFSET_X,
+    y: groundY + BOSS_HIHAT_OFFSET_Y,
+  }
+}
+
+// Render Claus the Mouse seated at his house drum kit on a rolling wheeled rig
+export function renderTraversalBossRig({
+  ctx,
+  width,
+  groundY,
+  runnerX,
+  pixelsPerBeat,
+  session,
+  rawBeat,
+}: RenderBossRigParams): void {
+  const { bossX, showNameplate, activeBoss, teasingBoss } = computeBossRigLayout({
+    width,
+    runnerX,
+    pixelsPerBeat,
+    session,
+    rawBeat,
+  })
+  if (!activeBoss && !teasingBoss) {
+    return
   }
 
   const boss = activeBoss ?? teasingBoss!

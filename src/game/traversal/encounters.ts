@@ -108,6 +108,8 @@ export interface EncounterFrame {
   readonly ceilingY: number
   readonly pixelsPerBeat: number
   readonly chasmWidthBeats?: number
+  // Screen-space origin of Claus's hi-hat cymbal so storm clouds always launch directly from it
+  readonly cloudOrigin?: { readonly x: number; readonly y: number }
 }
 
 // Hero body landmarks that each threat must touch exactly on its beat

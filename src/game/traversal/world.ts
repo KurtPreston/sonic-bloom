@@ -1,6 +1,6 @@
 import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
-import { renderTraversalBossRig } from './bossRig'
+import { computeBossHiHatOrigin, renderTraversalBossRig } from './bossRig'
 import {
   computeChasmWidthBeats,
   encounterForVoice,
@@ -69,6 +69,15 @@ export function renderTraversalWorld({
   const minVisibleBeat = rawBeat - runnerX / PIXELS_PER_BEAT - 2
   const maxVisibleBeat = rawBeat + (width - runnerX) / PIXELS_PER_BEAT + 2
 
+  const cloudOrigin = computeBossHiHatOrigin({
+    width,
+    groundY,
+    runnerX,
+    pixelsPerBeat: PIXELS_PER_BEAT,
+    session,
+    rawBeat,
+  })
+
   const frame: EncounterFrame = {
     heroX: runnerX,
     groundY,
@@ -78,6 +87,7 @@ export function renderTraversalWorld({
       timingPreset: session.getTimingPreset(),
       bpm: session.transport.getBpm(),
     }),
+    cloudOrigin,
   }
 
   // Draw scrolling beat grid lines with illuminated measure downbeats and a 1 + 2 + 3 + 4 + ruler
@@ -214,12 +224,10 @@ export function renderTraversalWorld({
       ) {
         return
       }
-      // Hide pre-boss storm clouds until 1 measure before hit so they shoot in with the hi-hat sound
-      const songHasBoss = session.getSong().sections.some((s) => Boolean(s.boss))
+      // Hide storm clouds until 1 measure before hit so they always launch directly from Claus's hi-hat
       const beatsUntil = slice.startBeat + note.beat - rawBeat
       if (
-        songHasBoss &&
-        !slice.section.boss &&
+        cloudOrigin &&
         (note.voice === 'hihat-closed' || note.voice === 'hihat-open') &&
         beatsUntil > 4.08
       ) {
@@ -257,9 +265,14 @@ export function renderTraversalWorld({
   // Draw glowing Section Gate Arch at the end of the active section
   renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
 
-  // Draw off-screen cloud-launch gust on the right edge when pre-boss storm clouds shoot in
-  if (!activeRun.section.boss) {
-    renderOffscreenCloudGust({ ctx, width, ceilingY: frame.ceilingY, session })
+  // Draw cloud-launch gust at Claus's off-screen/peeking hi-hat position before he wheels on screen
+  if (cloudOrigin && !activeRun.section.boss) {
+    renderOffscreenCloudGust({
+      ctx,
+      originX: Math.min(width - 6, cloudOrigin.x),
+      originY: cloudOrigin.y,
+      session,
+    })
   }
 
   // Draw the rolling boss rig ahead of the hero during (and approaching) boss sections
@@ -280,16 +293,16 @@ export function renderTraversalWorld({
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })
 }
 
-// Dramatic cyan puff + shockwave at the right edge whenever an off-screen hi-hat shoots a cloud in
+// Dramatic cyan puff + shockwave at Claus's off-screen/peeking hi-hat whenever he launches a cloud
 function renderOffscreenCloudGust({
   ctx,
-  width,
-  ceilingY,
+  originX,
+  originY,
   session,
 }: {
   ctx: CanvasRenderingContext2D
-  width: number
-  ceilingY: number
+  originX: number
+  originY: number
   session: GameSession
 }): void {
   const color = DRUM_VOICE_BY_ID['hihat-closed'].color
@@ -302,8 +315,6 @@ function renderOffscreenCloudGust({
     }
     const progress = Math.min(1, pulse.ageSec / pulse.durationSec)
     const fade = 1 - progress
-    const originX = width - 10
-    const originY = ceilingY + 12
 
     ctx.save()
     ctx.strokeStyle = color
@@ -313,11 +324,11 @@ function renderOffscreenCloudGust({
     ctx.arc(originX, originY, 16 + progress * 44, Math.PI * 0.55, Math.PI * 1.45)
     ctx.stroke()
 
-    // Puff + wind streaks shooting left into the sky
+    // Puff + wind streaks shooting up-and-left from the hi-hat toward the sky lane
     ctx.fillStyle = color
     ctx.globalAlpha = fade * 0.5
     ctx.beginPath()
-    ctx.arc(originX - progress * 26, originY - progress * 14, 14 * fade + 4, 0, Math.PI * 2)
+    ctx.arc(originX - progress * 26, originY - progress * 22, 14 * fade + 4, 0, Math.PI * 2)
     ctx.fill()
 
     ctx.lineCap = 'round'
@@ -325,8 +336,8 @@ function renderOffscreenCloudGust({
     ctx.lineWidth = 2
     for (const dy of [-12, 0, 12]) {
       ctx.beginPath()
-      ctx.moveTo(originX - 8 - progress * 16, originY + dy)
-      ctx.lineTo(originX - 42 - progress * 64, originY + dy - progress * 10)
+      ctx.moveTo(originX - 8 - progress * 16, originY + dy - progress * 8)
+      ctx.lineTo(originX - 42 - progress * 64, originY + dy - 16 - progress * 22)
       ctx.stroke()
     }
     ctx.restore()
