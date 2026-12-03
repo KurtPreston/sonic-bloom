@@ -37,6 +37,7 @@ The first audience is a child who enjoys Geometry Dash, especially its level edi
 5. **Music brings dormant worlds to life.** This is the central metaphor, not merely a visual theme.
 6. **Test fun before scaling features.** Prioritize playtests and disposable experiments over building elaborate systems around unvalidated gameplay.
 7. **Web-first, not web-only.** Preserve the ability to move to native wrappers or additional platforms when justified.
+8. **Challenge at the edge of ability, never punish.** Missing everything or failing repeatedly is not fun. Automatically simplify to keep the player in a productive flow state and making progress, and treat repeated backoffs in playtesting as a signal of an unintended difficulty spike in level design.
 
 ## 2. Core experience and motivational loops
 
@@ -142,6 +143,8 @@ A basic rock groove (kick on 1 and 3, snare on 2 and 4, eighth-note hi-hats) sho
 - Every threat reaches the hero exactly on its beat, so watching the world is as reliable as watching a note lane.
 - Each threat and the hero's matching prop use that drum's palette color. Future toms and ride threats follow the same rule, so the colors stay coherent.
 - A miss shows a visible mishap, such as a stumble, bonk, or soaking, and the run keeps going. The phrase gate alone decides whether a section is retried.
+- Introduce new instruments gradually across levels rather than packing the whole kit into one level: Level 1 focuses entirely on kick and snare with increasingly tricky patterns, Level 2 introduces hi-hat, and Level 3 adds crash accents.
+- When a player struggles on a multi-layer section, automatically isolate layers (for example: kick → kick + snare → hi-hat → hi-hat + kick → full groove) while dropped voices play softly as automated backing so the musical groove stays intact.
 - Later: harmony shapes become platforms that kicks jump onto.
 
 ### Combat prototype
@@ -277,7 +280,7 @@ Practice should be an independent controller over the common transport, scorer, 
 
 A world mastery map could represent mastered, inconsistent, difficult, and unexplored passages. Hard passages might become localized encounters or bosses. Mastery should be grounded in observed performance; broader musical skill estimates are tentative, not formal assessment.
 
-Example adaptive policy for experimentation: after two unsuccessful loops, reduce tempo by 10%; after two accurate loops, increase tempo by 5–10% up to target tempo. Make thresholds configurable and test them. The exact policy is not decided.
+Example adaptive policy for experimentation: after two unsuccessful loops, reduce tempo by 10%; after two accurate loops, increase tempo by 5–10% up to target tempo. For multi-layer drum sections in Traversal, automatically enter layer isolation after 2 consecutive failed attempts (walking through isolated sub-layers with soft automated backing for dropped voices before weaving back to the full section), and simplify again if the player fails the full weave 4 times in a row. Make thresholds configurable and test them. The exact policy is not decided.
 
 ## 8. Co-op / ensemble (later)
 
