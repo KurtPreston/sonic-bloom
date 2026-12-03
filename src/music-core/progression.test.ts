@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   ECHO_SENTINEL_SONG,
-  FIRST_GROOVE_SONG,
   HORIZON_BLOOM_SONG,
+  LEVEL_1_KICK_SNARE_SONG,
+  LEVEL_2_HIHAT_GROOVE_SONG,
+  LEVEL_3_CRASH_DYNAMICS_SONG,
   SectionTracker,
   TIMING_WINDOW_PRESETS,
+  TRAVERSAL_SONGS,
 } from './index'
 
 describe('SectionTracker', () => {
@@ -101,26 +104,26 @@ describe('SectionTracker', () => {
 
 describe('SectionTracker section handover', () => {
   it('holds a hit made just before the handover, then resolves it as extra if the next section has no match', () => {
-    const tracker = new SectionTracker({ chart: FIRST_GROOVE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
+    const tracker = new SectionTracker({ chart: LEVEL_1_KICK_SNARE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
     const first = tracker.getActiveRun()
     for (const note of first.section.expectedDrums) {
-      tracker.evaluateHit({ voice: note.voice, rawBeat: note.beat, bpm: 80 })
+      tracker.evaluateHit({ voice: note.voice, rawBeat: note.beat, bpm: 78 })
     }
 
     // Pass 1a, then kick just before 1b starts; 1b is snare only
-    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 80 })).toBeNull()
-    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 80 })
+    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 78 })).toBeNull()
+    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 78 })
     expect(outcome?.status).toBe('passed')
     expect(heldResults.map((r) => r.grade)).toEqual(['extra'])
   })
 
   it('judges a held hit against a retried section’s first note', () => {
-    const tracker = new SectionTracker({ chart: FIRST_GROOVE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
+    const tracker = new SectionTracker({ chart: LEVEL_1_KICK_SNARE_SONG, windows: TIMING_WINDOW_PRESETS.generous })
     const first = tracker.getActiveRun()
 
     // Miss 1a entirely, then hit its retry's beat-1 kick 0.1 beats early
-    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 80 })).toBeNull()
-    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 80 })
+    expect(tracker.evaluateHit({ voice: 'kick', rawBeat: first.endBeat - 0.1, bpm: 78 })).toBeNull()
+    const { heldResults, outcome } = tracker.advance({ rawBeat: first.endBeat + 0.01, bpm: 78 })
     expect(outcome?.status).toBe('retrying')
     expect(heldResults).toHaveLength(1)
     expect(heldResults[0].grade).toBe('good')
@@ -128,29 +131,37 @@ describe('SectionTracker section handover', () => {
   })
 })
 
-describe('FIRST_GROOVE_SONG curriculum', () => {
-  const voicesOf = (index: number) =>
-    new Set(FIRST_GROOVE_SONG.sections[index].expectedDrums.map((n) => n.voice))
+describe('Traversal level progression', () => {
+  const allVoicesOf = (chart: typeof LEVEL_1_KICK_SNARE_SONG) =>
+    new Set(chart.sections.flatMap((s) => s.expectedDrums.map((n) => n.voice)))
 
-  it('starts each layer in isolation before combining', () => {
-    expect([...voicesOf(0)]).toEqual(['kick'])
-    expect([...voicesOf(1)]).toEqual(['snare'])
-    const hatIntro = FIRST_GROOVE_SONG.sections.findIndex((s) =>
-      s.expectedDrums.some((n) => n.voice === 'hihat-closed'),
-    )
-    expect([...voicesOf(hatIntro)]).toEqual(['hihat-closed'])
-    const crashIntro = FIRST_GROOVE_SONG.sections.findIndex((s) =>
-      s.expectedDrums.some((n) => n.voice === 'crash'),
-    )
-    expect(crashIntro).toBeGreaterThan(hatIntro)
-    expect([...voicesOf(crashIntro)]).toEqual(['crash'])
+  it('leads TRAVERSAL_SONGS with Level 1, Level 2, and Level 3', () => {
+    expect(TRAVERSAL_SONGS.slice(0, 3).map((s) => s.id)).toEqual([
+      'level-1-kick-snare',
+      'level-2-hihat',
+      'level-3-crash',
+    ])
   })
 
-  it('never adds more than one new voice between consecutive steps', () => {
-    for (let i = 1; i < FIRST_GROOVE_SONG.sections.length; i += 1) {
-      const prev = voicesOf(i - 1)
-      const added = [...voicesOf(i)].filter((v) => !prev.has(v))
-      expect(added.length, FIRST_GROOVE_SONG.sections[i].title).toBeLessThanOrEqual(1)
+  it('limits Level 1 to kick and snare, introduces hi-hat in Level 2, and adds crash in Level 3', () => {
+    expect([...allVoicesOf(LEVEL_1_KICK_SNARE_SONG)].sort()).toEqual(['kick', 'snare'])
+    expect([...allVoicesOf(LEVEL_2_HIHAT_GROOVE_SONG)].sort()).toEqual(['hihat-closed', 'kick', 'snare'])
+    expect([...allVoicesOf(LEVEL_3_CRASH_DYNAMICS_SONG)].sort()).toEqual([
+      'crash',
+      'hihat-closed',
+      'kick',
+      'snare',
+    ])
+  })
+
+  it('never adds more than one new voice between consecutive steps in Levels 1–3', () => {
+    for (const chart of [LEVEL_1_KICK_SNARE_SONG, LEVEL_2_HIHAT_GROOVE_SONG, LEVEL_3_CRASH_DYNAMICS_SONG]) {
+      for (let i = 1; i < chart.sections.length; i += 1) {
+        const prev = new Set(chart.sections[i - 1].expectedDrums.map((n) => n.voice))
+        const curr = new Set(chart.sections[i].expectedDrums.map((n) => n.voice))
+        const added = [...curr].filter((v) => !prev.has(v))
+        expect(added.length, `${chart.id} ${chart.sections[i].title}`).toBeLessThanOrEqual(1)
+      }
     }
   })
 })

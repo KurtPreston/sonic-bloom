@@ -1,7 +1,11 @@
 import type { DrumVoice } from './events'
 import { buildChordCycle } from './chordCycle'
 import type { ExpectedDrumNote, HarmonyChord } from './fixtures'
-import { FIRST_GROOVE_SONG } from './firstGroove'
+import {
+  LEVEL_1_KICK_SNARE_SONG,
+  LEVEL_2_HIHAT_GROOVE_SONG,
+  LEVEL_3_CRASH_DYNAMICS_SONG,
+} from './traversalLevels'
 
 export type SongSectionKind = 'groove' | 'call-response'
 
@@ -445,7 +449,9 @@ export const ECHO_SENTINEL_SONG: SongChart = {
 }
 
 export const TRAVERSAL_SONGS: readonly SongChart[] = [
-  FIRST_GROOVE_SONG,
+  LEVEL_1_KICK_SNARE_SONG,
+  LEVEL_2_HIHAT_GROOVE_SONG,
+  LEVEL_3_CRASH_DYNAMICS_SONG,
   HORIZON_BLOOM_SONG,
   STEADY_SPARK_SONG,
 ]
