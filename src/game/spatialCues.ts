@@ -12,157 +12,211 @@ export interface RenderSpatialCuesParams {
   readonly height: number
   readonly session: GameSession
   readonly rawBeat: number
+  readonly showCues?: boolean
 }
 
-// Compact top-down spatial kit layout anchored in the lower-center safe zone
+// Anatomical top-down drum kit layout inside the docked kit viewport (0..1 normalized)
 const KIT_COORDS: Readonly<Record<DrumVoice, { x: number; y: number }>> = {
-  crash: { x: 0.22, y: 0.16 },
-  ride: { x: 0.78, y: 0.16 },
-  'tom-high': { x: 0.42, y: 0.26 },
-  'tom-mid': { x: 0.58, y: 0.26 },
-  'hihat-open': { x: 0.14, y: 0.46 },
-  'hihat-closed': { x: 0.18, y: 0.62 },
-  snare: { x: 0.36, y: 0.66 },
-  kick: { x: 0.5, y: 0.84 },
-  'tom-low': { x: 0.78, y: 0.64 },
+  crash: { x: 0.19, y: 0.22 },
+  'tom-high': { x: 0.4, y: 0.24 },
+  'tom-mid': { x: 0.6, y: 0.24 },
+  ride: { x: 0.81, y: 0.22 },
+  'hihat-open': { x: 0.11, y: 0.54 },
+  'hihat-closed': { x: 0.24, y: 0.66 },
+  snare: { x: 0.39, y: 0.68 },
+  kick: { x: 0.54, y: 0.78 },
+  'tom-low': { x: 0.78, y: 0.66 },
 }
 
 const CUE_LOOKAHEAD_BEATS = 2.0
 
-// Draw instrument-shaped spatial drum cues with converging timing rings and simultaneous-hit links
+function formatShortKey(code: string): string {
+  if (code === 'Space') {
+    return 'SPC'
+  }
+  return code.startsWith('Key') ? code.slice(3) : code
+}
+
+function padRadius(voice: DrumVoice): number {
+  return voice === 'kick' ? 23 : 19
+}
+
+// Hit-test pointer coordinates against the spatial drum kit pads for direct mouse/touch triggering
+export function hitTestSpatialKit({
+  x,
+  y,
+  width,
+  height,
+}: {
+  x: number
+  y: number
+  width: number
+  height: number
+}): DrumVoice | null {
+  let closest: DrumVoice | null = null
+  let bestDist = Infinity
+
+  for (const info of DRUM_VOICES) {
+    const pt = KIT_COORDS[info.voice]
+    const cx = pt.x * width
+    const cy = pt.y * height
+    const hitR = padRadius(info.voice) + 8
+    const dist = Math.hypot(x - cx, y - cy)
+    if (dist <= hitR && dist < bestDist) {
+      bestDist = dist
+      closest = info.voice
+    }
+  }
+
+  return closest
+}
+
+// Draw the full top-down drum kit with keyboard labels, faded inactive drums, and live timing cues
 export function renderSpatialKitCues({
   ctx,
   width,
   height,
   session,
   rawBeat,
+  showCues = true,
 }: RenderSpatialCuesParams): void {
-  const activeRun = session.getActiveRun()
-  const panelW = Math.min(340, width * 0.44)
-  const panelH = Math.min(185, height * 0.27)
-  const panelX = (width - panelW) * 0.5
-  const panelY = height - panelH - 118
-
   ctx.save()
+  ctx.clearRect(0, 0, width, height)
 
-  // Subtle translucent kit backdrop so prompts stay legible over the animated world
-  ctx.fillStyle = 'rgba(8, 12, 24, 0.56)'
-  ctx.strokeStyle = 'rgba(148, 178, 224, 0.22)'
+  // Subtle kit stage frame
+  ctx.fillStyle = 'rgba(8, 13, 26, 0.72)'
+  ctx.strokeStyle = 'rgba(148, 178, 224, 0.18)'
   ctx.lineWidth = 1
   ctx.beginPath()
-  ctx.roundRect(panelX, panelY, panelW, panelH, 14)
+  ctx.roundRect(1, 1, Math.max(1, width - 2), Math.max(1, height - 2), 12)
   ctx.fill()
   ctx.stroke()
 
-  // Determine which voices are used by the active section
-  const usedVoices = new Set<DrumVoice>(
-    activeRun.section.expectedDrums.map((note) => note.voice),
-  )
+  const mode = session.getMode()
+  const activeRun = session.getActiveRun()
+  const usedVoices =
+    mode === 'jam'
+      ? new Set<DrumVoice>(DRUM_VOICES.map((v) => v.voice))
+      : new Set<DrumVoice>(
+          activeRun.section.expectedDrums
+            .filter((note) => note.role !== 'boss')
+            .map((note) => note.voice),
+        )
 
-  // Draw dormant kit pad targets
-  ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+  // Draw every drum in the kit: active voices in full color, inactive voices faded gray for spatial orientation
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
   for (const info of DRUM_VOICES) {
-    if (!usedVoices.has(info.voice)) {
-      continue
-    }
+    const isActive = usedVoices.has(info.voice)
     const pt = KIT_COORDS[info.voice]
-    const cx = panelX + pt.x * panelW
-    const cy = panelY + pt.y * panelH
-    const r = info.voice === 'kick' ? 20 : 16
+    const cx = pt.x * width
+    const cy = pt.y * height
+    const r = padRadius(info.voice)
+    const keyHint = formatShortKey(info.defaultKeyCodes[0] ?? '')
 
-    ctx.strokeStyle = info.color
-    ctx.globalAlpha = 0.38
-    ctx.lineWidth = 1.6
+    ctx.fillStyle = isActive ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 23, 42, 0.38)'
+    ctx.strokeStyle = isActive ? info.color : '#64748b'
+    ctx.globalAlpha = isActive ? 0.92 : 0.28
+    ctx.lineWidth = isActive ? 2 : 1.2
     ctx.beginPath()
     ctx.arc(cx, cy, r, 0, Math.PI * 2)
+    ctx.fill()
     ctx.stroke()
 
-    ctx.fillStyle = info.color
-    ctx.globalAlpha = 0.72
-    ctx.fillText(info.shortLabel, cx, cy)
+    // Drum name + keyboard shortcut right on the drum pad
+    ctx.fillStyle = isActive ? info.color : '#94a3b8'
+    ctx.globalAlpha = isActive ? 0.95 : 0.38
+    ctx.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+    ctx.fillText(info.shortLabel, cx, cy - 5)
+
+    ctx.fillStyle = isActive ? '#f8fafc' : '#94a3b8'
+    ctx.globalAlpha = isActive ? 0.9 : 0.34
+    ctx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+    ctx.fillText(keyHint, cx, cy + 7)
   }
 
-  // Gather upcoming player notes from the active section (and projected next section if close)
-  const upcoming: { note: ExpectedDrumNote; beatsUntil: number }[] = []
-  const prevRun = session.getPreviousRun()
-  const candidateRuns = prevRun ? [prevRun, activeRun] : [activeRun]
+  // Render upcoming converging timing rings and chord links during Traversal/Boss when cues are enabled
+  if (mode !== 'jam' && showCues) {
+    const upcoming: { note: ExpectedDrumNote; beatsUntil: number }[] = []
+    const prevRun = session.getPreviousRun()
+    const candidateRuns = prevRun ? [prevRun, activeRun] : [activeRun]
 
-  for (const run of candidateRuns) {
-    for (const note of run.section.expectedDrums) {
-      if (note.role === 'boss') {
-        continue
-      }
-      const key = `${run.runId}:${note.id}`
-      if (session.hitNoteKeys.has(key) || session.missedNoteKeys.has(key)) {
-        continue
-      }
-      const targetBeat = run.startBeat + note.beat
-      const beatsUntil = targetBeat - rawBeat
-      if (beatsUntil >= -0.15 && beatsUntil <= CUE_LOOKAHEAD_BEATS) {
-        upcoming.push({ note, beatsUntil })
+    for (const run of candidateRuns) {
+      for (const note of run.section.expectedDrums) {
+        if (note.role === 'boss') {
+          continue
+        }
+        const key = `${run.runId}:${note.id}`
+        if (session.hitNoteKeys.has(key) || session.missedNoteKeys.has(key)) {
+          continue
+        }
+        const targetBeat = run.startBeat + note.beat
+        const beatsUntil = targetBeat - rawBeat
+        if (beatsUntil >= -0.15 && beatsUntil <= CUE_LOOKAHEAD_BEATS) {
+          upcoming.push({ note, beatsUntil })
+        }
       }
     }
-  }
 
-  // Connect simultaneous upcoming hits with a dashed chord line so multi-limb hits stand out
-  const byBeat = new Map<number, typeof upcoming>()
-  for (const item of upcoming) {
-    const bucket = Math.round(item.note.beat * 16)
-    const list = byBeat.get(bucket) ?? []
-    list.push(item)
-    byBeat.set(bucket, list)
-  }
-
-  for (const group of byBeat.values()) {
-    if (group.length < 2) {
-      continue
+    // Connect simultaneous upcoming hits with a dashed chord line so multi-limb hits stand out
+    const byBeat = new Map<number, typeof upcoming>()
+    for (const item of upcoming) {
+      const bucket = Math.round(item.note.beat * 16)
+      const list = byBeat.get(bucket) ?? []
+      list.push(item)
+      byBeat.set(bucket, list)
     }
-    const progress = 1 - Math.max(0, group[0].beatsUntil) / CUE_LOOKAHEAD_BEATS
-    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.15 + progress * 0.45).toFixed(2)})`
-    ctx.lineWidth = 1.5
-    ctx.setLineDash([4, 4])
-    ctx.beginPath()
-    group.forEach((item, idx) => {
-      const pt = KIT_COORDS[item.note.voice]
-      const x = panelX + pt.x * panelW
-      const y = panelY + pt.y * panelH
-      if (idx === 0) {
-        ctx.moveTo(x, y)
-      } else {
-        ctx.lineTo(x, y)
+
+    for (const group of byBeat.values()) {
+      if (group.length < 2) {
+        continue
       }
-    })
-    ctx.stroke()
-    ctx.setLineDash([])
-  }
+      const progress = 1 - Math.max(0, group[0].beatsUntil) / CUE_LOOKAHEAD_BEATS
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.18 + progress * 0.5).toFixed(2)})`
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([4, 4])
+      ctx.beginPath()
+      group.forEach((item, idx) => {
+        const pt = KIT_COORDS[item.note.voice]
+        const x = pt.x * width
+        const y = pt.y * height
+        if (idx === 0) {
+          ctx.moveTo(x, y)
+        } else {
+          ctx.lineTo(x, y)
+        }
+      })
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
 
-  // Draw converging anticipation rings on each pad
-  for (const { note, beatsUntil } of upcoming) {
-    const pt = KIT_COORDS[note.voice]
-    const info = DRUM_VOICE_BY_ID[note.voice]
-    const cx = panelX + pt.x * panelW
-    const cy = panelY + pt.y * panelH
-    const baseR = note.voice === 'kick' ? 20 : 16
-    const clampedUntil = Math.max(0, beatsUntil)
-    const ringR = baseR + (clampedUntil / CUE_LOOKAHEAD_BEATS) * 34
-    const urgency = 1 - clampedUntil / CUE_LOOKAHEAD_BEATS
+    // Draw converging anticipation rings on each pad
+    for (const { note, beatsUntil } of upcoming) {
+      const pt = KIT_COORDS[note.voice]
+      const info = DRUM_VOICE_BY_ID[note.voice]
+      const cx = pt.x * width
+      const cy = pt.y * height
+      const baseR = padRadius(note.voice)
+      const clampedUntil = Math.max(0, beatsUntil)
+      const ringR = baseR + (clampedUntil / CUE_LOOKAHEAD_BEATS) * 24
+      const urgency = 1 - clampedUntil / CUE_LOOKAHEAD_BEATS
 
-    ctx.strokeStyle = info.color
-    ctx.globalAlpha = 0.25 + urgency * 0.75
-    ctx.lineWidth = 1.8 + urgency * 2.4
-    ctx.beginPath()
-    ctx.arc(cx, cy, ringR, 0, Math.PI * 2)
-    ctx.stroke()
+      ctx.strokeStyle = info.color
+      ctx.globalAlpha = 0.25 + urgency * 0.75
+      ctx.lineWidth = 1.8 + urgency * 2.2
+      ctx.beginPath()
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2)
+      ctx.stroke()
+    }
   }
 
   // Flash pad feedback on recent hits and boss telegraphs
   for (const pulse of session.pulses) {
     const pt = KIT_COORDS[pulse.voice]
-    const cx = panelX + pt.x * panelW
-    const cy = panelY + pt.y * panelH
+    const cx = pt.x * width
+    const cy = pt.y * height
     const t = Math.min(1, pulse.ageSec / pulse.durationSec)
     const color =
       pulse.grade === 'perfect'
@@ -178,7 +232,7 @@ export function renderSpatialKitCues({
     ctx.fillStyle = color
     ctx.globalAlpha = (1 - t) * 0.45
     ctx.beginPath()
-    ctx.arc(cx, cy, 18 + t * 14, 0, Math.PI * 2)
+    ctx.arc(cx, cy, padRadius(pulse.voice) + t * 12, 0, Math.PI * 2)
     ctx.fill()
   }
 

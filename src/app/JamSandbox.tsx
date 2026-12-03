@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  hitTestSpatialKit,
   renderBossArena,
   renderSpatialKitCues,
   renderTraversalWorld,
@@ -8,7 +9,6 @@ import {
 } from '../game'
 import { formatMidiNote, type MidiAdapterState } from '../input'
 import {
-  DRUM_VOICES,
   type ClockSnapshot,
   type PerformanceEvent,
 } from '../music-core'
@@ -20,13 +20,6 @@ import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
 import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
 import { TelemetryDrawer } from './TelemetryDrawer'
-
-function formatKeyHint(code: string): string {
-  if (code === 'Space') {
-    return 'Space'
-  }
-  return code.startsWith('Key') ? code.slice(3) : code
-}
 
 // One-octave C4-C5 on-screen piano keys for quick playtesting without hardware
 const ONSCREEN_PIANO_KEYS = [
@@ -48,6 +41,7 @@ const ONSCREEN_PIANO_KEYS = [
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -283,17 +277,38 @@ export function JamSandbox() {
                 rawBeat,
               })
             }
-            if (runtime.game.getShowSpatialCues()) {
-              renderSpatialKitCues({
-                ctx,
-                width: rect.width,
-                height: rect.height,
-                session: runtime.game,
-                rawBeat,
-              })
-            }
           }
           ctx.restore()
+        }
+      }
+
+      // Render the spatial drum kit visualization in its dedicated bottom dock canvas
+      const kitCanvas = kitCanvasRef.current
+      if (kitCanvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        const rect = kitCanvas.getBoundingClientRect()
+        const targetW = Math.max(1, Math.round(rect.width * dpr))
+        const targetH = Math.max(1, Math.round(rect.height * dpr))
+        if (kitCanvas.width !== targetW || kitCanvas.height !== targetH) {
+          kitCanvas.width = targetW
+          kitCanvas.height = targetH
+        }
+        const kitCtx = kitCanvas.getContext('2d')
+        if (kitCtx) {
+          kitCtx.save()
+          kitCtx.scale(dpr, dpr)
+          const rawBeat = runtime.game.transport.getRawBeat(
+            runtime.clock.now().audioTimeSec,
+          )
+          renderSpatialKitCues({
+            ctx: kitCtx,
+            width: rect.width,
+            height: rect.height,
+            session: runtime.game,
+            rawBeat,
+            showCues: runtime.game.getShowSpatialCues(),
+          })
+          kitCtx.restore()
         }
       }
 
@@ -603,25 +618,25 @@ export function JamSandbox() {
         </div>
 
         {dockMode === 'drums' ? (
-          <div className="pad-strip" role="group" aria-label="Drum pads">
-            {DRUM_VOICES.map((info) => (
-              <button
-                key={info.voice}
-                type="button"
-                className="drum-pad"
-                style={{ borderColor: info.color }}
-                onPointerDown={() => {
-                  void handleUnlockAudio()
-                  runtime.triggerPad(info.voice, 0.88)
-                }}
-              >
-                <span className="pad-name">{info.shortLabel}</span>
-                <span className="pad-key">
-                  {formatKeyHint(info.defaultKeyCodes[0] ?? '')}
-                </span>
-              </button>
-            ))}
-          </div>
+          <canvas
+            ref={kitCanvasRef}
+            className="kit-dock-canvas"
+            role="img"
+            aria-label="Interactive top-down drum kit visualization"
+            onPointerDown={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              const voice = hitTestSpatialKit({
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top,
+                width: rect.width,
+                height: rect.height,
+              })
+              if (voice) {
+                void handleUnlockAudio()
+                runtime.triggerPad(voice, 0.88)
+              }
+            }}
+          />
         ) : (
           <div className="piano-strip" role="group" aria-label="Piano keys">
             {ONSCREEN_PIANO_KEYS.map((key) => (

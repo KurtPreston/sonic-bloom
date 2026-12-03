@@ -50,7 +50,7 @@ export function renderTraversalWorld({
   const energy = stats.energy
   const intensity = activeRun.section.intensity
   const runnerX = width * 0.24
-  const groundY = height * 0.62
+  const groundY = height * 0.72
 
   // Background horizon warms and brightens with both energy and song crescendo tier (0..3)
   const bg = ctx.createLinearGradient(0, 0, 0, height)

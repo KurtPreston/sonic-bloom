@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebAudioBackingEngine } from '../audio'
 import type { AudioClock, DrumVoice } from '../music-core'
 import { GameSession } from './gameSession'
+import { hitTestSpatialKit } from './spatialCues'
 
 function createFakeClock(): { clock: AudioClock; setTime: (sec: number) => void } {
   let nowSec = 0
@@ -116,5 +117,15 @@ describe('GameSession adaptive layer isolation', () => {
     const snap = session.getSnapshot()
     expect(snap.progress.isolation?.label).toBe('Kick')
     expect(session.outcomeBanner?.outcome.isolationTransition).toBe('entered')
+  })
+
+  it('hit-tests top-down spatial drum kit pads accurately for direct mouse/touch triggering', () => {
+    expect(hitTestSpatialKit({ x: 0.39 * 480, y: 0.68 * 150, width: 480, height: 150 })).toBe(
+      'snare',
+    )
+    expect(hitTestSpatialKit({ x: 0.54 * 480, y: 0.78 * 150, width: 480, height: 150 })).toBe(
+      'kick',
+    )
+    expect(hitTestSpatialKit({ x: 4, y: 4, width: 480, height: 150 })).toBeNull()
   })
 })
