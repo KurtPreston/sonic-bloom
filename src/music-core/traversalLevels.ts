@@ -247,11 +247,13 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
 
 export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   id: 'level-1-kick-snare',
+  version: '1.1.0',
   title: 'Level 1 · Kick & Snare (Boss: Claus)',
   description: 'Master kick and snare patterns, brave the storm clouds, and face Claus the Mouse',
   mode: 'traversal',
   defaultBpm: 78,
   beatsPerMeasure: 4,
+  minBeatSpacing: 0.5,
   sections: buildLevelSections(LEVEL_1_STEPS),
 }
 
@@ -274,11 +276,13 @@ const LEVEL_2_STEPS: readonly StepSpec[] = [
 
 export const LEVEL_2_HIHAT_GROOVE_SONG: SongChart = {
   id: 'level-2-hihat',
+  version: '1.1.0',
   title: 'Level 2 · Hi-Hat Groove',
   description: 'Layer quarter-note and eighth-note hi-hats over kick and snare grooves',
   mode: 'traversal',
   defaultBpm: 80,
   beatsPerMeasure: 4,
+  minBeatSpacing: 0.5,
   sections: buildLevelSections(LEVEL_2_STEPS),
 }
 
@@ -294,10 +298,12 @@ const LEVEL_3_STEPS: readonly StepSpec[] = [
 
 export const LEVEL_3_CRASH_DYNAMICS_SONG: SongChart = {
   id: 'level-3-crash',
+  version: '1.1.0',
   title: 'Level 3 · Crash & Dynamics',
   description: 'Add crash accents on downbeats and turnarounds over the full groove',
   mode: 'traversal',
   defaultBpm: 82,
   beatsPerMeasure: 4,
+  minBeatSpacing: 0.5,
   sections: buildLevelSections(LEVEL_3_STEPS),
 }

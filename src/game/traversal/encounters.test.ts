@@ -4,6 +4,8 @@ import {
   CHASM_WIDTH_BEATS,
   HERO_CONTACT,
   encounterPose,
+  formatBeatRulerLabel,
+  formatObstacleBeatTag,
   getBossCallResponsePhase,
   isBossObstacleRevealed,
   type EncounterFrame,
@@ -95,5 +97,26 @@ describe('boss obstacle reveal and phase timing', () => {
     expect(
       getBossCallResponsePhase({ section: twoBarBoss, startBeat: 100, rawBeat: 108.5 }),
     ).toEqual({ phase: 'response', barInPhase: 1, phaseBars: 2 })
+  })
+
+  it('formats 4/4 beat ruler labels and obstacle beat tags for downbeats and offbeats', () => {
+    expect([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(formatBeatRulerLabel)).toEqual([
+      '1',
+      '+',
+      '2',
+      '+',
+      '3',
+      '+',
+      '4',
+      '+',
+    ])
+    expect([0, 0.5, 1, 2.5, 3.25, 3.75].map(formatObstacleBeatTag)).toEqual([
+      '1',
+      '1+',
+      '2',
+      '3+',
+      '4e',
+      '4a',
+    ])
   })
 })

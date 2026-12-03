@@ -55,6 +55,34 @@ export function getBossCallResponsePhase({
   }
 }
 
+// Format a beat position inside a 4/4 measure for the scrolling ground ruler ("1", "+", "2", ...)
+export function formatBeatRulerLabel(beatInMeasure: number): string {
+  const normalized = ((beatInMeasure % 4) + 4) % 4
+  const roundedEighth = Math.round(normalized * 2) / 2
+  const whole = Math.floor(roundedEighth)
+  const frac = roundedEighth - whole
+  if (Math.abs(frac) < 0.01) {
+    return String(whole + 1)
+  }
+  return '+'
+}
+
+// Format a compact beat-position tag for an obstacle ("1", "1+", "2", "2+", "3e", "3a", etc.)
+export function formatObstacleBeatTag(beatInMeasure: number): string {
+  const normalized = ((beatInMeasure % 4) + 4) % 4
+  const quarterStep = Math.round(normalized * 4)
+  const beatNum = Math.floor(quarterStep / 4) + 1
+  const sub = quarterStep % 4
+  if (sub === 0) {
+    return String(beatNum)
+  } else if (sub === 2) {
+    return `${beatNum}+`
+  } else if (sub === 1) {
+    return `${beatNum}e`
+  }
+  return `${beatNum}a`
+}
+
 export const ENCOUNTER_BY_VOICE: Readonly<Partial<Record<DrumVoice, EncounterKind>>> = {
   kick: 'chasm',
   snare: 'wall',

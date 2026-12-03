@@ -1,7 +1,13 @@
 import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
 import { renderTraversalBossRig } from './bossRig'
-import { encounterForVoice, isBossObstacleRevealed, type EncounterFrame } from './encounters'
+import {
+  encounterForVoice,
+  formatBeatRulerLabel,
+  formatObstacleBeatTag,
+  isBossObstacleRevealed,
+  type EncounterFrame,
+} from './encounters'
 import { renderSectionGate } from './gate'
 import { renderEncounter, type EncounterState } from './obstacles'
 import {
@@ -69,21 +75,62 @@ export function renderTraversalWorld({
     pixelsPerBeat: PIXELS_PER_BEAT,
   }
 
-  // Draw scrolling beat grid lines
+  // Draw scrolling beat grid lines with illuminated measure downbeats and a 1 + 2 + 3 + 4 + ruler
   ctx.save()
-  const firstGridBeat = Math.floor(minVisibleBeat)
-  const lastGridBeat = Math.ceil(maxVisibleBeat)
-  for (let beat = firstGridBeat; beat <= lastGridBeat; beat += 1) {
+  const firstHalfBeat = Math.floor(minVisibleBeat * 2)
+  const lastHalfBeat = Math.ceil(maxVisibleBeat * 2)
+  ctx.textAlign = 'center'
+  for (let half = firstHalfBeat; half <= lastHalfBeat; half += 1) {
+    const beat = half / 2
     const x = beatToX(beat)
-    const isBar = ((beat % 4) + 4) % 4 === 0
-    ctx.strokeStyle = isBar
-      ? `rgba(147, 197, 253, ${(0.16 + energy * 0.12).toFixed(2)})`
-      : 'rgba(147, 197, 253, 0.05)'
-    ctx.lineWidth = isBar ? 1.5 : 1
-    ctx.beginPath()
-    ctx.moveTo(x, 60)
-    ctx.lineTo(x, groundY)
-    ctx.stroke()
+    const isWhole = half % 2 === 0
+    const beatInBar = ((beat % 4) + 4) % 4
+    const isDownbeat = isWhole && beatInBar === 0
+
+    if (isDownbeat) {
+      // Soft illuminated downbeat pillar so beat 1 stands out immediately from sight alone
+      const pillar = ctx.createLinearGradient(x, 60, x, groundY)
+      pillar.addColorStop(0, 'rgba(56, 189, 248, 0.02)')
+      pillar.addColorStop(1, `rgba(56, 189, 248, ${(0.18 + energy * 0.14).toFixed(2)})`)
+      ctx.fillStyle = pillar
+      ctx.fillRect(x - 10, 60, 20, groundY - 60)
+
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.38 + energy * 0.25).toFixed(2)})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(x, 60)
+      ctx.lineTo(x, groundY)
+      ctx.stroke()
+    } else if (isWhole) {
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.11)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x, 80)
+      ctx.lineTo(x, groundY)
+      ctx.stroke()
+    } else {
+      // Subtle tick for eighth-note "+" upbeats near the ground
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(x, groundY - 10)
+      ctx.lineTo(x, groundY)
+      ctx.stroke()
+    }
+
+    // Rhythmic count ruler ("1", "+", "2", "+", "3", "+", "4", "+") directly under the ground
+    const rulerLabel = formatBeatRulerLabel(beatInBar)
+    ctx.font = isDownbeat
+      ? '800 13px ui-monospace, SFMono-Regular, Menlo, monospace'
+      : isWhole
+        ? '700 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+        : '600 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+    ctx.fillStyle = isDownbeat
+      ? 'rgba(125, 211, 252, 0.92)'
+      : isWhole
+        ? 'rgba(203, 213, 225, 0.72)'
+        : 'rgba(148, 163, 184, 0.55)'
+    ctx.fillText(rulerLabel, x, groundY + 42)
   }
   ctx.restore()
 
@@ -179,6 +226,16 @@ export function renderTraversalWorld({
         return
       }
       renderEncounter({ ctx, kind, beatsUntil, frame, state, variant: Math.round(note.beat * 2), alpha: alphaScale })
+      if (state === 'pending' && beatsUntil >= -0.15) {
+        renderObstacleBeatTag({
+          ctx,
+          x,
+          y: groundY + 18,
+          tag: formatObstacleBeatTag(note.beat),
+          color: DRUM_VOICE_BY_ID[note.voice].color,
+          alpha: alphaScale,
+        })
+      }
     })
   }
 
@@ -201,6 +258,41 @@ export function renderTraversalWorld({
   renderJudgmentCallouts({ ctx, x: runnerX, y: runnerY - 36, session })
   renderBossPhaseBanner({ ctx, width, y: 42, session, rawBeat })
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })
+}
+
+// Compact beat-position badge ("1", "2+", "3") under approaching obstacles to eliminate beat-seeking
+function renderObstacleBeatTag({
+  ctx,
+  x,
+  y,
+  tag,
+  color,
+  alpha,
+}: {
+  ctx: CanvasRenderingContext2D
+  x: number
+  y: number
+  tag: string
+  color: string
+  alpha: number
+}): void {
+  ctx.save()
+  ctx.globalAlpha = 0.9 * alpha
+  ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+  const w = Math.max(20, ctx.measureText(tag).width + 10)
+  const h = 16
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.roundRect(x - w * 0.5, y - h * 0.5, w, h, 999)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.fillStyle = '#f8fafc'
+  ctx.textAlign = 'center'
+  ctx.fillText(tag, x, y + 3.5)
+  ctx.restore()
 }
 
 // Fallback marker for voices without an encounter yet (toms, ride)

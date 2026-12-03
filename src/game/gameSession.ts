@@ -1,4 +1,5 @@
 import type { WebAudioBackingEngine } from '../audio'
+import type { RawHitRecord, SectionAttemptRecord } from '../telemetry/playtestTelemetry'
 import {
   BeatTransport,
   ECHO_SENTINEL_SONG,
@@ -99,6 +100,10 @@ export class GameSession {
   private scheduledChords = new Set<string>()
   private scheduledBossCues = new Set<string>()
   private scheduledBackingDrums = new Set<string>()
+  private currentRunRawHits: RawHitRecord[] = []
+  private telemetryListener:
+    | ((record: Omit<SectionAttemptRecord, 'id' | 'timestamp' | 'sessionId' | 'playerTag'>) => void)
+    | null = null
   private nextVisualId = 1
 
   constructor({
@@ -124,6 +129,15 @@ export class GameSession {
 
   getMode(): ExperienceMode {
     return this.mode
+  }
+
+  // Register a callback to receive every completed section attempt (including raw hit timings)
+  setTelemetryListener(
+    listener:
+      | ((record: Omit<SectionAttemptRecord, 'id' | 'timestamp' | 'sessionId' | 'playerTag'>) => void)
+      | null,
+  ): void {
+    this.telemetryListener = listener
   }
 
   getSong(): SongChart {
@@ -289,8 +303,20 @@ export class GameSession {
 
     const rawBeat = this.transport.getRawBeat(event.audioTimeSec)
     const bpm = this.transport.getBpm()
+    const runStartBeat = this.tracker.getActiveRun().startBeat
     const result = this.tracker.evaluateHit({ voice, rawBeat, bpm })
     if (result) {
+      // Record every hit's raw timing for offline difficulty and frustration analysis
+      this.currentRunRawHits.push({
+        voice,
+        rawBeat: Math.round(rawBeat * 1000) / 1000,
+        localBeat: Math.round((rawBeat - runStartBeat) * 1000) / 1000,
+        deltaMs: Math.round(result.deltaMs * 10) / 10,
+        grade: result.grade,
+        shadowed: Boolean(result.shadowed),
+        velocity: Math.round(event.velocity * 1000) / 1000,
+        audioTimeSec: Math.round(event.audioTimeSec * 1000) / 1000,
+      })
       this.applyJudgment(result, rawBeat)
     }
   }
@@ -343,6 +369,33 @@ export class GameSession {
     }
 
     if (outcome) {
+      const finishedRun = this.tracker.getPreviousRun()
+      if (this.telemetryListener && finishedRun && (this.mode === 'traversal' || this.mode === 'boss')) {
+        this.telemetryListener({
+          songId: this.song.id,
+          songVersion: this.song.version ?? '1.0.0',
+          mode: this.mode,
+          bpm,
+          timingPreset: this.timingPreset,
+          sectionId: finishedRun.section.id,
+          sectionIndex: finishedRun.sectionIndex,
+          sectionTitle: finishedRun.section.title,
+          attemptNumber: finishedRun.attemptNumber,
+          isolationLabel: finishedRun.isolation?.label ?? null,
+          hits: finishedRun.hits,
+          misses: finishedRun.misses,
+          extraHits: finishedRun.extraHits,
+          shadowedHits: finishedRun.shadowedHits,
+          totalExpected: finishedRun.totalExpected,
+          accuracyPct: outcome.accuracyPct,
+          requiredPct: outcome.requiredPct,
+          passed: outcome.status !== 'retrying',
+          status: outcome.status,
+          rawHits: [...this.currentRunRawHits],
+        })
+      }
+      this.currentRunRawHits = []
+
       this.outcomeBanner = {
         outcome,
         ageSec: 0,
@@ -380,6 +433,7 @@ export class GameSession {
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
     this.scheduledBackingDrums.clear()
+    this.currentRunRawHits = []
     this.outcomeBanner = null
     this.hero.reset()
     this.bossPulse = 0

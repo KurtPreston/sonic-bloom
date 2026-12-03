@@ -13,9 +13,11 @@ import {
   type PerformanceEvent,
 } from '../music-core'
 import { renderStage } from '../visual'
+import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { ControlDrawer } from './ControlDrawer'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
+import { TelemetryDrawer } from './TelemetryDrawer'
 
 function formatKeyHint(code: string): string {
   if (code === 'Space') {
@@ -47,6 +49,8 @@ export function JamSandbox() {
   const [runtime] = useState(() => new JamRuntime())
 
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [telemetryOpen, setTelemetryOpen] = useState(false)
+  const [telemetryStore] = useState(() => new PlaytestTelemetryStore())
   const [dockMode, setDockMode] = useState<'drums' | 'piano'>('drums')
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
@@ -106,6 +110,10 @@ export function JamSandbox() {
     }
     window.addEventListener('keydown', unlockOnGesture, { passive: true })
     window.addEventListener('pointerdown', unlockOnGesture, { passive: true })
+
+    runtime.game.setTelemetryListener((record) => {
+      telemetryStore.recordAttempt(record)
+    })
 
     let rafId = 0
     let lastFrameMs = performance.now()
@@ -341,6 +349,16 @@ export function JamSandbox() {
             type="button"
             className="pill"
             onClick={() => {
+              setTelemetryOpen((open) => !open)
+            }}
+          >
+            Telemetry
+          </button>
+
+          <button
+            type="button"
+            className="pill"
+            onClick={() => {
               setClockSnapshot(runtime.clock.now())
               setDrawerOpen((open) => !open)
             }}
@@ -526,6 +544,16 @@ export function JamSandbox() {
           </div>
         )}
       </footer>
+
+      {telemetryOpen && (
+        <TelemetryDrawer
+          store={telemetryStore}
+          activeSongId={gameSnapshot.songId}
+          onClose={() => {
+            setTelemetryOpen(false)
+          }}
+        />
+      )}
 
       <ControlDrawer
         open={drawerOpen}

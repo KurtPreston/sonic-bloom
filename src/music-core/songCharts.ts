@@ -36,6 +36,7 @@ export interface SongSection {
 
 export interface SongChart {
   readonly id: string
+  readonly version?: string
   readonly title: string
   readonly description: string
   readonly mode: 'traversal' | 'boss'

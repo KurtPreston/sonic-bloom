@@ -584,6 +584,13 @@ body,
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(2, 6, 23, 0.55);
+}
+
 .drawer {
   position: absolute;
   top: 0;
@@ -598,6 +605,84 @@ body,
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.telemetry-drawer {
+  width: min(440px, 94vw);
+}
+
+.drawer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.telemetry-input {
+  flex: 1;
+  min-width: 140px;
+  background: #10182b;
+  color: #e6edf7;
+  border: 1px solid rgba(148, 178, 224, 0.3);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+}
+
+.telemetry-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.telemetry-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.telemetry-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(18, 27, 46, 0.72);
+  border: 1px solid rgba(148, 178, 224, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.telemetry-row.is-spike {
+  border-color: rgba(251, 191, 36, 0.75);
+  background: rgba(66, 32, 6, 0.45);
+}
+
+.telemetry-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.telemetry-row-metrics {
+  display: flex;
+  gap: 12px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.spike-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #fef08a;
+  background: rgba(217, 119, 6, 0.55);
+  border: 1px solid rgba(251, 191, 36, 0.8);
 }
 
 .drawer-header,
