@@ -18,6 +18,7 @@ import { ControlDrawer } from './ControlDrawer'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
+import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
 import { TelemetryDrawer } from './TelemetryDrawer'
 
 function formatKeyHint(code: string): string {
@@ -47,7 +48,15 @@ const ONSCREEN_PIANO_KEYS = [
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [runtime] = useState(() => new JamRuntime())
+  const [runtime] = useState(() => {
+    const rt = new JamRuntime()
+    const initialRoute = parseRoute(window.location.pathname)
+    if (initialRoute.mode === 'traversal' && initialRoute.songId) {
+      rt.game.setTraversalSong(initialRoute.songId)
+    }
+    rt.game.setMode(initialRoute.mode)
+    return rt
+  })
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [telemetryOpen, setTelemetryOpen] = useState(false)
@@ -118,12 +127,57 @@ export function JamSandbox() {
     }
   }, [gameSnapshot.progress.songCompleted, gameSnapshot.mode, runtime])
 
+  // Sync URL on mount and respond to browser Back/Forward navigation
+  useEffect(() => {
+    const applyRouteFromLocation = (replaceCanonical: boolean) => {
+      const route = parseRoute(window.location.pathname)
+      if (route.mode === 'traversal' && route.songId) {
+        runtime.game.setTraversalSong(route.songId)
+      }
+      runtime.game.setMode(route.mode)
+      const canonical = formatRoutePath(route)
+      if (replaceCanonical && window.location.pathname !== canonical) {
+        window.history.replaceState(null, '', canonical)
+      }
+      document.title = formatRouteTitle(route)
+      setGameSnapshot(runtime.game.getSnapshot())
+    }
+
+    applyRouteFromLocation(true)
+    const handlePopState = () => {
+      applyRouteFromLocation(false)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+    }
+  }, [runtime])
+
   const syncGameSnapshot = () => {
     setGameSnapshot(runtime.game.getSnapshot())
   }
 
+  const pushRoute = (route: AppRoute) => {
+    const path = formatRoutePath(route)
+    if (window.location.pathname !== path) {
+      window.history.pushState(null, '', path)
+    }
+    document.title = formatRouteTitle(route)
+  }
+
   const handleModeChange = (mode: ExperienceMode) => {
     runtime.game.setMode(mode)
+    const snapshot = runtime.game.getSnapshot()
+    pushRoute({
+      mode,
+      songId: mode === 'traversal' ? snapshot.songId : undefined,
+    })
+    setGameSnapshot(snapshot)
+  }
+
+  const handleSongChange = (songId: string) => {
+    runtime.game.setTraversalSong(songId)
+    pushRoute({ mode: 'traversal', songId })
     syncGameSnapshot()
   }
 
@@ -449,8 +503,7 @@ export function JamSandbox() {
           })
         }}
         onSongChange={(songId) => {
-          runtime.game.setTraversalSong(songId)
-          syncGameSnapshot()
+          handleSongChange(songId)
         }}
         onTimingChange={(preset) => {
           runtime.game.setTimingPreset(preset)
@@ -606,7 +659,7 @@ export function JamSandbox() {
           onNextLevel={(nextSongId) => {
             setLevelCompleteOpen(false)
             void handleUnlockAudio().then(() => {
-              runtime.game.setTraversalSong(nextSongId)
+              handleSongChange(nextSongId)
               runtime.game.restart()
               syncGameSnapshot()
             })
