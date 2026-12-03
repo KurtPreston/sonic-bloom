@@ -8,12 +8,22 @@ import {
   type TimingWindowsMs,
 } from './judgment'
 import { beatsToMs, msToBeats } from './transport'
+import {
+  buildIsolationLadder,
+  type IsolationProgress,
+  type IsolationStep,
+} from './layerIsolation'
 import type { CrescendoIntensity, SongChart, SongSection } from './songCharts'
+
+export const DEFAULT_INITIAL_ISOLATION_FAILS = 2
+export const DEFAULT_REWEAVE_ISOLATION_FAILS = 4
 
 export interface SectionRun {
   readonly runId: number
   readonly sectionIndex: number
   readonly section: SongSection
+  readonly backingDrums: readonly ExpectedDrumNote[]
+  readonly isolation: IsolationProgress | null
   readonly startBeat: number
   readonly endBeat: number
   readonly attemptNumber: number
@@ -23,6 +33,12 @@ export interface SectionRun {
 }
 
 export type PhraseOutcomeStatus = 'passed' | 'retrying' | 'song-complete'
+
+export type IsolationTransitionKind =
+  | 'entered'
+  | 'step-advanced'
+  | 'weaving-back'
+  | 'retrying-step'
 
 export interface SectionOutcome {
   readonly id: number
@@ -38,6 +54,9 @@ export interface SectionOutcome {
   readonly requiredPct: number
   readonly attemptNumber: number
   readonly triggeredAtBeat: number
+  readonly isolationTransition?: IsolationTransitionKind
+  readonly isolation?: IsolationProgress
+  readonly nextIsolation?: IsolationProgress
 }
 
 export interface SectionProgressSnapshot {
@@ -58,6 +77,8 @@ export interface SectionProgressSnapshot {
   readonly completedSections: readonly number[]
   readonly songCompleted: boolean
   readonly lastOutcome: SectionOutcome | null
+  readonly isolation: IsolationProgress | null
+  readonly backoffCount: number
   readonly sections: readonly {
     readonly id: string
     readonly index: number
@@ -69,10 +90,12 @@ export interface SectionProgressSnapshot {
 }
 
 
-// Deterministic multi-section judge and Pass/Retry progression tracker
+// Deterministic multi-section judge, Pass/Retry progression, and auto layer-isolation tracker
 export class SectionTracker {
   private chart: SongChart
   private windows: TimingWindowsMs
+  private readonly initialIsolationFails: number
+  private readonly reweaveIsolationFails: number
   private activeRun: SectionRun
   private previousRun: SectionRun | null = null
   // Unmatched hits just before the section ends, judged against the next section once it starts
@@ -84,15 +107,28 @@ export class SectionTracker {
   private nextRunId = 1
   private nextOutcomeId = 1
 
+  // Adaptive layer-isolation state for the active section
+  private consecutiveFullFails = 0
+  private hasWovenBack = false
+  private backoffCount = 0
+  private isolationLadder: readonly IsolationStep[] = []
+  private isolationStepIndex: number | null = null
+
   constructor({
     chart,
     windows = TIMING_WINDOW_PRESETS.generous,
+    initialIsolationFails = DEFAULT_INITIAL_ISOLATION_FAILS,
+    reweaveIsolationFails = DEFAULT_REWEAVE_ISOLATION_FAILS,
   }: {
     chart: SongChart
     windows?: TimingWindowsMs
+    initialIsolationFails?: number
+    reweaveIsolationFails?: number
   }) {
     this.chart = chart
     this.windows = windows
+    this.initialIsolationFails = Math.max(1, initialIsolationFails)
+    this.reweaveIsolationFails = Math.max(1, reweaveIsolationFails)
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
   }
 
@@ -125,18 +161,42 @@ export class SectionTracker {
     this.previousRun = null
     this.heldHits = []
     this.nextRunId = 1
+    this.resetSectionAdaptiveState()
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
   }
 
-  // Preview which section will follow activeRun based on current hit trajectory
+  // Preview which section (including any upcoming isolation or weave-back step) follows activeRun
   getProjectedNextSection(): SongSection {
     const run = this.activeRun
     const remaining = Math.max(0, run.totalExpected - run.hits - run.misses)
     const maxPossibleAcc =
       run.totalExpected === 0 ? 1 : (run.hits + remaining) / run.totalExpected
     const onTrackToPass = maxPossibleAcc >= run.section.passThreshold
-    if (onTrackToPass && run.sectionIndex < this.chart.sections.length - 1) {
-      return this.chart.sections[run.sectionIndex + 1]
+
+    if (this.isolationStepIndex !== null) {
+      if (!onTrackToPass) {
+        return run.section
+      } else if (this.isolationStepIndex < this.isolationLadder.length - 1) {
+        return this.isolationLadder[this.isolationStepIndex + 1].section
+      } else {
+        return this.chart.sections[run.sectionIndex]
+      }
+    }
+
+    if (onTrackToPass) {
+      if (run.sectionIndex < this.chart.sections.length - 1) {
+        return this.chart.sections[run.sectionIndex + 1]
+      }
+      return run.section
+    }
+
+    // Preview entering layer isolation when this failure would reach the backoff threshold
+    const threshold = this.getIsolationFailThreshold()
+    if (this.consecutiveFullFails + 1 >= threshold) {
+      const ladder = buildIsolationLadder(this.chart.sections[run.sectionIndex])
+      if (ladder.length > 0) {
+        return ladder[0].section
+      }
     }
     return run.section
   }
@@ -282,6 +342,8 @@ export class SectionTracker {
       completedSections: Array.from(this.completedSections).sort((a, b) => a - b),
       songCompleted: this.songCompleted,
       lastOutcome: this.lastOutcome,
+      isolation: run.isolation,
+      backoffCount: this.backoffCount,
       sections: this.chart.sections.map((s) => ({
         id: s.id,
         index: s.index,
@@ -293,21 +355,45 @@ export class SectionTracker {
     }
   }
 
+  private resetSectionAdaptiveState(): void {
+    this.consecutiveFullFails = 0
+    this.hasWovenBack = false
+    this.backoffCount = 0
+    this.isolationLadder = []
+    this.isolationStepIndex = null
+  }
+
+  private getIsolationFailThreshold(): number {
+    return this.hasWovenBack ? this.reweaveIsolationFails : this.initialIsolationFails
+  }
+
   private createRun({
     sectionIndex,
     startBeat,
     attemptNumber,
+    isolationStep,
   }: {
     sectionIndex: number
     startBeat: number
     attemptNumber: number
+    isolationStep?: IsolationStep
   }): SectionRun {
-    const section = this.chart.sections[sectionIndex]
+    const section = isolationStep ? isolationStep.section : this.chart.sections[sectionIndex]
     const totalExpected = section.expectedDrums.filter((n) => n.role !== 'boss').length
+    const isolation: IsolationProgress | null = isolationStep
+      ? {
+          stepIndex: isolationStep.stepIndex,
+          totalSteps: isolationStep.totalSteps,
+          label: isolationStep.label,
+          activeVoices: isolationStep.activeVoices,
+        }
+      : null
     return {
       runId: this.nextRunId++,
       sectionIndex,
       section,
+      backingDrums: isolationStep ? isolationStep.backingDrums : [],
+      isolation,
       startBeat,
       endBeat: startBeat + section.totalBeats,
       attemptNumber,
@@ -359,12 +445,164 @@ export class SectionTracker {
 
     this.previousRun = finished
 
+    if (this.isolationStepIndex !== null) {
+      return this.completeIsolationRun({
+        finished,
+        rawBeat,
+        total,
+        accuracyPct,
+        requiredPct,
+        passed,
+      })
+    }
+
+    return this.completeFullRun({
+      finished,
+      rawBeat,
+      total,
+      accuracyPct,
+      requiredPct,
+      passed,
+    })
+  }
+
+  // Advance through isolated sub-layers on pass, weave back after the last step, or retry on miss
+  private completeIsolationRun({
+    finished,
+    rawBeat,
+    total,
+    accuracyPct,
+    requiredPct,
+    passed,
+  }: {
+    finished: SectionRun
+    rawBeat: number
+    total: number
+    accuracyPct: number
+    requiredPct: number
+    passed: boolean
+  }): SectionOutcome {
+    const currentStepIndex = this.isolationStepIndex ?? 0
+    const currentStep = this.isolationLadder[currentStepIndex]
+
+    if (!passed) {
+      const outcome: SectionOutcome = {
+        id: this.nextOutcomeId++,
+        status: 'retrying',
+        sectionIndex: finished.sectionIndex,
+        sectionTitle: finished.section.title,
+        sectionMeasures: finished.section.measures,
+        hits: finished.hits,
+        total,
+        accuracyPct,
+        requiredPct,
+        attemptNumber: finished.attemptNumber,
+        triggeredAtBeat: rawBeat,
+        isolationTransition: 'retrying-step',
+        isolation: finished.isolation ?? undefined,
+      }
+      this.lastOutcome = outcome
+      this.activeRun = this.createRun({
+        sectionIndex: finished.sectionIndex,
+        startBeat: finished.endBeat,
+        attemptNumber: finished.attemptNumber + 1,
+        isolationStep: currentStep,
+      })
+      return outcome
+    }
+
+    // Passed an isolation step: move to the next sub-layer, or weave back into the full section
+    const hasMoreSteps = currentStepIndex < this.isolationLadder.length - 1
+    if (hasMoreSteps) {
+      const nextStep = this.isolationLadder[currentStepIndex + 1]
+      this.isolationStepIndex = currentStepIndex + 1
+      const nextIsolation: IsolationProgress = {
+        stepIndex: nextStep.stepIndex,
+        totalSteps: nextStep.totalSteps,
+        label: nextStep.label,
+        activeVoices: nextStep.activeVoices,
+      }
+      const outcome: SectionOutcome = {
+        id: this.nextOutcomeId++,
+        status: 'passed',
+        sectionIndex: finished.sectionIndex,
+        sectionTitle: finished.section.title,
+        sectionMeasures: finished.section.measures,
+        nextSectionTitle: finished.section.title,
+        nextSectionMeasures: finished.section.measures,
+        hits: finished.hits,
+        total,
+        accuracyPct,
+        requiredPct,
+        attemptNumber: finished.attemptNumber,
+        triggeredAtBeat: rawBeat,
+        isolationTransition: 'step-advanced',
+        isolation: finished.isolation ?? undefined,
+        nextIsolation,
+      }
+      this.lastOutcome = outcome
+      this.activeRun = this.createRun({
+        sectionIndex: finished.sectionIndex,
+        startBeat: finished.endBeat,
+        attemptNumber: 1,
+        isolationStep: nextStep,
+      })
+      return outcome
+    }
+
+    // Finished the final isolation step: return to the full section with a higher re-simplify threshold
+    this.isolationStepIndex = null
+    this.hasWovenBack = true
+    this.consecutiveFullFails = 0
+    const outcome: SectionOutcome = {
+      id: this.nextOutcomeId++,
+      status: 'passed',
+      sectionIndex: finished.sectionIndex,
+      sectionTitle: finished.section.title,
+      sectionMeasures: finished.section.measures,
+      nextSectionTitle: finished.section.title,
+      nextSectionMeasures: finished.section.measures,
+      hits: finished.hits,
+      total,
+      accuracyPct,
+      requiredPct,
+      attemptNumber: finished.attemptNumber,
+      triggeredAtBeat: rawBeat,
+      isolationTransition: 'weaving-back',
+      isolation: finished.isolation ?? undefined,
+    }
+    this.lastOutcome = outcome
+    this.activeRun = this.createRun({
+      sectionIndex: finished.sectionIndex,
+      startBeat: finished.endBeat,
+      attemptNumber: 1,
+    })
+    return outcome
+  }
+
+  // Handle pass, retry, or automatic layer-isolation entry for the full section
+  private completeFullRun({
+    finished,
+    rawBeat,
+    total,
+    accuracyPct,
+    requiredPct,
+    passed,
+  }: {
+    finished: SectionRun
+    rawBeat: number
+    total: number
+    accuracyPct: number
+    requiredPct: number
+    passed: boolean
+  }): SectionOutcome {
     if (passed) {
       this.completedSections.add(finished.sectionIndex)
       const isFinalSection = finished.sectionIndex >= this.chart.sections.length - 1
 
       if (isFinalSection) {
         this.songCompleted = true
+        this.consecutiveFullFails = 0
         const outcome: SectionOutcome = {
           id: this.nextOutcomeId++,
           status: 'song-complete',
@@ -406,6 +644,7 @@ export class SectionTracker {
         triggeredAtBeat: rawBeat,
       }
       this.lastOutcome = outcome
+      this.resetSectionAdaptiveState()
       this.activeRun = this.createRun({
         sectionIndex: nextIndex,
         startBeat: finished.endBeat,
@@ -414,7 +653,50 @@ export class SectionTracker {
       return outcome
     }
 
-    // Accuracy below pass threshold: explicitly retry the current section on the next barline
+    // Track consecutive full-section failures and auto-isolate when reaching the backoff threshold
+    this.consecutiveFullFails += 1
+    const failThreshold = this.getIsolationFailThreshold()
+    const baseSection = this.chart.sections[finished.sectionIndex]
+    const ladder = this.consecutiveFullFails >= failThreshold ? buildIsolationLadder(baseSection) : []
+
+    if (ladder.length > 0) {
+      this.isolationLadder = ladder
+      this.isolationStepIndex = 0
+      this.consecutiveFullFails = 0
+      this.backoffCount += 1
+      const firstStep = ladder[0]
+      const nextIsolation: IsolationProgress = {
+        stepIndex: firstStep.stepIndex,
+        totalSteps: firstStep.totalSteps,
+        label: firstStep.label,
+        activeVoices: firstStep.activeVoices,
+      }
+      const outcome: SectionOutcome = {
+        id: this.nextOutcomeId++,
+        status: 'retrying',
+        sectionIndex: finished.sectionIndex,
+        sectionTitle: finished.section.title,
+        sectionMeasures: finished.section.measures,
+        hits: finished.hits,
+        total,
+        accuracyPct,
+        requiredPct,
+        attemptNumber: finished.attemptNumber,
+        triggeredAtBeat: rawBeat,
+        isolationTransition: 'entered',
+        nextIsolation,
+      }
+      this.lastOutcome = outcome
+      this.activeRun = this.createRun({
+        sectionIndex: finished.sectionIndex,
+        startBeat: finished.endBeat,
+        attemptNumber: 1,
+        isolationStep: firstStep,
+      })
+      return outcome
+    }
+
+    // Below backoff threshold or single-voice section: retry the full section on the next barline
     const outcome: SectionOutcome = {
       id: this.nextOutcomeId++,
       status: 'retrying',

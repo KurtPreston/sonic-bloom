@@ -1,6 +1,7 @@
 export * from './clock'
 export * from './events'
 export * from './traversalLevels'
+export * from './layerIsolation'
 export * from './fixtures'
 export * from './judgment'
 export * from './policies'
