@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { LEVEL_1_KICK_SNARE_SONG } from '../../music-core'
 import {
   CHASM_WIDTH_BEATS,
   HERO_CONTACT,
   encounterPose,
+  getBossCallResponsePhase,
+  isBossObstacleRevealed,
   type EncounterFrame,
   type EncounterKind,
 } from './encounters'
@@ -62,5 +65,35 @@ describe('HeroState', () => {
     hero.onInput({ voice: 'kick', bpm: 120 })
     hero.step(0.25)
     expect(hero.actionProgress('jump')).toBeNull()
+  })
+})
+
+describe('boss obstacle reveal and phase timing', () => {
+  it('keeps boss obstacles hidden until Claus plays their call beat and reports call/response phase', () => {
+    const twoBarBoss = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-2a')!
+    // 2-bar call + 2-bar response = 4 measures (16 beats); response beat 10 maps to call beat 2
+    expect(
+      isBossObstacleRevealed({
+        section: twoBarBoss,
+        startBeat: 100,
+        noteBeat: 10,
+        rawBeat: 101.5,
+      }),
+    ).toBe(false)
+    expect(
+      isBossObstacleRevealed({
+        section: twoBarBoss,
+        startBeat: 100,
+        noteBeat: 10,
+        rawBeat: 102,
+      }),
+    ).toBe(true)
+
+    expect(
+      getBossCallResponsePhase({ section: twoBarBoss, startBeat: 100, rawBeat: 105 }),
+    ).toEqual({ phase: 'call', barInPhase: 2, phaseBars: 2 })
+    expect(
+      getBossCallResponsePhase({ section: twoBarBoss, startBeat: 100, rawBeat: 108.5 }),
+    ).toEqual({ phase: 'response', barInPhase: 1, phaseBars: 2 })
   })
 })

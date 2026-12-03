@@ -1,7 +1,59 @@
-import type { DrumVoice } from '../../music-core'
+import type { DrumVoice, SongSection } from '../../music-core'
 
 // Each drum voice maps to a threat; toms and ride get their own kinds later
 export type EncounterKind = 'chasm' | 'wall' | 'raindrop' | 'missile'
+
+export type BossCallPhase = 'call' | 'response'
+
+// In boss call-response sections, obstacles appear only once the boss plays their call beat
+export function isBossObstacleRevealed({
+  section,
+  startBeat,
+  noteBeat,
+  rawBeat,
+}: {
+  section: SongSection
+  startBeat: number
+  noteBeat: number
+  rawBeat: number
+}): boolean {
+  if (!section.boss || section.kind !== 'call-response') {
+    return true
+  }
+  const phraseBeats = (section.measures * 4) / 2
+  const callBeat = startBeat + (noteBeat - phraseBeats)
+  return rawBeat >= callBeat - 0.08
+}
+
+// Determine whether a boss call-response section is currently in its call or response half
+export function getBossCallResponsePhase({
+  section,
+  startBeat,
+  rawBeat,
+}: {
+  section: SongSection
+  startBeat: number
+  rawBeat: number
+}): { readonly phase: BossCallPhase; readonly barInPhase: number; readonly phaseBars: number } | null {
+  if (!section.boss || section.kind !== 'call-response') {
+    return null
+  }
+  const phaseBars = Math.max(1, section.measures / 2)
+  const phraseBeats = phaseBars * 4
+  const localBeat = Math.max(0, rawBeat - startBeat)
+  if (localBeat < phraseBeats) {
+    return {
+      phase: 'call',
+      barInPhase: Math.min(phaseBars, Math.floor(localBeat / 4) + 1),
+      phaseBars,
+    }
+  }
+  return {
+    phase: 'response',
+    barInPhase: Math.min(phaseBars, Math.floor((localBeat - phraseBeats) / 4) + 1),
+    phaseBars,
+  }
+}
 
 export const ENCOUNTER_BY_VOICE: Readonly<Partial<Record<DrumVoice, EncounterKind>>> = {
   kick: 'chasm',

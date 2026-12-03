@@ -1,9 +1,14 @@
 import { DRUM_VOICE_BY_ID, type SongSection } from '../../music-core'
 import type { GameSession } from '../gameSession'
-import { encounterForVoice, type EncounterFrame } from './encounters'
+import { renderTraversalBossRig } from './bossRig'
+import { encounterForVoice, isBossObstacleRevealed, type EncounterFrame } from './encounters'
 import { renderSectionGate } from './gate'
 import { renderEncounter, type EncounterState } from './obstacles'
-import { renderJudgmentCallouts, renderPhraseOutcomeBanner } from './overlays'
+import {
+  renderBossPhaseBanner,
+  renderJudgmentCallouts,
+  renderPhraseOutcomeBanner,
+} from './overlays'
 import { renderRunner } from './runner'
 
 export interface RenderTraversalParams {
@@ -144,6 +149,19 @@ export function renderTraversalWorld({
       if (note.role === 'boss') {
         return
       }
+      // Hide boss obstacles until the boss actually plays their call beat
+      if (
+        slice.section.boss &&
+        (slice.preview ||
+          !isBossObstacleRevealed({
+            section: slice.section,
+            startBeat: slice.startBeat,
+            noteBeat: note.beat,
+            rawBeat,
+          }))
+      ) {
+        return
+      }
       const beatsUntil = slice.startBeat + note.beat - rawBeat
       const x = beatToX(slice.startBeat + note.beat)
       if (x < -160 || x > width + 160) {
@@ -167,9 +185,21 @@ export function renderTraversalWorld({
   // Draw glowing Section Gate Arch at the end of the active section
   renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
 
-  // Draw the musical runner, then judgment callouts and phrase banner above it
+  // Draw the rolling boss rig ahead of the hero during (and approaching) boss sections
+  renderTraversalBossRig({
+    ctx,
+    width,
+    groundY,
+    runnerX,
+    pixelsPerBeat: PIXELS_PER_BEAT,
+    session,
+    rawBeat,
+  })
+
+  // Draw the musical runner, then judgment callouts, boss phase cue, and phrase banner
   const runnerY = renderRunner({ ctx, session, runnerX, groundY, pixelsPerBeat: PIXELS_PER_BEAT })
   renderJudgmentCallouts({ ctx, x: runnerX, y: runnerY - 36, session })
+  renderBossPhaseBanner({ ctx, width, y: 42, session, rawBeat })
   renderPhraseOutcomeBanner({ ctx, width, y: height * 0.27, session })
 }
 

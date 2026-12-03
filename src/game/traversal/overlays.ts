@@ -1,4 +1,5 @@
 import type { GameSession } from '../gameSession'
+import { getBossCallResponsePhase } from './encounters'
 
 export function renderJudgmentCallouts({
   ctx,
@@ -116,5 +117,64 @@ export function renderPhraseOutcomeBanner({
   ctx.fillStyle = '#e2e8f0'
   ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace'
   ctx.fillText(detail, width * 0.5, boxY + 43)
+  ctx.restore()
+}
+
+// Render a clear LISTEN / YOUR TURN phase cue pill during Traversal boss call-and-response sections
+export function renderBossPhaseBanner({
+  ctx,
+  width,
+  y,
+  session,
+  rawBeat,
+}: {
+  ctx: CanvasRenderingContext2D
+  width: number
+  y: number
+  session: GameSession
+  rawBeat: number
+}): void {
+  const activeRun = session.getActiveRun()
+  const boss = activeRun.section.boss
+  if (!boss || rawBeat < activeRun.startBeat) {
+    return
+  }
+
+  const phaseInfo = getBossCallResponsePhase({
+    section: activeRun.section,
+    startBeat: activeRun.startBeat,
+    rawBeat,
+  })
+  if (!phaseInfo) {
+    return
+  }
+
+  const isCall = phaseInfo.phase === 'call'
+  const barTag = phaseInfo.phaseBars > 1 ? ` · BAR ${phaseInfo.barInPhase}/${phaseInfo.phaseBars}` : ''
+  const label = isCall
+    ? `${boss.name.toUpperCase()}'S CALL · LISTEN${barTag}`
+    : `YOUR TURN · ECHO THE BEAT!${barTag}`
+  const accent = isCall ? '#c084fc' : '#34d399'
+  const bg = isCall ? 'rgba(36, 20, 62, 0.88)' : 'rgba(10, 44, 34, 0.88)'
+
+  ctx.save()
+  ctx.font = '800 13px ui-sans-serif, system-ui, sans-serif'
+  const textW = ctx.measureText(label).width
+  const boxW = textW + 32
+  const boxH = 30
+  const boxX = (width - boxW) * 0.5
+  const boxY = y - boxH * 0.5
+
+  ctx.fillStyle = bg
+  ctx.strokeStyle = accent
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.roundRect(boxX, boxY, boxW, boxH, 999)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.textAlign = 'center'
+  ctx.fillStyle = accent
+  ctx.fillText(label, width * 0.5, boxY + 19.5)
   ctx.restore()
 }

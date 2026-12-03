@@ -1,0 +1,454 @@
+import type { DrumVoice } from '../../music-core'
+import type { ActionPulse, GameSession } from '../gameSession'
+
+export interface RenderBossRigParams {
+  readonly ctx: CanvasRenderingContext2D
+  readonly width: number
+  readonly groundY: number
+  readonly runnerX: number
+  readonly pixelsPerBeat: number
+  readonly session: GameSession
+  readonly rawBeat: number
+}
+
+// Compute recent hit intensity (0..1) for a specific drum voice from Claus's active call pulses
+function recentBossHitIntensity(pulses: readonly ActionPulse[], voice: DrumVoice): number {
+  let maxIntensity = 0
+  for (const pulse of pulses) {
+    if (pulse.grade !== 'boss-call' || pulse.voice !== voice) {
+      continue
+    }
+    const remaining = Math.max(0, 1 - pulse.ageSec / pulse.durationSec)
+    if (remaining > maxIntensity) {
+      maxIntensity = remaining
+    }
+  }
+  return maxIntensity
+}
+
+// Render Claus the Mouse seated at his house drum kit on a rolling wheeled rig
+export function renderTraversalBossRig({
+  ctx,
+  width,
+  groundY,
+  runnerX,
+  pixelsPerBeat,
+  session,
+  rawBeat,
+}: RenderBossRigParams): void {
+  const activeRun = session.getActiveRun()
+  const projectedNext = session.getProjectedNextSection()
+
+  const activeBoss = activeRun.section.boss
+  const approachingBoss = !activeBoss ? projectedNext.boss : undefined
+  if (!activeBoss && !approachingBoss) {
+    return
+  }
+
+  // Place Claus 1 bar ahead of the hero (clamped inside the right edge), rolling in on approach
+  const restingX = Math.min(width - 130, Math.max(runnerX + 360, runnerX + 4 * pixelsPerBeat))
+  let bossX = restingX
+  if (!activeBoss && approachingBoss) {
+    const beatsToBoss = activeRun.endBeat - rawBeat
+    if (beatsToBoss > 4.5) {
+      return
+    }
+    const approachT = Math.max(0, Math.min(1, 1 - beatsToBoss / 4.5))
+    const eased = 1 - Math.pow(1 - approachT, 3)
+    bossX = width + 180 + (restingX - (width + 180)) * eased
+  }
+
+  const boss = activeBoss ?? approachingBoss!
+  const kickHit = recentBossHitIntensity(session.pulses, 'kick')
+  const snareHit = recentBossHitIntensity(session.pulses, 'snare')
+  const hatHit = Math.max(
+    recentBossHitIntensity(session.pulses, 'hihat-closed'),
+    recentBossHitIntensity(session.pulses, 'hihat-open'),
+  )
+  const grooveBob = Math.sin(rawBeat * Math.PI * 2) * 3.5
+
+  ctx.save()
+  ctx.translate(bossX, groundY)
+
+  // Render summon shockwaves radiating from the rig on each boss call hit
+  renderSummonEffects({ ctx, kickHit, snareHit, hatHit })
+
+  // Draw rolling wheeled platform (moving backwards ahead of the hero)
+  renderWheeledPlatform({ ctx, rawBeat, kickHit })
+
+  // Draw Claus the Mouse seated behind the kit (facing left toward the player)
+  renderClausMouse({ ctx, grooveBob, snareHit, hatHit, kickHit })
+
+  // Draw the house drum kit in front of Claus
+  renderBossDrumKit({ ctx, kickHit, snareHit, hatHit })
+
+  // Floating nameplate above Claus
+  renderBossNameplate({ ctx, name: boss.name, subtitle: boss.subtitle, y: -162 + grooveBob * 0.4 })
+
+  ctx.restore()
+}
+
+// Draw the rolling wagon/tank chassis with spinning spoked wheels
+function renderWheeledPlatform({
+  ctx,
+  rawBeat,
+  kickHit,
+}: {
+  ctx: CanvasRenderingContext2D
+  rawBeat: number
+  kickHit: number
+}): void {
+  const deckY = -28 - kickHit * 2.5
+
+  // Soft ground shadow under the rolling rig
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.55)'
+  ctx.beginPath()
+  ctx.ellipse(0, 3, 96, 10, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Main wheeled deck body
+  ctx.fillStyle = '#1e293b'
+  ctx.strokeStyle = '#a855f7'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.roundRect(-92, deckY - 14, 184, 24, 10)
+  ctx.fill()
+  ctx.stroke()
+
+  // Neon house-club trim strip along the deck
+  ctx.fillStyle = kickHit > 0.1 ? '#f59e0b' : '#38bdf8'
+  ctx.globalAlpha = 0.75 + kickHit * 0.25
+  ctx.fillRect(-82, deckY - 4, 164, 4)
+  ctx.globalAlpha = 1
+
+  // Two chunky wheels rotating as the rig rolls backwards to the right
+  const wheelAngle = rawBeat * 2.4
+  for (const wx of [-56, 56]) {
+    ctx.save()
+    ctx.translate(wx, -16)
+    ctx.rotate(wheelAngle)
+    ctx.fillStyle = '#0f172a'
+    ctx.strokeStyle = '#94a3b8'
+    ctx.lineWidth = 3.5
+    ctx.beginPath()
+    ctx.arc(0, 0, 16, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Wheel spokes
+    ctx.strokeStyle = '#c084fc'
+    ctx.lineWidth = 2
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i * Math.PI) / 2
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(a) * -12, Math.sin(a) * -12)
+      ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12)
+      ctx.stroke()
+    }
+
+    ctx.fillStyle = '#fde047'
+    ctx.beginPath()
+    ctx.arc(0, 0, 4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+}
+
+// Draw Claus the Mouse: big round ears, DJ headphones, whiskers, and animated drumsticks
+function renderClausMouse({
+  ctx,
+  grooveBob,
+  snareHit,
+  hatHit,
+  kickHit,
+}: {
+  ctx: CanvasRenderingContext2D
+  grooveBob: number
+  snareHit: number
+  hatHit: number
+  kickHit: number
+}): void {
+  const baseX = 36
+  const baseY = -42 + grooveBob
+
+  // Curled mouse tail waving behind the throne
+  ctx.strokeStyle = '#f472b6'
+  ctx.lineWidth = 4
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(baseX + 20, baseY - 12)
+  ctx.quadraticCurveTo(baseX + 50, baseY - 22, baseX + 42, baseY - 44 - grooveBob)
+  ctx.stroke()
+
+  // Mouse torso (purple house-DJ hoodie)
+  ctx.fillStyle = '#7c3aed'
+  ctx.strokeStyle = '#e9d5ff'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.ellipse(baseX, baseY - 22, 22, 26, 0.1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Head positioned slightly forward, facing left toward the player
+  const headX = baseX - 4
+  const headY = baseY - 58 - kickHit * 2
+
+  // Big round mouse ears (back ear then front ear)
+  for (const ear of [
+    { x: headX + 16, y: headY - 22, r: 17 },
+    { x: headX - 8, y: headY - 24, r: 16 },
+  ]) {
+    ctx.fillStyle = '#94a3b8'
+    ctx.strokeStyle = '#e2e8f0'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(ear.x, ear.y, ear.r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.fillStyle = '#f472b6'
+    ctx.beginPath()
+    ctx.arc(ear.x, ear.y, ear.r * 0.58, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // Mouse head + pointed snout facing left
+  ctx.fillStyle = '#cbd5e1'
+  ctx.strokeStyle = '#f8fafc'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.ellipse(headX, headY, 21, 18, -0.05, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.moveTo(headX - 16, headY - 6)
+  ctx.lineTo(headX - 31, headY + 2)
+  ctx.lineTo(headX - 15, headY + 11)
+  ctx.closePath()
+  ctx.fill()
+
+  // Pink nose, expressive eye, and whiskers
+  ctx.fillStyle = '#fb7185'
+  ctx.beginPath()
+  ctx.arc(headX - 31, headY + 2, 4, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.fillStyle = '#0f172a'
+  ctx.beginPath()
+  ctx.arc(headX - 10, headY - 4, 3.2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.arc(headX - 11, headY - 5, 1.1, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.strokeStyle = '#475569'
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  ctx.moveTo(headX - 24, headY + 5)
+  ctx.lineTo(headX - 37, headY + 3)
+  ctx.moveTo(headX - 24, headY + 8)
+  ctx.lineTo(headX - 36, headY + 11)
+  ctx.stroke()
+
+  // House-DJ headphone band + glowing earcup
+  ctx.strokeStyle = '#38bdf8'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.arc(headX + 2, headY - 4, 21, -Math.PI * 0.78, -Math.PI * 0.12)
+  ctx.stroke()
+
+  ctx.fillStyle = '#0284c7'
+  ctx.strokeStyle = '#7dd3fc'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.ellipse(headX + 6, headY + 1, 7, 10, 0.1, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Animated drumsticks swinging down toward snare and hi-hat on call hits
+  const snareSwing = snareHit * 0.65
+  const hatSwing = hatHit * 0.6
+  ctx.strokeStyle = '#fde68a'
+  ctx.lineWidth = 3.2
+  ctx.lineCap = 'round'
+
+  // Left-hand stick (aimed at snare)
+  ctx.beginPath()
+  ctx.moveTo(baseX - 14, baseY - 26)
+  ctx.lineTo(baseX - 52, baseY - 38 + snareSwing * 28)
+  ctx.stroke()
+
+  // Right-hand stick (aimed at hi-hat)
+  ctx.beginPath()
+  ctx.moveTo(baseX - 10, baseY - 32)
+  ctx.lineTo(baseX - 66, baseY - 64 + hatSwing * 26)
+  ctx.stroke()
+}
+
+// Draw Claus's house drum kit: kick drum, snare on stand, and hi-hat cymbals
+function renderBossDrumKit({
+  ctx,
+  kickHit,
+  snareHit,
+  hatHit,
+}: {
+  ctx: CanvasRenderingContext2D
+  kickHit: number
+  snareHit: number
+  hatHit: number
+}): void {
+  const deckTop = -42
+
+  // Hi-hat stand and shimmering top/bottom cymbals
+  const hatX = -56
+  const hatY = deckTop - 52 + hatHit * 3
+  ctx.strokeStyle = '#94a3b8'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.moveTo(hatX, deckTop)
+  ctx.lineTo(hatX, hatY - 6)
+  ctx.stroke()
+
+  ctx.fillStyle = hatHit > 0.1 ? '#38bdf8' : '#facc15'
+  ctx.strokeStyle = '#fef08a'
+  ctx.lineWidth = 1.8
+  ctx.beginPath()
+  ctx.ellipse(hatX, hatY, 20 + hatHit * 3, 4.5, -0.06, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Snare drum on stand (flashes cyan/amber on hit)
+  const snareX = -22
+  const snareY = deckTop - 32 + snareHit * 2
+  ctx.strokeStyle = '#94a3b8'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.moveTo(snareX, deckTop)
+  ctx.lineTo(snareX, snareY + 8)
+  ctx.stroke()
+
+  ctx.fillStyle = snareHit > 0.1 ? '#fbbf24' : '#e2e8f0'
+  ctx.strokeStyle = snareHit > 0.1 ? '#fef08a' : '#38bdf8'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.roundRect(snareX - 16, snareY - 7, 32, 13, 4)
+  ctx.fill()
+  ctx.stroke()
+
+  // Front kick drum facing left/viewer with pulsing house drumhead
+  const kickScale = 1 + kickHit * 0.12
+  ctx.save()
+  ctx.translate(-34, deckTop - 20)
+  ctx.scale(kickScale, kickScale)
+  ctx.fillStyle = '#4c1d95'
+  ctx.strokeStyle = kickHit > 0.1 ? '#fde047' : '#c084fc'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(0, 0, 22, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.fillStyle = kickHit > 0.1 ? '#fef3c7' : '#ede9fe'
+  ctx.beginPath()
+  ctx.arc(-4, 0, 14, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.fillStyle = '#7c3aed'
+  ctx.font = '800 9px ui-sans-serif, system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('4/4', -4, 3)
+  ctx.restore()
+}
+
+// Render visual summon bursts radiating from Claus's drum kit on each call beat
+function renderSummonEffects({
+  ctx,
+  kickHit,
+  snareHit,
+  hatHit,
+}: {
+  ctx: CanvasRenderingContext2D
+  kickHit: number
+  snareHit: number
+  hatHit: number
+}): void {
+  // Kick cracks the earth: glowing shockwave arc racing left along the ground
+  if (kickHit > 0.02) {
+    const progress = 1 - kickHit
+    ctx.save()
+    ctx.strokeStyle = '#f59e0b'
+    ctx.globalAlpha = kickHit * 0.85
+    ctx.lineWidth = 4 * kickHit + 1
+    ctx.beginPath()
+    ctx.arc(-60 - progress * 90, 0, 18 + progress * 34, Math.PI, Math.PI * 2)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Snare summons a barrier wave shooting left from the snare
+  if (snareHit > 0.02) {
+    const progress = 1 - snareHit
+    ctx.save()
+    ctx.strokeStyle = '#fb7185'
+    ctx.globalAlpha = snareHit * 0.85
+    ctx.lineWidth = 3.5
+    const x = -52 - progress * 95
+    ctx.beginPath()
+    ctx.moveTo(x, -92)
+    ctx.lineTo(x - 10, -48)
+    ctx.lineTo(x, -4)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // Hi-hat summons a rain cloud puff rising from the cymbals toward the sky
+  if (hatHit > 0.02) {
+    const progress = 1 - hatHit
+    ctx.save()
+    ctx.fillStyle = '#38bdf8'
+    ctx.globalAlpha = hatHit * 0.75
+    const cy = -110 - progress * 75
+    ctx.beginPath()
+    ctx.arc(-68, cy, 14 + progress * 8, 0, Math.PI * 2)
+    ctx.arc(-52, cy - 6, 12 + progress * 6, 0, Math.PI * 2)
+    ctx.arc(-82, cy - 2, 10 + progress * 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+}
+
+// Render a compact floating nameplate above the boss
+function renderBossNameplate({
+  ctx,
+  name,
+  subtitle,
+  y,
+}: {
+  ctx: CanvasRenderingContext2D
+  name: string
+  subtitle: string
+  y: number
+}): void {
+  ctx.save()
+  const label = `${name.toUpperCase()} · ${subtitle.toUpperCase()}`
+  ctx.font = '800 11px ui-sans-serif, system-ui, sans-serif'
+  const textW = ctx.measureText(label).width
+  const padX = 12
+  const w = textW + padX * 2
+  const h = 24
+
+  ctx.fillStyle = 'rgba(30, 27, 75, 0.88)'
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.75)'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.roundRect(-w * 0.5, y, w, h, 999)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.fillStyle = '#f5d0fe'
+  ctx.textAlign = 'center'
+  ctx.fillText(label, 0, y + 15.5)
+  ctx.restore()
+}
