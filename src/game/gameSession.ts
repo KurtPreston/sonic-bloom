@@ -243,6 +243,16 @@ export class GameSession {
     this.start()
   }
 
+  // Jump directly to a specific section and begin playing from a fresh count-in
+  jumpToSection(sectionIndex: number): void {
+    this.transport.stop()
+    this.backing.stopAll()
+    this.resetRunState()
+    this.tracker.jumpToSection(sectionIndex)
+    const audioNow = this.clock.now().audioTimeSec
+    this.transport.start(audioNow + 0.05)
+  }
+
   getSnapshot(): GameSessionSnapshot {
     const audioNow = this.clock.now().audioTimeSec
     return {

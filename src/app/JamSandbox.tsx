@@ -377,6 +377,12 @@ export function JamSandbox() {
           runtime.game.setBpm(bpm)
           syncGameSnapshot()
         }}
+        onSelectSection={(sectionIndex) => {
+          void handleUnlockAudio().then(() => {
+            runtime.game.jumpToSection(sectionIndex)
+            syncGameSnapshot()
+          })
+        }}
         onSongChange={(songId) => {
           runtime.game.setTraversalSong(songId)
           syncGameSnapshot()

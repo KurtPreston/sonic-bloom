@@ -15,6 +15,7 @@ export interface GameHudProps {
   readonly onStop: () => void
   readonly onBpmChange: (bpm: number) => void
   readonly onSongChange: (songId: string) => void
+  readonly onSelectSection: (sectionIndex: number) => void
   readonly onTimingChange: (preset: TimingPresetId) => void
   readonly onPolicyChange: (policy: ConsequencePolicyId) => void
   readonly onToggleCues: () => void
@@ -31,6 +32,7 @@ export function GameHud({
   onStop,
   onBpmChange,
   onSongChange,
+  onSelectSection,
   onTimingChange,
   onPolicyChange,
   onToggleCues,
@@ -126,7 +128,11 @@ export function GameHud({
 
         {/* Segmented song progress bar + explicit Advancing / Retrying indicator */}
         <div className="song-progress-row">
-          <SongProgressTrack progress={progress} activeFillPct={activeFillPct} />
+          <SongProgressTrack
+            progress={progress}
+            activeFillPct={activeFillPct}
+            onSelectSection={onSelectSection}
+          />
           <span className={`section-status-badge ${statusTone}`}>
             {statusLabel}
           </span>

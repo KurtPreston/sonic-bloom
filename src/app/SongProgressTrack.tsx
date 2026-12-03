@@ -37,9 +37,11 @@ function segmentLabel(sec: ProgressSection): string {
 export function SongProgressTrack({
   progress,
   activeFillPct,
+  onSelectSection,
 }: {
   progress: SectionProgressSnapshot
   activeFillPct: number
+  onSelectSection?: (sectionIndex: number) => void
 }) {
   const groups = groupSections(progress.sections)
   return (
@@ -77,15 +79,19 @@ export function SongProgressTrack({
                   .filter(Boolean)
                   .join(' ')
                 return (
-                  <div
+                  <button
                     key={sec.id}
+                    type="button"
                     className={segClass}
                     style={{ flexGrow: segmentWeight(sec.measures) }}
-                    title={`${sec.title} (${sec.measures} bars)`}
+                    title={`Jump to ${sec.title} (${sec.measures} bars)`}
+                    onClick={() => {
+                      onSelectSection?.(sec.index)
+                    }}
                   >
                     <span className="song-segment-fill" style={{ width: `${fillWidth}%` }} />
                     <span className="song-segment-label">{segmentLabel(sec)}</span>
-                  </div>
+                  </button>
                 )
               })}
             </div>

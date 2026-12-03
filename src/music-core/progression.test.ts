@@ -100,6 +100,24 @@ describe('SectionTracker', () => {
     expect(tracker.getSnapshot().songCompleted).toBe(true)
     expect(tracker.getSnapshot().completedSections).toEqual([0, 1, 2, 3])
   })
+
+  it('jumps cleanly to a chosen section and marks earlier sections complete', () => {
+    const tracker = new SectionTracker({
+      chart: LEVEL_1_KICK_SNARE_SONG,
+      windows: TIMING_WINDOW_PRESETS.generous,
+    })
+
+    const clausIndex = LEVEL_1_KICK_SNARE_SONG.sections.findIndex((s) => s.boss?.id === 'claus')
+    expect(clausIndex).toBeGreaterThan(0)
+
+    tracker.jumpToSection(clausIndex)
+    const snap = tracker.getSnapshot()
+    expect(snap.sectionIndex).toBe(clausIndex)
+    expect(snap.sectionStartBeat).toBe(0)
+    expect(snap.attemptNumber).toBe(1)
+    expect(snap.completedSections.length).toBe(clausIndex)
+    expect(snap.isolation).toBeNull()
+  })
 })
 
 describe('SectionTracker section handover', () => {

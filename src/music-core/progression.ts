@@ -165,6 +165,23 @@ export class SectionTracker {
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
   }
 
+  // Jump directly to a section (e.g. from clicking the progress bar) with fresh beat-0 state
+  jumpToSection(sectionIndex: number): void {
+    const clamped = Math.max(0, Math.min(this.chart.sections.length - 1, Math.floor(sectionIndex)))
+    this.resolvedKeys.clear()
+    this.completedSections.clear()
+    for (let i = 0; i < clamped; i += 1) {
+      this.completedSections.add(i)
+    }
+    this.songCompleted = false
+    this.lastOutcome = null
+    this.previousRun = null
+    this.heldHits = []
+    this.nextRunId = 1
+    this.resetSectionAdaptiveState()
+    this.activeRun = this.createRun({ sectionIndex: clamped, startBeat: 0, attemptNumber: 1 })
+  }
+
   // Preview which section (including any upcoming isolation or weave-back step) follows activeRun
   getProjectedNextSection(): SongSection {
     const run = this.activeRun
