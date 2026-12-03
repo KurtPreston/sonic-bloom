@@ -77,8 +77,8 @@ export function GameHud({
   return (
     <>
       <section className="game-hud" aria-label="Gameplay controls and metrics">
-        {/* Transport + live score, streak, accuracy, and energy */}
-        <div className="game-hud-row">
+        {/* Compact docked toolbar: transport, tuning, toggles, and live stats in one row */}
+        <div className="game-hud-toolbar">
           <div className="hud-controls">
             <button
               type="button"
@@ -109,6 +109,92 @@ export function GameHud({
             )}
           </div>
 
+          <div className="hud-tuning-inline">
+            <label className="hud-field">
+              <span>BPM {snapshot.bpm}</span>
+              <input
+                type="range"
+                min={60}
+                max={120}
+                step={2}
+                value={snapshot.bpm}
+                onChange={(e) => {
+                  onBpmChange(Number(e.target.value))
+                }}
+              />
+            </label>
+
+            {snapshot.mode === 'traversal' && (
+              <label className="hud-field">
+                <select
+                  aria-label="Song"
+                  value={snapshot.songId}
+                  onChange={(e) => {
+                    onSongChange(e.target.value)
+                  }}
+                >
+                  {TRAVERSAL_SONGS.map((song) => (
+                    <option key={song.id} value={song.id}>
+                      {song.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className="hud-field">
+              <select
+                aria-label="Timing window"
+                value={snapshot.timingPreset}
+                onChange={(e) => {
+                  onTimingChange(e.target.value as TimingPresetId)
+                }}
+              >
+                <option value="generous">Generous (145ms)</option>
+                <option value="standard">Standard (105ms)</option>
+                <option value="tight">Tight (75ms)</option>
+              </select>
+            </label>
+
+            <label className="hud-field">
+              <select
+                aria-label="Consequence policy"
+                value={snapshot.policy}
+                onChange={(e) => {
+                  onPolicyChange(e.target.value as ConsequencePolicyId)
+                }}
+              >
+                <option value="flow">Flow (No Fail)</option>
+                <option value="energy">Energy (Recover)</option>
+                <option value="challenge">Challenge (Fail/Retry)</option>
+              </select>
+            </label>
+
+            <div className="hud-toggles">
+              <button
+                type="button"
+                className={snapshot.showSpatialCues ? 'pill pill-ok' : 'pill'}
+                onClick={onToggleCues}
+              >
+                Cues
+              </button>
+              <button
+                type="button"
+                className={snapshot.chordsEnabled ? 'pill pill-ok' : 'pill'}
+                onClick={onToggleChords}
+              >
+                Chords
+              </button>
+              <button
+                type="button"
+                className={snapshot.clickEnabled ? 'pill pill-ok' : 'pill'}
+                onClick={onToggleClick}
+              >
+                Click
+              </button>
+            </div>
+          </div>
+
           <div className="hud-stats">
             <span>
               Score <strong>{snapshot.stats.score}</strong>
@@ -131,7 +217,7 @@ export function GameHud({
           </div>
         </div>
 
-        {/* Segmented song progress bar + explicit Advancing / Retrying indicator */}
+        {/* Segmented song progress strip docked above the canvas */}
         <div className="song-progress-row">
           <SongProgressTrack
             progress={progress}
@@ -141,93 +227,6 @@ export function GameHud({
           <span className={`section-status-badge ${statusTone}`}>
             {statusLabel}
           </span>
-        </div>
-
-        {/* Live tuning parameters: BPM, song, timing window, consequence policy, toggles */}
-        <div className="game-hud-row hud-tuning">
-          <label className="hud-field">
-            <span>BPM {snapshot.bpm}</span>
-            <input
-              type="range"
-              min={60}
-              max={120}
-              step={2}
-              value={snapshot.bpm}
-              onChange={(e) => {
-                onBpmChange(Number(e.target.value))
-              }}
-            />
-          </label>
-
-          {snapshot.mode === 'traversal' && (
-            <label className="hud-field">
-              <span>Song</span>
-              <select
-                value={snapshot.songId}
-                onChange={(e) => {
-                  onSongChange(e.target.value)
-                }}
-              >
-                {TRAVERSAL_SONGS.map((song) => (
-                  <option key={song.id} value={song.id}>
-                    {song.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <label className="hud-field">
-            <span>Window</span>
-            <select
-              value={snapshot.timingPreset}
-              onChange={(e) => {
-                onTimingChange(e.target.value as TimingPresetId)
-              }}
-            >
-              <option value="generous">Generous (145ms)</option>
-              <option value="standard">Standard (105ms)</option>
-              <option value="tight">Tight (75ms)</option>
-            </select>
-          </label>
-
-          <label className="hud-field">
-            <span>Policy</span>
-            <select
-              value={snapshot.policy}
-              onChange={(e) => {
-                onPolicyChange(e.target.value as ConsequencePolicyId)
-              }}
-            >
-              <option value="flow">Flow (No Fail)</option>
-              <option value="energy">Energy (Recover)</option>
-              <option value="challenge">Challenge (Fail/Retry)</option>
-            </select>
-          </label>
-
-          <div className="hud-toggles">
-            <button
-              type="button"
-              className={snapshot.showSpatialCues ? 'pill pill-ok' : 'pill'}
-              onClick={onToggleCues}
-            >
-              Cues
-            </button>
-            <button
-              type="button"
-              className={snapshot.chordsEnabled ? 'pill pill-ok' : 'pill'}
-              onClick={onToggleChords}
-            >
-              Chords
-            </button>
-            <button
-              type="button"
-              className={snapshot.clickEnabled ? 'pill pill-ok' : 'pill'}
-              onClick={onToggleClick}
-            >
-              Click
-            </button>
-          </div>
         </div>
       </section>
 

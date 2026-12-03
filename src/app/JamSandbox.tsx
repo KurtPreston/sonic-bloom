@@ -326,9 +326,7 @@ export function JamSandbox() {
 
   return (
     <div className="sandbox-shell">
-      <canvas ref={canvasRef} className="stage-canvas" />
-
-      {/* Floating top HUD */}
+      {/* Row 1: App bar (mode switcher, audio/MIDI status, drawers) */}
       <header className="top-bar">
         <div className="brand">
           <span className="brand-title">Sonic Bloom</span>
@@ -476,17 +474,22 @@ export function JamSandbox() {
         }}
       />
 
-      {/* Initial quiet prompt before first hit in Jam mode */}
-      {gameSnapshot.mode === 'jam' && hitCount === 0 && (
-        <div className="dormant-prompt" aria-live="polite">
-          <h1>Play to awaken the world</h1>
-          <p>
-            Play your MIDI drums or MIDI keyboard, press <strong>Space</strong>{' '}
-            (kick), <strong>F / J</strong> (snare), <strong>D / K</strong>{' '}
-            (hi-hat), or tap the pads below.
-          </p>
-        </div>
-      )}
+      {/* Main unobstructed game canvas viewport */}
+      <div className="stage-viewport">
+        <canvas ref={canvasRef} className="stage-canvas" />
+
+        {/* Initial quiet prompt before first hit in Jam mode */}
+        {gameSnapshot.mode === 'jam' && hitCount === 0 && (
+          <div className="dormant-prompt" aria-live="polite">
+            <h1>Play to awaken the world</h1>
+            <p>
+              Play your MIDI drums or MIDI keyboard, press <strong>Space</strong>{' '}
+              (kick), <strong>F / J</strong> (snare), <strong>D / K</strong>{' '}
+              (hi-hat), or tap the pads below.
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Bottom pad/key strip and live latency/event diagnostics */}
       <footer className="bottom-dock">
