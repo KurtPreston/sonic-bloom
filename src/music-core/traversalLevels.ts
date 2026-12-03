@@ -180,10 +180,17 @@ function buildCallResponseNotes({
 const repeat = (bars: readonly BarPattern[], times: number): BarPattern[] =>
   Array.from({ length: times }, () => bars).flat()
 
-// Claus the Mouse: Level 1's house-music boss on a wheeled drum rig
+// Boots the Cat: Level 1's boots-and-cats boss on a wheeled drum rig
+export const BOOTS_THE_CAT: BossIdentity = {
+  id: 'boots',
+  name: 'Boots the Cat',
+  subtitle: 'Boots & Cats Boss',
+}
+
+// Claus the House Mouse: Level 2's house-music boss on a wheeled drum rig
 export const CLAUS_THE_MOUSE: BossIdentity = {
   id: 'claus',
-  name: 'Claus the Mouse',
+  name: 'Claus the House Mouse',
   subtitle: 'House Groove Boss',
 }
 
@@ -221,7 +228,7 @@ const BOOTS_SNARE_FILL: BarPattern = {
   'hihat-closed': [0.5, 1.5, 2.5],
 }
 
-// Level 1: Kick and snare foundation, Storm Clouds hi-hat tease, then Boss Claus the Mouse
+// Level 1: Kick and snare foundation, Storm Clouds hi-hat tease, then Boss Boots the Cat
 const LEVEL_1_STEPS: readonly StepSpec[] = [
   { id: 'l1-1a', group: '1 · Basic Beat', title: '1a Kick', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['kick'] })] },
   { id: 'l1-1b', group: '1 · Basic Beat', title: '1b Snare', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: ['snare'] })] },
@@ -234,26 +241,26 @@ const LEVEL_1_STEPS: readonly StepSpec[] = [
   { id: 'l1-4a', group: '4 · Syncopated', title: '4a Syncopation', intensity: 2, bars: [SYNCOPATED_BEAT] },
   { id: 'l1-4b', group: '4 · Syncopated', title: '4b Four-Bar Run', intensity: 3, bars: [BASIC_BEAT, PUSH_BEAT, BASIC_BEAT, DOUBLE_KICK_BEAT] },
   { id: 'l1-4c', group: '4 · Syncopated', title: '4c Finale', intensity: 3, bars: [BASIC_BEAT, PUSH_BEAT, SYNCOPATED_BEAT, TURNAROUND_BEAT] },
-  // Foreshadowing: rain clouds drift in before meeting their source, Claus the Mouse
+  // Foreshadowing: rain clouds drift in before meeting their source, Boots the Cat
   { id: 'l1-5a', group: '5 · Storm Clouds', title: '5a Rain Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_QUARTERS }] },
   { id: 'l1-5b', group: '5 · Storm Clouds', title: '5b Upbeat Clouds', intensity: 2, bars: [{ 'hihat-closed': HAT_UPBEATS }] },
   { id: 'l1-5c', group: '5 · Storm Clouds', title: '5c Storm Pulse', intensity: 2, bars: [{ kick: [0, 2], 'hihat-closed': HAT_UPBEATS }] },
-  // Boss: Claus the Mouse — builds from upbeat hats into classic "boots and cats" with light climax syncopation
-  { id: 'claus-hat', group: '6 · Boss: Claus', title: 'B1 Storm Source', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [{ 'hihat-closed': HAT_UPBEATS }] },
-  { id: 'claus-1a', group: '6 · Boss: Claus', title: 'B2 Boots & Hats', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BOOTS_KICK_HAT] },
-  { id: 'claus-1b', group: '6 · Boss: Claus', title: 'B3 Cats & Hats', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BOOTS_SNARE_HAT] },
-  { id: 'claus-1c', group: '6 · Boss: Claus', title: 'B4 Boots & Cats', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BOOTS_AND_CATS] },
-  { id: 'claus-2a', group: '6 · Boss: Claus', title: 'B5 Double Boots', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BOOTS_AND_CATS, BOOTS_AND_CATS] },
-  { id: 'claus-2b', group: '6 · Boss: Claus', title: 'B6 Kick Pickup', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [BOOTS_AND_CATS, BOOTS_KICK_PICKUP] },
-  { id: 'claus-2c', group: '6 · Boss: Claus', title: 'B7 Snare Drop', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [BOOTS_AND_CATS, BOOTS_SNARE_DROP] },
-  { id: 'claus-4a', group: '6 · Boss: Claus', title: 'B8 Claus Climax', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [BOOTS_AND_CATS, BOOTS_KICK_PICKUP, BOOTS_SNARE_DROP, BOOTS_SNARE_FILL] },
+  // Boss: Boots the Cat — builds from upbeat hats into classic "boots and cats" with light climax syncopation
+  { id: 'boots-hat', group: '6 · Boss: Boots', title: 'B1 Storm Source', intensity: 2, boss: BOOTS_THE_CAT, bars: [{ 'hihat-closed': HAT_UPBEATS }] },
+  { id: 'boots-1a', group: '6 · Boss: Boots', title: 'B2 Boots & Hats', intensity: 2, boss: BOOTS_THE_CAT, bars: [BOOTS_KICK_HAT] },
+  { id: 'boots-1b', group: '6 · Boss: Boots', title: 'B3 Cats & Hats', intensity: 2, boss: BOOTS_THE_CAT, bars: [BOOTS_SNARE_HAT] },
+  { id: 'boots-1c', group: '6 · Boss: Boots', title: 'B4 Boots & Cats', intensity: 2, boss: BOOTS_THE_CAT, bars: [BOOTS_AND_CATS] },
+  { id: 'boots-2a', group: '6 · Boss: Boots', title: 'B5 Double Boots', intensity: 2, boss: BOOTS_THE_CAT, bars: [BOOTS_AND_CATS, BOOTS_AND_CATS] },
+  { id: 'boots-2b', group: '6 · Boss: Boots', title: 'B6 Kick Pickup', intensity: 3, boss: BOOTS_THE_CAT, bars: [BOOTS_AND_CATS, BOOTS_KICK_PICKUP] },
+  { id: 'boots-2c', group: '6 · Boss: Boots', title: 'B7 Snare Drop', intensity: 3, boss: BOOTS_THE_CAT, bars: [BOOTS_AND_CATS, BOOTS_SNARE_DROP] },
+  { id: 'boots-4a', group: '6 · Boss: Boots', title: 'B8 Boots Climax', intensity: 3, boss: BOOTS_THE_CAT, bars: [BOOTS_AND_CATS, BOOTS_KICK_PICKUP, BOOTS_SNARE_DROP, BOOTS_SNARE_FILL] },
 ]
 
 export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   id: 'level-1-kick-snare',
-  version: '1.5.0',
-  title: 'Level 1 · Kick & Snare (Boss: Claus)',
-  description: 'Master kick and snare patterns, brave the storm clouds, and face Claus the Mouse',
+  version: '1.6.0',
+  title: 'Level 1 · Kick & Snare (Boss: Boots)',
+  description: 'Master kick and snare patterns, brave the storm clouds, and face Boots the Cat',
   mode: 'traversal',
   defaultBpm: 78,
   beatsPerMeasure: 4,
@@ -261,10 +268,12 @@ export const LEVEL_1_KICK_SNARE_SONG: SongChart = {
   sections: buildLevelSections(LEVEL_1_STEPS),
 }
 
-// Level 2: Introduces hi-hat (quarter pulse first, then 8th notes) over kick & snare
+// Level 2: Introduces hi-hat (quarter pulse first, then 8th notes) over kick & snare, then Boss Claus the House Mouse
 const BASIC_QUARTER_HAT = layer({ pattern: BASIC_BEAT, voices: ['kick', 'snare'], hats: 'quarters' })
 const BASIC_EIGHTH_HAT = layer({ pattern: BASIC_BEAT, voices: ['kick', 'snare'], hats: 'eighths' })
 const PUSH_EIGHTH_HAT = layer({ pattern: PUSH_BEAT, voices: ['kick', 'snare'], hats: 'eighths' })
+const DOUBLE_KICK_EIGHTH_HAT = layer({ pattern: DOUBLE_KICK_BEAT, voices: ['kick', 'snare'], hats: 'eighths' })
+const TURNAROUND_EIGHTH_HAT = layer({ pattern: TURNAROUND_BEAT, voices: ['kick', 'snare'], hats: 'eighths' })
 
 const LEVEL_2_STEPS: readonly StepSpec[] = [
   { id: 'l2-1a', group: '1 · Quarter Hat', title: '1a Hat Pulse', intensity: 0, bars: [layer({ pattern: BASIC_BEAT, voices: [], hats: 'quarters' })] },
@@ -276,13 +285,19 @@ const LEVEL_2_STEPS: readonly StepSpec[] = [
   { id: 'l2-3a', group: '3 · Full Groove', title: '3a Two Bars', intensity: 2, bars: [BASIC_EIGHTH_HAT, PUSH_EIGHTH_HAT] },
   { id: 'l2-3b', group: '3 · Full Groove', title: '3b Four Bars', intensity: 3, bars: repeat([BASIC_EIGHTH_HAT, PUSH_EIGHTH_HAT], 2) },
   { id: 'l2-3c', group: '3 · Full Groove', title: '3c Eight Bars', intensity: 3, bars: repeat([BASIC_EIGHTH_HAT, BASIC_EIGHTH_HAT, BASIC_EIGHTH_HAT, PUSH_EIGHTH_HAT], 2) },
+  // Boss: Claus the House Mouse — escalating 1 -> 2 -> 4 bar eighth-note hi-hat call-and-response finale
+  { id: 'claus-1a', group: '4 · Boss: Claus', title: 'B1 House Pulse', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BASIC_EIGHTH_HAT] },
+  { id: 'claus-1b', group: '4 · Boss: Claus', title: 'B2 Push Groove', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [PUSH_EIGHTH_HAT] },
+  { id: 'claus-2a', group: '4 · Boss: Claus', title: 'B3 Double Kick', intensity: 2, boss: CLAUS_THE_MOUSE, bars: [BASIC_EIGHTH_HAT, DOUBLE_KICK_EIGHTH_HAT] },
+  { id: 'claus-2b', group: '4 · Boss: Claus', title: 'B4 House Push', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [BASIC_EIGHTH_HAT, PUSH_EIGHTH_HAT] },
+  { id: 'claus-4a', group: '4 · Boss: Claus', title: 'B5 Claus Climax', intensity: 3, boss: CLAUS_THE_MOUSE, bars: [BASIC_EIGHTH_HAT, DOUBLE_KICK_EIGHTH_HAT, PUSH_EIGHTH_HAT, TURNAROUND_EIGHTH_HAT] },
 ]
 
 export const LEVEL_2_HIHAT_GROOVE_SONG: SongChart = {
   id: 'level-2-hihat',
-  version: '1.1.0',
-  title: 'Level 2 · Hi-Hat Groove',
-  description: 'Layer quarter-note and eighth-note hi-hats over kick and snare grooves',
+  version: '1.2.0',
+  title: 'Level 2 · Hi-Hat Groove (Boss: Claus)',
+  description: 'Layer quarter-note and eighth-note hi-hats over kick and snare, then face Claus the House Mouse',
   mode: 'traversal',
   defaultBpm: 80,
   beatsPerMeasure: 4,

@@ -82,7 +82,7 @@ describe('playtestTelemetry', () => {
       mode: 'traversal',
       bpm: 78,
       timingPreset: 'generous',
-      sectionId: 'claus-1a',
+      sectionId: 'boots-1a',
       sectionIndex: 13,
       sectionTitle: 'B1 4-on-Floor',
       attemptNumber: 1,
@@ -114,7 +114,7 @@ describe('playtestTelemetry', () => {
     expect(rec.rawHits).toHaveLength(1)
     const csv = formatTelemetryCsv(store.getRecords())
     expect(csv).toContain('DrummerA')
-    expect(csv).toContain('claus-1a')
+    expect(csv).toContain('boots-1a')
     expect(JSON.parse(store.exportJson())).toHaveLength(1)
   })
 })

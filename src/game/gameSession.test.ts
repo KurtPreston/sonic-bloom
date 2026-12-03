@@ -91,16 +91,16 @@ describe('GameSession adaptive layer isolation', () => {
 
     session.setMode('traversal')
     session.setTraversalSong('level-1-kick-snare')
-    const clausBootsAndCatsIndex = session
+    const bootsAndCatsIndex = session
       .getSnapshot()
-      .progress.sections.findIndex((s) => s.id === 'claus-1c')
-    expect(clausBootsAndCatsIndex).toBeGreaterThan(0)
+      .progress.sections.findIndex((s) => s.id === 'boots-1c')
+    expect(bootsAndCatsIndex).toBeGreaterThan(0)
 
-    session.jumpToSection(clausBootsAndCatsIndex)
+    session.jumpToSection(bootsAndCatsIndex)
     const beatSec = 60 / session.getSnapshot().bpm
     const startOffset = 0.05 + 4 * beatSec
 
-    // Step across the 1-bar call (beats 0..4) and verify Claus plays boots-and-cats (kick-hat-snare-hat)
+    // Step across the 1-bar call (beats 0..4) and verify Boots plays boots-and-cats (kick-hat-snare-hat)
     for (let beat = 0.1; beat <= 3.9; beat += 0.25) {
       setTime(startOffset + beat * beatSec)
       session.step(0.016)
@@ -116,7 +116,7 @@ describe('GameSession adaptive layer isolation', () => {
       'hihat-closed',
     ])
 
-    // Let two 2-bar boss attempts fail completely and verify Claus enters drum-by-drum layer isolation
+    // Let two 2-bar boss attempts fail completely and verify Boots enters drum-by-drum layer isolation
     setTime(startOffset + 8.1 * beatSec)
     session.step(0.016)
     expect(session.getSnapshot().progress.isolation).toBeNull()

@@ -12,7 +12,7 @@ export type SongSectionKind = 'groove' | 'call-response'
 export type CrescendoIntensity = 0 | 1 | 2 | 3
 
 export interface BossIdentity {
-  readonly id: 'claus'
+  readonly id: 'boots' | 'claus'
   readonly name: string
   readonly subtitle: string
 }

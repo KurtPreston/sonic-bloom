@@ -74,8 +74,8 @@ describe('HeroState', () => {
 })
 
 describe('boss obstacle reveal and phase timing', () => {
-  it('keeps boss obstacles hidden until Claus plays their call beat and reports call/response phase', () => {
-    const twoBarBoss = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-2a')!
+  it('keeps boss obstacles hidden until the boss plays their call beat and reports call/response phase', () => {
+    const twoBarBoss = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'boots-2a')!
     // 2-bar call + 2-bar response = 4 measures (16 beats); response beat 10 maps to call beat 2
     expect(
       isBossObstacleRevealed({
@@ -147,10 +147,10 @@ describe('boss obstacle reveal and phase timing', () => {
     expect(hero.missingStickAlertProgress()).toBeNull()
   })
 
-  it('zooms out camera and backs Claus up to 2 bars / 4 bars for longer boss phrases', () => {
-    const oneBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-1c')!
-    const twoBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-2a')!
-    const fourBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'claus-4a')!
+  it('zooms out camera and backs the boss up to 2 bars / 4 bars for longer boss phrases', () => {
+    const oneBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'boots-1c')!
+    const twoBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'boots-2a')!
+    const fourBar = LEVEL_1_KICK_SNARE_SONG.sections.find((s) => s.id === 'boots-4a')!
 
     const cam1 = computeTraversalCamera({ width: 1280, section: oneBar })
     const cam2 = computeTraversalCamera({ width: 1280, section: twoBar })

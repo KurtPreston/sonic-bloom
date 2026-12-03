@@ -107,15 +107,15 @@ describe('SectionTracker', () => {
       windows: TIMING_WINDOW_PRESETS.generous,
     })
 
-    const clausIndex = LEVEL_1_KICK_SNARE_SONG.sections.findIndex((s) => s.boss?.id === 'claus')
-    expect(clausIndex).toBeGreaterThan(0)
+    const bootsIndex = LEVEL_1_KICK_SNARE_SONG.sections.findIndex((s) => s.boss?.id === 'boots')
+    expect(bootsIndex).toBeGreaterThan(0)
 
-    tracker.jumpToSection(clausIndex)
+    tracker.jumpToSection(bootsIndex)
     const snap = tracker.getSnapshot()
-    expect(snap.sectionIndex).toBe(clausIndex)
+    expect(snap.sectionIndex).toBe(bootsIndex)
     expect(snap.sectionStartBeat).toBe(0)
     expect(snap.attemptNumber).toBe(1)
-    expect(snap.completedSections.length).toBe(clausIndex)
+    expect(snap.completedSections.length).toBe(bootsIndex)
     expect(snap.isolation).toBeNull()
   })
 
@@ -210,7 +210,7 @@ describe('Traversal level progression', () => {
     ])
   })
 
-  it('limits Level 1 core groups to kick and snare, teases hi-hat before Claus, and adds crash in Level 3', () => {
+  it('limits Level 1 core groups to kick and snare, teases hi-hat before Boots, and adds crash in Level 3', () => {
     const l1CoreSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
       (s) => s.group !== '5 · Storm Clouds' && !s.boss,
     )
@@ -225,7 +225,7 @@ describe('Traversal level progression', () => {
     ])
   })
 
-  it('ends Level 1 with Storm Clouds foreshadowing and Claus the Mouse (hat intro + house call-response)', () => {
+  it('ends Level 1 with Storm Clouds foreshadowing and Boots the Cat (hat intro + boots-and-cats call-response)', () => {
     const stormSections = LEVEL_1_KICK_SNARE_SONG.sections.filter(
       (s) => s.group === '5 · Storm Clouds',
     )
@@ -234,19 +234,40 @@ describe('Traversal level progression', () => {
       true,
     )
 
-    const clausSections = LEVEL_1_KICK_SNARE_SONG.sections.filter((s) => s.boss?.id === 'claus')
-    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 1, 2, 2, 2, 4])
-    // Claus opens on upbeat hi-hat, builds boots+hat and cats+hat, then lands on full boots-and-cats
-    expect(new Set(clausSections[0].expectedDrums.map((n) => n.voice))).toEqual(
+    const bootsSections = LEVEL_1_KICK_SNARE_SONG.sections.filter((s) => s.boss?.id === 'boots')
+    expect(bootsSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 1, 1, 2, 2, 2, 4])
+    // Boots opens on upbeat hi-hat, builds boots+hat and cats+hat, then lands on full boots-and-cats
+    expect(new Set(bootsSections[0].expectedDrums.map((n) => n.voice))).toEqual(
       new Set(['hihat-closed']),
     )
-    expect(clausSections[3].id).toBe('claus-1c')
-    expect(new Set(clausSections[3].expectedDrums.map((n) => n.voice))).toEqual(
+    expect(bootsSections[3].id).toBe('boots-1c')
+    expect(new Set(bootsSections[3].expectedDrums.map((n) => n.voice))).toEqual(
       new Set(['kick', 'snare', 'hihat-closed']),
     )
 
+    for (const sec of bootsSections) {
+      expect(sec.kind).toBe('call-response')
+      const bossNotes = sec.expectedDrums.filter((n) => n.role === 'boss')
+      const playerNotes = sec.expectedDrums.filter((n) => n.role === 'player')
+      expect(playerNotes.length).toBe(bossNotes.length)
+      const phraseBeats = sec.phraseMeasures * 4
+      for (let i = 0; i < bossNotes.length; i += 1) {
+        expect(playerNotes[i].voice).toBe(bossNotes[i].voice)
+        expect(playerNotes[i].beat).toBe(bossNotes[i].beat + phraseBeats)
+      }
+    }
+  })
+
+  it('ends Level 2 with Claus the House Mouse (1 -> 2 -> 4 bar eighth-note hi-hat call-response)', () => {
+    const clausSections = LEVEL_2_HIHAT_GROOVE_SONG.sections.filter((s) => s.boss?.id === 'claus')
+    expect(clausSections.map((s) => s.phraseMeasures)).toEqual([1, 1, 2, 2, 4])
+    expect(clausSections[0].boss?.name).toBe('Claus the House Mouse')
+
     for (const sec of clausSections) {
       expect(sec.kind).toBe('call-response')
+      expect(new Set(sec.expectedDrums.map((n) => n.voice))).toEqual(
+        new Set(['kick', 'snare', 'hihat-closed']),
+      )
       const bossNotes = sec.expectedDrums.filter((n) => n.role === 'boss')
       const playerNotes = sec.expectedDrums.filter((n) => n.role === 'player')
       expect(playerNotes.length).toBe(bossNotes.length)
