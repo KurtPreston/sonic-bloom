@@ -69,9 +69,9 @@ pnpm lint && pnpm test && pnpm build
   - Amplify per-drum hit portrayal with bright impact rings, stronger drumhead bounce/glow, and floating voice call tags (`KICK`, `SNARE`, `HAT`) on Claus's call beats.
 - Done when `pnpm lint && pnpm test && pnpm build` passes.
 
-### Phase 5: Boss defeat celebration & end-of-level score summary
+### Phase 5: Boss defeat explosion & end-of-level score summary
 
-- Animate Claus celebrating / tossing sticks with confetti bursts in `src/game/traversal/bossRig.ts` when `progress.songCompleted` is true.
+- Animate Claus the Mouse's cartoon defeat in `src/game/traversal/bossRig.ts` when `progress.songCompleted` is true: a brief shocked/defeated grimace with rig shake, followed by a classic cartoon explosion (starburst flash, smoke clouds, flying drum pieces, and spinning wheels).
 - Create `src/app/LevelCompleteModal.tsx` and wire it into `src/app/JamSandbox.tsx` to display an encouraging level completion card (accuracy %, hits/extras, boss defeated badge, rank, and Next Level / Replay / Keep Grooving buttons) whenever a Traversal level is completed.
 - Done when `pnpm lint && pnpm test && pnpm build` passes.
 
