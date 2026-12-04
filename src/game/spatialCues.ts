@@ -94,8 +94,9 @@ export function renderSpatialKitCues({
 
   const mode = session.getMode()
   const activeRun = session.getActiveRun()
+  const songCompleted = session.tracker.isSongCompleted()
   const usedVoices =
-    mode === 'jam'
+    mode === 'jam' || songCompleted
       ? new Set<DrumVoice>(DRUM_VOICES.map((v) => v.voice))
       : new Set<DrumVoice>(
           activeRun.section.expectedDrums
@@ -137,7 +138,7 @@ export function renderSpatialKitCues({
   }
 
   // Render upcoming converging timing rings and chord links during Traversal/Boss when cues are enabled
-  if (mode !== 'jam' && showCues) {
+  if (mode !== 'jam' && !songCompleted && showCues) {
     const upcoming: { note: ExpectedDrumNote; beatsUntil: number }[] = []
     const prevRun = session.getPreviousRun()
     const candidateRuns = prevRun ? [prevRun, activeRun] : [activeRun]

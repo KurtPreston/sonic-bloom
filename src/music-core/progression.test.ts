@@ -167,6 +167,57 @@ describe('SectionTracker', () => {
     const cleanOutcome = tracker.advance({ rawBeat: cleanRun.endBeat + 0.01, bpm: 80 }).outcome
     expect(cleanOutcome?.status).toBe('passed')
   })
+
+  it('clears obstacles and freezes scoring once the final section is completed', () => {
+    const tracker = new SectionTracker({
+      chart: LEVEL_1_KICK_SNARE_SONG,
+      windows: TIMING_WINDOW_PRESETS.generous,
+    })
+
+    // Jump to the final boss section and pass every player note
+    const finalIndex = LEVEL_1_KICK_SNARE_SONG.sections.length - 1
+    tracker.jumpToSection(finalIndex)
+    const finalRun = tracker.getActiveRun()
+    for (const note of finalRun.section.expectedDrums) {
+      if (note.role === 'boss') {
+        continue
+      }
+      expect(
+        tracker.evaluateHit({
+          voice: note.voice,
+          rawBeat: finalRun.startBeat + note.beat,
+          bpm: 80,
+        })?.grade,
+      ).toBe('perfect')
+    }
+
+    const { outcome } = tracker.advance({ rawBeat: finalRun.endBeat + 0.01, bpm: 80 })
+    expect(outcome?.status).toBe('song-complete')
+    expect(tracker.isSongCompleted()).toBe(true)
+
+    // Victory cruise loop keeps boss metadata for the modal but removes all obstacles
+    const victoryRun = tracker.getActiveRun()
+    expect(victoryRun.section.expectedDrums).toEqual([])
+    expect(victoryRun.section.boss?.name).toBe('Boots the Cat')
+    expect(victoryRun.totalExpected).toBe(0)
+    expect(victoryRun.attemptNumber).toBe(1)
+    expect(tracker.getProjectedNextSection().expectedDrums).toEqual([])
+
+    // Advancing across multiple post-victory loops yields zero misses, zero outcomes, and ignores hits
+    for (let beat = victoryRun.startBeat + 1; beat <= victoryRun.endBeat + 40; beat += 4) {
+      const step = tracker.advance({ rawBeat: beat, bpm: 80 })
+      expect(step.misses).toEqual([])
+      expect(step.heldResults).toEqual([])
+      expect(step.outcome).toBeNull()
+    }
+    expect(
+      tracker.evaluateHit({
+        voice: 'kick',
+        rawBeat: victoryRun.endBeat + 41,
+        bpm: 80,
+      }),
+    ).toBeNull()
+  })
 })
 
 describe('SectionTracker section handover', () => {

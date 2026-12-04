@@ -323,8 +323,10 @@ export function renderTraversalWorld({
     })
   }
 
-  // Draw glowing Section Gate Arch at the end of the active section
-  renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
+  // Draw glowing Section Gate Arch at the end of the active section while still progressing
+  if (!session.tracker.isSongCompleted()) {
+    renderSectionGate({ ctx, activeRun, gateX: beatToX(activeRun.endBeat), groundY, width })
+  }
 
   // Draw cloud-launch gust at Claus's off-screen/peeking hi-hat position before he wheels on screen
   if (cloudOrigin && !activeRun.section.boss) {

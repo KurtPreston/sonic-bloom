@@ -646,9 +646,10 @@ export class GameSession {
       }
     }
 
-    // Schedule boss call audio unless the boss has already been defeated
+    // Schedule boss call audio unless the boss has already been defeated or song is complete
     if (
       this.bossDefeatedAgeSec === null &&
+      !this.tracker.isSongCompleted() &&
       (this.mode === 'boss' || (this.mode === 'traversal' && run.section.boss))
     ) {
       for (const note of run.section.expectedDrums) {

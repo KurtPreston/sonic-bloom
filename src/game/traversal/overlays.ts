@@ -136,7 +136,12 @@ export function renderBossPhaseBanner({
 }): void {
   const activeRun = session.getActiveRun()
   const boss = activeRun.section.boss
-  if (!boss || rawBeat < activeRun.startBeat) {
+  if (
+    !boss ||
+    rawBeat < activeRun.startBeat ||
+    session.bossDefeatedAgeSec !== null ||
+    session.tracker.isSongCompleted()
+  ) {
     return
   }
 

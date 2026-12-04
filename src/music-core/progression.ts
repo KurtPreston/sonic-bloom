@@ -152,6 +152,10 @@ export class SectionTracker {
     return this.previousRun
   }
 
+  isSongCompleted(): boolean {
+    return this.songCompleted
+  }
+
   setChart(chart: SongChart): void {
     this.chart = chart
     this.reset()
@@ -194,6 +198,9 @@ export class SectionTracker {
 
   // Preview which section (including any upcoming isolation or weave-back step) follows activeRun
   getProjectedNextSection(): SongSection {
+    if (this.songCompleted) {
+      return this.activeRun.section
+    }
     const run = this.activeRun
     const remaining = Math.max(0, run.totalExpected - run.hits - run.misses)
     const maxPossibleAcc =
@@ -241,6 +248,11 @@ export class SectionTracker {
     bpm: number
     bypassShadow?: boolean
   }): JudgmentResult | null {
+    // Freeze scoring once the song is complete so post-victory grooving never alters stats
+    if (this.songCompleted) {
+      return null
+    }
+
     // Per-voice hit shadow: hits arriving faster than minBeatSpacing / 2 cannot score a beat
     if (!bypassShadow) {
       const shadowBeats = (this.chart.minBeatSpacing ?? DEFAULT_MIN_BEAT_SPACING) / 2
@@ -341,6 +353,18 @@ export class SectionTracker {
     bpm: number
   }): { misses: JudgmentResult[]; heldResults: JudgmentResult[]; outcome: SectionOutcome | null } {
     if (rawBeat < 0) {
+      return { misses: [], heldResults: [], outcome: null }
+    }
+
+    // During post-victory cruise, keep rolling the chord loop with no misses or outcomes
+    if (this.songCompleted) {
+      while (rawBeat >= this.activeRun.endBeat) {
+        this.previousRun = this.activeRun
+        this.activeRun = this.createVictoryRun({
+          sectionIndex: this.activeRun.sectionIndex,
+          startBeat: this.activeRun.endBeat,
+        })
+      }
       return { misses: [], heldResults: [], outcome: null }
     }
 
@@ -452,6 +476,36 @@ export class SectionTracker {
       extraHits: 0,
       shadowedHits: 0,
       totalExpected,
+    }
+  }
+
+  // Create a free-groove victory loop with the final section's chords and boss metadata but no obstacles
+  private createVictoryRun({
+    sectionIndex,
+    startBeat,
+  }: {
+    sectionIndex: number
+    startBeat: number
+  }): SectionRun {
+    const baseSection = this.chart.sections[sectionIndex]
+    const section: SongSection = {
+      ...baseSection,
+      expectedDrums: [],
+    }
+    return {
+      runId: this.nextRunId++,
+      sectionIndex,
+      section,
+      backingDrums: [],
+      isolation: null,
+      startBeat,
+      endBeat: startBeat + section.totalBeats,
+      attemptNumber: 1,
+      hits: 0,
+      misses: 0,
+      extraHits: 0,
+      shadowedHits: 0,
+      totalExpected: 0,
     }
   }
 
@@ -655,6 +709,7 @@ export class SectionTracker {
       if (isFinalSection) {
         this.songCompleted = true
         this.consecutiveFullFails = 0
+        this.heldHits = []
         const outcome: SectionOutcome = {
           id: this.nextOutcomeId++,
           status: 'song-complete',
@@ -669,11 +724,10 @@ export class SectionTracker {
           triggeredAtBeat: rawBeat,
         }
         this.lastOutcome = outcome
-        // Keep final crescendo looping so the player can ride the victory groove
-        this.activeRun = this.createRun({
+        // Keep final crescendo chords looping with no obstacles so the player can ride the victory groove
+        this.activeRun = this.createVictoryRun({
           sectionIndex: finished.sectionIndex,
           startBeat: finished.endBeat,
-          attemptNumber: finished.attemptNumber + 1,
         })
         return outcome
       }

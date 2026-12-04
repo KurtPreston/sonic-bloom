@@ -149,6 +149,71 @@ describe('GameSession adaptive layer isolation', () => {
     expect(scheduledBossDrumVoices).toEqual([])
   })
 
+  it('keeps stats frozen with zero post-victory misses while waiting on the victory screen', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing } = createSpyBacking()
+    const session = new GameSession({ clock, backing })
+
+    session.setMode('traversal')
+    session.setTraversalSong('level-1-kick-snare')
+    const lastIndex = session.getSnapshot().progress.sections.length - 1
+    session.jumpToSection(lastIndex)
+
+    const beatSec = 60 / session.getSnapshot().bpm
+    const startOffset = 0.05 + 4 * beatSec
+    const finalRun = session.getActiveRun()
+
+    // Perform every player note in the final boss section on time
+    let eventId = 1
+    for (const note of finalRun.section.expectedDrums) {
+      if (note.role === 'boss') {
+        continue
+      }
+      const hitSec = startOffset + (finalRun.startBeat + note.beat) * beatSec
+      setTime(hitSec)
+      session.handlePerformanceEvent({
+        id: eventId++,
+        kind: 'note-on',
+        instrument: 'drums',
+        voice: note.voice,
+        velocity: 0.9,
+        audioTimeSec: hitSec,
+        realTimeMs: hitSec * 1000,
+        receivedAtMs: hitSec * 1000,
+        source: 'keyboard',
+      })
+    }
+
+    // Cross endBeat to trigger victory
+    setTime(startOffset + (finalRun.endBeat + 0.05) * beatSec)
+    session.step(0.016)
+    expect(session.getSnapshot().progress.songCompleted).toBe(true)
+    const statsAtVictory = { ...session.getSnapshot().stats }
+
+    // Sit idle on the victory screen for 2 full loops (64 beats) and also jam a few drum hits
+    for (let beat = finalRun.endBeat + 1; beat <= finalRun.endBeat + 64; beat += 2) {
+      setTime(startOffset + beat * beatSec)
+      session.step(0.016)
+    }
+    const jamSec = startOffset + (finalRun.endBeat + 65) * beatSec
+    setTime(jamSec)
+    session.handlePerformanceEvent({
+      id: eventId++,
+      kind: 'note-on',
+      instrument: 'drums',
+      voice: 'kick',
+      velocity: 0.85,
+      audioTimeSec: jamSec,
+      realTimeMs: jamSec * 1000,
+      receivedAtMs: jamSec * 1000,
+      source: 'keyboard',
+    })
+
+    // Stats remain identical to level completion and no new obstacles spawn
+    expect(session.getSnapshot().stats).toEqual(statsAtVictory)
+    expect(session.getActiveRun().section.expectedDrums).toEqual([])
+  })
+
   it('hit-tests top-down spatial drum kit pads accurately for direct mouse/touch triggering', () => {
     expect(hitTestSpatialKit({ x: 0.39 * 480, y: 0.68 * 150, width: 480, height: 150 })).toBe(
       'snare',
