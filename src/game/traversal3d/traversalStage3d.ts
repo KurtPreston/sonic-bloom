@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { GameSession } from '../gameSession'
+import { BossRig3D } from './bossRig3d'
 import { TraversalCameraRig, type TraversalCameraPreset } from './cameraRig'
 import { CelMaterialCache } from './celMaterial'
 import { WebGLStageEngine } from './engine'
@@ -25,6 +26,7 @@ export class TraversalStage3D {
   private readonly labels: SpriteLabelPool
   private readonly world: TraversalWorld3D
   private readonly obstacles: TraversalObstacles3D
+  private readonly bossRig: BossRig3D
   private readonly hero: Hero3D
   private readonly skyColor = new THREE.Color('#090f20')
   private readonly keyLight: THREE.DirectionalLight
@@ -45,6 +47,7 @@ export class TraversalStage3D {
     this.labels = new SpriteLabelPool(this.scene)
     this.world = new TraversalWorld3D(this.scene, this.materials)
     this.obstacles = new TraversalObstacles3D(this.scene, this.materials)
+    this.bossRig = new BossRig3D(this.scene, this.materials)
     this.hero = new Hero3D(this.scene, this.materials)
   }
 
@@ -71,17 +74,33 @@ export class TraversalStage3D {
     this.skyColor.setRGB(r, g, b)
     this.keyLight.intensity = 1.35 + energy * 0.35
 
+    // Auto-tilt into a cinematic 3/4 angle during boss entrance or victory cruise when in Side view
+    let effectivePreset = cameraPreset
+    if (cameraPreset === 'side') {
+      const isBossEntrance =
+        Boolean(activeRun.section.boss) &&
+        activeRun.attemptNumber === 1 &&
+        rawBeat >= activeRun.startBeat &&
+        rawBeat < activeRun.startBeat + 2.5
+      const isVictoryCruise =
+        session.bossDefeatedAgeSec !== null || session.tracker.isSongCompleted()
+      if (isBossEntrance || isVictoryCruise) {
+        effectivePreset = 'angled'
+      }
+    }
+
     const cam = this.cameraRig.step({
       width,
       height,
       section: activeRun.section,
-      preset: cameraPreset,
+      preset: effectivePreset,
       dtSec,
     })
 
     const halfSpan = cam.visibleBeatsWidth * 0.65 + 2.5
     const minVisibleBeat = rawBeat + cam.heroOffsetX - halfSpan
     const maxVisibleBeat = rawBeat + cam.heroOffsetX + halfSpan
+    const visibleRightEdgeX = cam.heroOffsetX + cam.visibleBeatsWidth * 0.52
 
     const slices: SectionDrawSlice3D[] = []
     if (prevRun && prevRun.endBeat >= minVisibleBeat) {
@@ -117,12 +136,20 @@ export class TraversalStage3D {
       labels: this.labels,
     })
 
+    const cloudOrigin = this.bossRig.update({
+      session,
+      rawBeat,
+      visibleRightEdgeX,
+      leadBeats: cam.bossLeadBeats,
+      labels: this.labels,
+    })
+
     this.obstacles.update({
       session,
       rawBeat,
       minVisibleBeat,
       maxVisibleBeat,
-      cloudOrigin: null,
+      cloudOrigin,
       labels: this.labels,
     })
 
@@ -155,6 +182,7 @@ export class TraversalStage3D {
   dispose(): void {
     this.world.dispose()
     this.obstacles.dispose()
+    this.bossRig.dispose()
     this.hero.dispose()
     this.labels.dispose()
     this.materials.dispose()

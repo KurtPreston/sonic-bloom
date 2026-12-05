@@ -23,6 +23,7 @@ import {
   type TransportPosition,
 } from '../music-core'
 import { HeroState } from './traversal/heroState'
+import { getBossCallResponsePhase, type BossCallPhase } from './traversal/encounters'
 
 export type ExperienceMode = 'jam' | 'traversal' | 'boss' | 'synth' | 'studio'
 
@@ -64,6 +65,13 @@ export interface OutcomeBannerState {
   readonly durationSec: number
 }
 
+export interface BossPhaseSnapshot {
+  readonly bossName: string
+  readonly phase: BossCallPhase
+  readonly barInPhase: number
+  readonly phaseBars: number
+}
+
 export interface GameSessionSnapshot {
   readonly mode: ExperienceMode
   readonly songId: string
@@ -75,6 +83,8 @@ export interface GameSessionSnapshot {
   readonly position: TransportPosition
   readonly stats: PerformanceStats
   readonly progress: SectionProgressSnapshot
+  readonly outcomeBanner: OutcomeBannerState | null
+  readonly bossPhase: BossPhaseSnapshot | null
   readonly showSpatialCues: boolean
   readonly chordsEnabled: boolean
   readonly clickEnabled: boolean
@@ -319,6 +329,31 @@ export class GameSession {
 
   getSnapshot(): GameSessionSnapshot {
     const audioNow = this.clock.now().audioTimeSec
+    const position = this.transport.getPosition(audioNow)
+    const activeRun = this.tracker.getActiveRun()
+    const boss = activeRun.section.boss
+    let bossPhase: BossPhaseSnapshot | null = null
+    if (
+      boss &&
+      position.rawBeat >= activeRun.startBeat &&
+      this.bossDefeatedAgeSec === null &&
+      !this.tracker.isSongCompleted()
+    ) {
+      const info = getBossCallResponsePhase({
+        section: activeRun.section,
+        startBeat: activeRun.startBeat,
+        rawBeat: position.rawBeat,
+      })
+      if (info) {
+        bossPhase = {
+          bossName: boss.name,
+          phase: info.phase,
+          barInPhase: info.barInPhase,
+          phaseBars: info.phaseBars,
+        }
+      }
+    }
+
     return {
       mode: this.mode,
       songId: this.song.id,
@@ -327,9 +362,11 @@ export class GameSession {
       policy: this.policy,
       running: this.transport.isRunning(),
       paused: this.transport.isPaused(),
-      position: this.transport.getPosition(audioNow),
+      position,
       stats: this.stats,
       progress: this.tracker.getSnapshot(),
+      outcomeBanner: this.outcomeBanner ? { ...this.outcomeBanner } : null,
+      bossPhase,
       showSpatialCues: this.showSpatialCues,
       chordsEnabled: this.backing.isChordsEnabled(),
       clickEnabled: this.backing.isClickEnabled(),

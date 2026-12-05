@@ -1,4 +1,4 @@
-import type { GameSessionSnapshot } from '../game'
+import type { GameSessionSnapshot, TraversalCameraPreset } from '../game'
 import {
   TRAVERSAL_SONGS,
   computeAccuracyPercent,
@@ -9,6 +9,8 @@ import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
+  readonly cameraPreset: TraversalCameraPreset
+  readonly onCameraPresetChange: (preset: TraversalCameraPreset) => void
   readonly onPlayOrRestart: () => void
   readonly onPause: () => void
   readonly onResume: () => void
@@ -26,6 +28,8 @@ export interface GameHudProps {
 // Floating gameplay HUD with song progress bar, Pass/Retry status, and live tuning controls
 export function GameHud({
   snapshot,
+  cameraPreset,
+  onCameraPresetChange,
   onPlayOrRestart,
   onPause,
   onResume,
@@ -197,6 +201,20 @@ export function GameHud({
               >
                 Click
               </button>
+              {snapshot.mode === 'traversal' && (
+                <select
+                  aria-label="Camera angle"
+                  className="hud-camera-select"
+                  value={cameraPreset}
+                  onChange={(e) => {
+                    onCameraPresetChange(e.target.value as TraversalCameraPreset)
+                  }}
+                >
+                  <option value="side">Cam: Side</option>
+                  <option value="angled">Cam: 3/4</option>
+                  <option value="overhead">Cam: Overhead</option>
+                </select>
+              )}
             </div>
           </div>
 

@@ -1,3 +1,4 @@
+export { BossRig3D } from './bossRig3d'
 export {
   TraversalCameraRig,
   computeCameraPresetPose,

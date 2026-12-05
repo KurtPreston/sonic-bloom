@@ -22,6 +22,7 @@ import { StudioView } from './studio/StudioView'
 import { useStudioSong } from './studio/useStudioSong'
 import { SynthLabPanel } from './SynthLabPanel'
 import { TelemetryDrawer } from './TelemetryDrawer'
+import { TraversalBanners } from './TraversalBanners'
 
 // One-octave C4-C5 on-screen piano keys for quick playtesting without hardware
 const ONSCREEN_PIANO_KEYS = [
@@ -49,6 +50,7 @@ export function JamSandbox() {
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [webglFailed, setWebglFailed] = useState(false)
+  const [cameraPreset, setCameraPreset] = useState<TraversalCameraPreset>('side')
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -538,6 +540,11 @@ export function JamSandbox() {
       {/* Gameplay HUD for Traversal and Boss Echo */}
       <GameHud
         snapshot={gameSnapshot}
+        cameraPreset={cameraPreset}
+        onCameraPresetChange={(preset) => {
+          cameraPresetRef.current = preset
+          setCameraPreset(preset)
+        }}
         onPlayOrRestart={() => {
           void handleUnlockAudio().then(() => {
             runtime.game.restart()
@@ -622,11 +629,14 @@ export function JamSandbox() {
         <>
           <div className="stage-viewport">
             {useThreeTraversal ? (
-              <canvas
-                key="traversal-webgl"
-                ref={webglCanvasRef}
-                className="stage-canvas"
-              />
+              <>
+                <canvas
+                  key="traversal-webgl"
+                  ref={webglCanvasRef}
+                  className="stage-canvas"
+                />
+                <TraversalBanners snapshot={gameSnapshot} />
+              </>
             ) : (
               <canvas
                 key="stage-2d"
