@@ -1617,6 +1617,45 @@ body,
   border-radius: 5px;
 }
 
+.studio-tablet-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.studio-tablet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(13, 21, 38, 0.96);
+  border-bottom: 1px solid rgba(148, 178, 224, 0.2);
+}
+
+.studio-tablet-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.studio-tablet-drawer-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -16px -16px;
+}
+
+.studio-tablet-editor-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -16px -16px;
+}
+
 @media (max-width: 720px) {
   .pad-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
