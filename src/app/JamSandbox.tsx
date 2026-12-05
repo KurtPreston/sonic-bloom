@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  TraversalStage3D,
   hitTestSpatialKit,
   type ExperienceMode,
   type GameSessionSnapshot,
+  type TraversalCameraPreset,
 } from '../game'
 import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
@@ -41,8 +43,12 @@ const ONSCREEN_PIANO_KEYS = [
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const traversal3dRef = useRef<TraversalStage3D | null>(null)
+  const cameraPresetRef = useRef<TraversalCameraPreset>('side')
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [webglFailed, setWebglFailed] = useState(false)
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -309,6 +315,8 @@ export function JamSandbox() {
     const frame: FrameContext = {
       runtime,
       canvasRef,
+      traversal3dRef,
+      cameraPresetRef,
       kitCanvasRef,
       previewCanvasRef,
       sizeTracker,
@@ -396,6 +404,30 @@ export function JamSandbox() {
       runtime.stop()
     }
   }, [runtime])
+
+  // Mount and dispose the Three.js WebGL stage whenever Traversal mode is active
+  const useThreeTraversal = gameSnapshot.mode === 'traversal' && !webglFailed
+  useEffect(() => {
+    if (!useThreeTraversal) {
+      return
+    }
+    const canvas = webglCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    try {
+      const stage = new TraversalStage3D(canvas)
+      traversal3dRef.current = stage
+      return () => {
+        traversal3dRef.current = null
+        stage.dispose()
+      }
+    } catch {
+      traversal3dRef.current = null
+      setWebglFailed(true)
+      return
+    }
+  }, [useThreeTraversal])
 
   const midiBadge =
     midiState.status === 'ready'
@@ -589,7 +621,19 @@ export function JamSandbox() {
       ) : (
         <>
           <div className="stage-viewport">
-            <canvas ref={canvasRef} className="stage-canvas" />
+            {useThreeTraversal ? (
+              <canvas
+                key="traversal-webgl"
+                ref={webglCanvasRef}
+                className="stage-canvas"
+              />
+            ) : (
+              <canvas
+                key="stage-2d"
+                ref={canvasRef}
+                className="stage-canvas"
+              />
+            )}
 
             {/* Floating interactive Synth Rack in Synth Lab mode */}
             {gameSnapshot.mode === 'synth' && (

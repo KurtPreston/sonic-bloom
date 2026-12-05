@@ -4,6 +4,8 @@ import {
   renderSpatialKitCues,
   renderTraversalWorld,
   type GameSessionSnapshot,
+  type TraversalCameraPreset,
+  type TraversalStage3D,
 } from '../game'
 import { renderAvSynthStage } from '../synth'
 import { renderSongSynthStage } from '../song'
@@ -16,6 +18,8 @@ import type { JamRuntime } from './jamRuntime'
 export interface FrameContext {
   readonly runtime: JamRuntime
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
+  readonly traversal3dRef: RefObject<TraversalStage3D | null>
+  readonly cameraPresetRef: RefObject<TraversalCameraPreset>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly previewCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly sizeTracker: CanvasSizeTracker
@@ -76,66 +80,83 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
     }
   }
 
-  const canvas = canvasRef.current
-  if (canvas) {
-    const { width, height, dpr } = frame.sizeTracker.syncCanvas(canvas)
-    const ctx = canvas.getContext('2d')
-    if (ctx) {
-      ctx.save()
-      ctx.scale(dpr, dpr)
-      if (activeMode === 'jam') {
-        renderStage({
-          ctx,
-          width,
-          height,
-          state: runtime.stage,
-        })
-      } else if (activeMode === 'synth') {
-        const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
-        renderAvSynthStage({
-          ctx,
-          width,
-          height,
-          state: runtime.avSynthVisual,
-          patch: runtime.avSynth.getPatch(),
-          timeSec: runtime.clock.now().audioTimeSec,
-          bpm: runtime.avSynth.getBpm(),
-          waveformSamples: hasScope ? scopeBuffer : undefined,
-        })
-      } else {
-        const rawBeat = runtime.game.transport.getRawBeat(
-          runtime.clock.now().audioTimeSec,
-        )
-        if (activeMode === 'traversal') {
-          renderTraversalWorld({
+  // Render Traversal through the cel-shaded Three.js WebGL stage when active
+  const traversal3d = frame.traversal3dRef.current
+  if (activeMode === 'traversal' && traversal3d) {
+    const rawBeat = runtime.game.transport.getRawBeat(runtime.clock.now().audioTimeSec)
+    const synthLayers = runtime.game.isCustomSongActive()
+      ? runtime.songPlayback.visuals.getLayers()
+      : []
+    const customSynthEnergy = synthLayers.reduce((sum, layer) => sum + layer.state.energy, 0)
+    traversal3d.render({
+      session: runtime.game,
+      rawBeat,
+      dtSec,
+      cameraPreset: frame.cameraPresetRef.current,
+      customSynthEnergy,
+    })
+  } else {
+    const canvas = canvasRef.current
+    if (canvas) {
+      const { width, height, dpr } = frame.sizeTracker.syncCanvas(canvas)
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.save()
+        ctx.scale(dpr, dpr)
+        if (activeMode === 'jam') {
+          renderStage({
             ctx,
             width,
             height,
-            session: runtime.game,
-            rawBeat,
-            backdrop: runtime.game.isCustomSongActive()
-              ? (backdropCtx) =>
-                  renderSongSynthStage({
-                    ctx: backdropCtx,
-                    width,
-                    height,
-                    layers: runtime.songPlayback.visuals.getLayers(),
-                    timeSec: audioNowSec,
-                    bpm: runtime.game.transport.getBpm(),
-                  })
-              : undefined,
+            state: runtime.stage,
+          })
+        } else if (activeMode === 'synth') {
+          const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
+          renderAvSynthStage({
+            ctx,
+            width,
+            height,
+            state: runtime.avSynthVisual,
+            patch: runtime.avSynth.getPatch(),
+            timeSec: runtime.clock.now().audioTimeSec,
+            bpm: runtime.avSynth.getBpm(),
+            waveformSamples: hasScope ? scopeBuffer : undefined,
           })
         } else {
-          renderBossArena({
-            ctx,
-            width,
-            height,
-            session: runtime.game,
-            rawBeat,
-          })
+          const rawBeat = runtime.game.transport.getRawBeat(
+            runtime.clock.now().audioTimeSec,
+          )
+          if (activeMode === 'traversal') {
+            renderTraversalWorld({
+              ctx,
+              width,
+              height,
+              session: runtime.game,
+              rawBeat,
+              backdrop: runtime.game.isCustomSongActive()
+                ? (backdropCtx) =>
+                    renderSongSynthStage({
+                      ctx: backdropCtx,
+                      width,
+                      height,
+                      layers: runtime.songPlayback.visuals.getLayers(),
+                      timeSec: audioNowSec,
+                      bpm: runtime.game.transport.getBpm(),
+                    })
+                : undefined,
+            })
+          } else {
+            renderBossArena({
+              ctx,
+              width,
+              height,
+              session: runtime.game,
+              rawBeat,
+            })
+          }
         }
+        ctx.restore()
       }
-      ctx.restore()
     }
   }
 
