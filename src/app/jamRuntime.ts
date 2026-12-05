@@ -22,6 +22,7 @@ import {
   type AvSynthPatch,
 } from '../synth'
 import {
+  LevelPreview,
   SongPlaybackEngine,
   compileSongToChart,
   type SongProject,
@@ -36,6 +37,7 @@ export class JamRuntime {
   readonly piano: WebAudioPianoEngine
   readonly avSynth: WebAudioAvSynthEngine
   readonly songPlayback: SongPlaybackEngine
+  readonly levelPreview: LevelPreview
   readonly backing: WebAudioBackingEngine
   readonly game: GameSession
   readonly midi: WebMidiAdapter
@@ -56,6 +58,7 @@ export class JamRuntime {
       clock: this.clock,
       drums: this.drums,
     })
+    this.levelPreview = new LevelPreview({ clock: this.clock })
     this.backing = new WebAudioBackingEngine(this.clock)
     this.game = new GameSession({
       clock: this.clock,

@@ -1096,6 +1096,13 @@ body,
   overflow-y: auto;
 }
 
+.studio-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #050914;
+}
+
 .studio-dock-empty {
   margin: auto;
   padding: 16px;

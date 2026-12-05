@@ -132,4 +132,6 @@ behaves identically and validation passes.
 
 ## Obstacles
 
+- When Studio is idle, the Game Preview panel shows only the synth stage instead of the level at the playhead. Rendering a paused level needs a session seek that doesn't exist yet; the level appears as soon as playback starts.
+
 ## Found bugs

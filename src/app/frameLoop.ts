@@ -7,6 +7,7 @@ import {
 } from '../game'
 import { renderAvSynthStage } from '../synth'
 import { renderSongSynthStage } from '../song'
+import { stepAndRenderStudioPreview } from './studioPreviewFrame'
 import { renderStage } from '../visual'
 import type { JamRuntime } from './jamRuntime'
 
@@ -15,6 +16,7 @@ export interface FrameContext {
   readonly runtime: JamRuntime
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
+  readonly previewCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly setStudioPlayheadMeasure: (measure: number | null) => void
   readonly setGameSnapshot: (snapshot: GameSessionSnapshot) => void
   readonly scopeBuffer: Float32Array<ArrayBuffer>
@@ -35,13 +37,14 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       dtSec,
       patch: runtime.avSynth.getPatch(),
     })
-  } else if (activeMode === 'studio' && runtime.songPlayback.isAuditioning()) {
-    const audition = runtime.songPlayback.stepAudition()
+  } else if (activeMode === 'studio') {
+    const audition = runtime.songPlayback.isAuditioning() ? runtime.songPlayback.stepAudition() : null
     frame.hudSyncAccumulator += dtSec
-    if (frame.hudSyncAccumulator >= 0.06) {
+    if (audition && frame.hudSyncAccumulator >= 0.06) {
       frame.hudSyncAccumulator = 0
       setStudioPlayheadMeasure(audition.currentMeasure)
     }
+    stepAndRenderStudioPreview({ runtime, canvas: frame.previewCanvasRef.current, audition, dtSec })
   }
 
   // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders

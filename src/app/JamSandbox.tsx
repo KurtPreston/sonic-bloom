@@ -43,6 +43,7 @@ const ONSCREEN_PIANO_KEYS = [
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -310,6 +311,7 @@ export function JamSandbox() {
       runtime,
       canvasRef,
       kitCanvasRef,
+      previewCanvasRef,
       setStudioPlayheadMeasure,
       setGameSnapshot,
       scopeBuffer: new Float32Array(256),
@@ -581,6 +583,7 @@ export function JamSandbox() {
             onToggleAudition={handleToggleStudioAudition}
             onSeekMeasure={handleSeekStudioMeasure}
             onPlayAsLevel={handlePlayStudioAsLevel}
+            previewPanel={<canvas ref={previewCanvasRef} className="studio-preview-canvas" />}
           />
         </div>
       ) : (

@@ -26,10 +26,15 @@ export interface AuditionClipTarget {
   readonly lengthMeasures?: number
 }
 
+export type StudioAuditionKind = 'arrangement' | 'placed-clip' | 'library-clip'
+
 export interface StudioAuditionState {
   readonly playing: boolean
   readonly currentBeat: number
   readonly currentMeasure: number
+  readonly kind: StudioAuditionKind
+  // Looped arrangement measures for a placed clip; null otherwise
+  readonly region: { readonly startMeasure: number; readonly lengthMeasures: number } | null
 }
 
 export interface TraversalScheduleParams {
@@ -289,7 +294,7 @@ export class SongPlaybackEngine {
   // Advance Studio audition lookahead scheduling and return the live playhead position
   stepAudition(): StudioAuditionState {
     if (!this.auditioning || !this.project || !this.compiled) {
-      return { playing: false, currentBeat: 0, currentMeasure: 0 }
+      return { playing: false, currentBeat: 0, currentMeasure: 0, kind: 'arrangement', region: null }
     }
 
     const beatsPerMeasure = this.compiled.beatsPerMeasure
@@ -408,6 +413,10 @@ export class SongPlaybackEngine {
       playing: true,
       currentBeat,
       currentMeasure: currentBeat / beatsPerMeasure,
+      kind: isStandaloneClip ? 'library-clip' : isPlacedClip ? 'placed-clip' : 'arrangement',
+      region: isPlacedClip
+        ? { startMeasure: loopStartBeat / beatsPerMeasure, lengthMeasures: loopLengthBeats / beatsPerMeasure }
+        : null,
     }
   }
 
