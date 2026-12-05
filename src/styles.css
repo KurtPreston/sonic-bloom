@@ -1052,6 +1052,532 @@ body,
   color: #7dd3fc;
 }
 
+/* Song Studio (/studio) DAW layout */
+.studio-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: #0b1120;
+  color: #e2e8f0;
+  overflow: hidden;
+}
+
+.studio-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: rgba(15, 23, 42, 0.95);
+  border-bottom: 1px solid rgba(148, 178, 224, 0.2);
+}
+
+.studio-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.studio-subview-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.studio-input,
+.studio-select {
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 178, 224, 0.28);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+.studio-title-input {
+  width: 150px;
+  font-weight: 700;
+}
+
+.studio-song-picker {
+  max-width: 190px;
+  font-weight: 600;
+}
+
+.studio-readonly-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  font-size: 0.76rem;
+  color: #fde68a;
+  background: rgba(120, 53, 15, 0.35);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.4);
+}
+
+.studio-badge-warn {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+
+.btn-danger {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.studio-rack-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.studio-bpm-input {
+  width: 60px;
+}
+
+.studio-inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.btn-xs {
+  padding: 2px 7px;
+  font-size: 0.72rem;
+}
+
+.btn-play-level {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: rgba(52, 211, 153, 0.7);
+  color: #ecfdf5;
+  font-weight: 700;
+}
+
+.studio-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-browser {
+  width: 220px;
+  flex: 0 0 220px;
+  padding: 10px;
+  border-right: 1px solid rgba(148, 178, 224, 0.18);
+  background: rgba(10, 16, 30, 0.94);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-browser-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.82rem;
+}
+
+.studio-browser-new {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.studio-browser-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.studio-browser-section h4 {
+  margin: 4px 0 2px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.studio-browser-clip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 178, 224, 0.18);
+  border-left-width: 4px;
+  background: rgba(20, 30, 52, 0.72);
+  color: #e2e8f0;
+  font-size: 0.75rem;
+  cursor: grab;
+  text-align: left;
+}
+
+.studio-browser-clip.armed {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.studio-muted {
+  font-size: 0.72rem;
+  color: #8ba3c7;
+}
+
+.studio-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+.studio-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.studio-arrangement {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.studio-inspector-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(19, 30, 54, 0.92);
+  border-bottom: 1px solid rgba(148, 178, 224, 0.18);
+}
+
+.studio-timeline-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.studio-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-lane-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid rgba(148, 178, 224, 0.14);
+  min-height: 44px;
+}
+
+.studio-ruler-row {
+  min-height: 28px;
+  background: rgba(15, 23, 42, 0.95);
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.studio-controller-row {
+  min-height: 30px;
+  background: rgba(9, 14, 28, 0.6);
+}
+
+.studio-lane-header {
+  width: 170px;
+  flex: 0 0 170px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  background: rgba(13, 21, 38, 0.96);
+  border-right: 1px solid rgba(148, 178, 224, 0.2);
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+
+.studio-lane-title-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.studio-lane-role {
+  font-size: 0.68rem;
+  color: #8ba3c7;
+}
+
+.studio-lane-grid {
+  position: relative;
+  flex: 0 0 auto;
+  background-image: linear-gradient(
+    to right,
+    rgba(148, 178, 224, 0.12) 1px,
+    transparent 1px
+  );
+  background-size: 64px 100%;
+}
+
+.studio-ruler-cell {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 5px 6px;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  border-left: 1px solid rgba(148, 178, 224, 0.2);
+}
+
+.studio-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.studio-block {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 178, 224, 0.45);
+  padding: 3px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+  color: #f8fafc;
+  font-size: 0.73rem;
+  cursor: pointer;
+}
+
+.studio-block.selected {
+  box-shadow: 0 0 0 2px #38bdf8;
+  z-index: 2;
+}
+
+.studio-phase-block {
+  background: rgba(59, 130, 246, 0.24);
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+.studio-phase-block.boss {
+  background: rgba(168, 85, 247, 0.28);
+  border-color: rgba(192, 132, 252, 0.8);
+}
+
+.studio-ctrl-block {
+  background: rgba(250, 204, 21, 0.18);
+  font-size: 0.68rem;
+}
+
+.studio-block-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.studio-block-sub {
+  font-size: 0.66rem;
+  color: #cbd5e1;
+  flex-shrink: 0;
+}
+
+.studio-clip-mini-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.studio-clip-mini-actions button {
+  padding: 1px 4px;
+  font-size: 0.66rem;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+/* Rack View */
+.studio-rack {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.studio-rack-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.studio-rack-header h3 {
+  margin: 0 0 4px;
+}
+
+.studio-rack-header p {
+  margin: 0;
+}
+
+.studio-rack-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.studio-rack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.studio-rack-card {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 178, 224, 0.2);
+  border-top: 3px solid #38bdf8;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studio-rack-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-name-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.studio-rack-synth-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-rack-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+/* Clip Editor */
+.studio-clip-editor {
+  flex: 0 0 auto;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  background: rgba(12, 19, 36, 0.98);
+  border-top: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-clip-editor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.studio-clip-editor-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-step-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.studio-step-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-step-label {
+  width: 60px;
+  flex: 0 0 60px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #94a3b8;
+  text-align: right;
+}
+
+.studio-step-cells {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+}
+
+.studio-step-cell {
+  flex: 1;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 178, 224, 0.16);
+  background: rgba(30, 41, 59, 0.55);
+  cursor: pointer;
+}
+
+.studio-step-cell.beat-start {
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.studio-step-cell.bar-start {
+  border-left-color: rgba(148, 178, 224, 0.55);
+}
+
+.studio-ctrl-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.studio-ctrl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: #cbd5e1;
+}
+
 @media (max-width: 720px) {
   .pad-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));

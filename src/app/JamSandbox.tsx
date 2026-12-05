@@ -14,12 +14,26 @@ import {
 } from '../music-core'
 import { renderStage } from '../visual'
 import { renderAvSynthStage, type AvSynthPatch } from '../synth'
+import {
+  createBlankUserSong,
+  deleteUserSong,
+  duplicateSongAsUserCopy,
+  isRepoSong,
+  listStudioSongEntries,
+  loadActiveStudioSongId,
+  loadUserSongs,
+  saveActiveStudioSongId,
+  saveUserSong,
+  type AuditionClipTarget,
+  type SongProject,
+} from '../song'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { ControlDrawer } from './ControlDrawer'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
 import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
+import { StudioView } from './studio/StudioView'
 import { SynthLabPanel } from './SynthLabPanel'
 import { TelemetryDrawer } from './TelemetryDrawer'
 
@@ -66,6 +80,21 @@ export function JamSandbox() {
   )
   const [avSynthBpm, setAvSynthBpm] = useState<number>(() =>
     runtime.avSynth.getBpm(),
+  )
+  const [userSongs, setUserSongs] = useState<SongProject[]>(() => loadUserSongs())
+  const [studioProject, setStudioProject] = useState<SongProject>(() => {
+    const entries = listStudioSongEntries(loadUserSongs())
+    const activeId = loadActiveStudioSongId()
+    const found =
+      entries.find((entry) => entry.project.id === activeId)?.project ??
+      entries[0].project
+    runtime.songPlayback.setProject(found)
+    return found
+  })
+  const [studioUnsaved, setStudioUnsaved] = useState(false)
+  const [studioAuditioning, setStudioAuditioning] = useState(false)
+  const [studioPlayheadMeasure, setStudioPlayheadMeasure] = useState<number | null>(
+    null,
   )
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
@@ -119,7 +148,11 @@ export function JamSandbox() {
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
           return
         }
-        if (runtime.game.getMode() === 'jam') {
+        if (
+          runtime.game.getMode() === 'jam' ||
+          runtime.game.getMode() === 'synth' ||
+          runtime.game.getMode() === 'studio'
+        ) {
           return
         }
         if (runtime.game.transport.isPaused()) {
@@ -207,6 +240,10 @@ export function JamSandbox() {
   const handleModeChange = (mode: ExperienceMode) => {
     runtime.game.setMode(mode)
     runtime.syncInputMode(mode)
+    if (mode !== 'studio') {
+      setStudioAuditioning(false)
+      setStudioPlayheadMeasure(null)
+    }
     if (mode === 'synth') {
       setDockMode('piano')
     }
@@ -216,6 +253,112 @@ export function JamSandbox() {
       songId: mode === 'traversal' ? snapshot.songId : undefined,
     })
     setGameSnapshot(snapshot)
+  }
+
+  const studioEntries = listStudioSongEntries(userSongs)
+
+  const selectStudioSong = (songId: string) => {
+    const entry = studioEntries.find((item) => item.project.id === songId)
+    if (!entry) {
+      return
+    }
+    runtime.songPlayback.stopAudition()
+    setStudioAuditioning(false)
+    setStudioPlayheadMeasure(null)
+    setStudioProject(entry.project)
+    runtime.songPlayback.setProject(entry.project)
+    saveActiveStudioSongId(entry.project.id)
+    setStudioUnsaved(false)
+  }
+
+  const handleStudioProjectChange = (next: SongProject) => {
+    if (isRepoSong(next.id)) {
+      return
+    }
+    setStudioProject(next)
+    runtime.songPlayback.setProject(next)
+    setStudioUnsaved(true)
+  }
+
+  const handleSaveStudioSong = () => {
+    if (isRepoSong(studioProject.id)) {
+      return
+    }
+    const nextUserSongs = saveUserSong(studioProject)
+    setUserSongs(nextUserSongs)
+    saveActiveStudioSongId(studioProject.id)
+    setStudioUnsaved(false)
+  }
+
+  const handleNewStudioSong = () => {
+    const created = createBlankUserSong(userSongs.length + 1)
+    const nextUserSongs = saveUserSong(created)
+    setUserSongs(nextUserSongs)
+    runtime.songPlayback.stopAudition()
+    setStudioAuditioning(false)
+    setStudioPlayheadMeasure(null)
+    setStudioProject(created)
+    runtime.songPlayback.setProject(created)
+    saveActiveStudioSongId(created.id)
+    setStudioUnsaved(false)
+  }
+
+  const handleCopyStudioSong = () => {
+    const copy = duplicateSongAsUserCopy(studioProject)
+    const nextUserSongs = saveUserSong(copy)
+    setUserSongs(nextUserSongs)
+    runtime.songPlayback.stopAudition()
+    setStudioAuditioning(false)
+    setStudioPlayheadMeasure(null)
+    setStudioProject(copy)
+    runtime.songPlayback.setProject(copy)
+    saveActiveStudioSongId(copy.id)
+    setStudioUnsaved(false)
+  }
+
+  const handleDeleteStudioSong = () => {
+    if (isRepoSong(studioProject.id)) {
+      return
+    }
+    const nextUserSongs = deleteUserSong(studioProject.id)
+    setUserSongs(nextUserSongs)
+    const nextEntries = listStudioSongEntries(nextUserSongs)
+    const fallback = nextEntries[0].project
+    runtime.songPlayback.stopAudition()
+    setStudioAuditioning(false)
+    setStudioPlayheadMeasure(null)
+    setStudioProject(fallback)
+    runtime.songPlayback.setProject(fallback)
+    saveActiveStudioSongId(fallback.id)
+    setStudioUnsaved(false)
+  }
+
+  const handleToggleStudioAudition = (target: AuditionClipTarget | null) => {
+    if (runtime.songPlayback.isAuditioning()) {
+      runtime.songPlayback.stopAudition()
+      setStudioAuditioning(false)
+      setStudioPlayheadMeasure(null)
+      return
+    }
+    void handleUnlockAudio().then(() => {
+      runtime.songPlayback.setProject(studioProject)
+      runtime.songPlayback.startAudition(target)
+      setStudioAuditioning(true)
+      setStudioPlayheadMeasure(target?.startMeasure ?? 0)
+    })
+  }
+
+  const handlePlayStudioAsLevel = () => {
+    setStudioAuditioning(false)
+    setStudioPlayheadMeasure(null)
+    runtime.loadStudioProjectIntoTraversal(studioProject)
+    const snapshot = runtime.game.getSnapshot()
+    document.title = `Sonic Bloom — ${studioProject.title}`
+    setGameSnapshot(snapshot)
+    void handleUnlockAudio().then(() => {
+      runtime.game.restart()
+      syncGameSnapshot()
+    })
   }
 
   const handleSongChange = (songId: string) => {
@@ -283,6 +426,13 @@ export function JamSandbox() {
           dtSec,
           patch: runtime.avSynth.getPatch(),
         })
+      } else if (activeMode === 'studio' && runtime.songPlayback.isAuditioning()) {
+        const audition = runtime.songPlayback.stepAudition()
+        hudSyncAccumulator += dtSec
+        if (hudSyncAccumulator >= 0.06) {
+          hudSyncAccumulator = 0
+          setStudioPlayheadMeasure(audition.currentMeasure)
+        }
       }
 
       // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
@@ -290,7 +440,8 @@ export function JamSandbox() {
       if (
         hudSyncAccumulator >= 0.08 &&
         activeMode !== 'jam' &&
-        activeMode !== 'synth'
+        activeMode !== 'synth' &&
+        activeMode !== 'studio'
       ) {
         hudSyncAccumulator = 0
         setGameSnapshot(runtime.game.getSnapshot())
@@ -479,6 +630,7 @@ export function JamSandbox() {
               [
                 ['jam', 'Jam'],
                 ['synth', 'Synth Lab'],
+                ['studio', 'Studio'],
                 ['traversal', 'Traversal'],
                 ['boss', 'Boss Echo'],
               ] as const
@@ -618,41 +770,61 @@ export function JamSandbox() {
         }}
       />
 
-      {/* Main unobstructed game canvas viewport */}
-      <div className="stage-viewport">
-        <canvas ref={canvasRef} className="stage-canvas" />
-
-        {/* Floating interactive Synth Rack in Synth Lab mode */}
-        {gameSnapshot.mode === 'synth' && (
-          <SynthLabPanel
-            patch={avSynthPatch}
-            bpm={avSynthBpm}
-            onChangePatch={(next) => {
-              runtime.setAvSynthPatch(next)
-              setAvSynthPatch(runtime.avSynth.getPatch())
-            }}
-            onChangeBpm={(nextBpm) => {
-              runtime.setAvSynthBpm(nextBpm)
-              setAvSynthBpm(runtime.avSynth.getBpm())
-            }}
+      {/* Main workspace: either full-height Song Studio DAW or Canvas 2D stage */}
+      {gameSnapshot.mode === 'studio' ? (
+        <div className="stage-viewport">
+          <StudioView
+            project={studioProject}
+            entries={studioEntries}
+            hasUnsavedChanges={studioUnsaved}
+            auditioning={studioAuditioning}
+            playheadMeasure={studioPlayheadMeasure}
+            onSelectSong={selectStudioSong}
+            onChangeProject={handleStudioProjectChange}
+            onSaveSong={handleSaveStudioSong}
+            onNewSong={handleNewStudioSong}
+            onCopySong={handleCopyStudioSong}
+            onDeleteSong={handleDeleteStudioSong}
+            onToggleAudition={handleToggleStudioAudition}
+            onPlayAsLevel={handlePlayStudioAsLevel}
           />
-        )}
+        </div>
+      ) : (
+        <>
+          <div className="stage-viewport">
+            <canvas ref={canvasRef} className="stage-canvas" />
 
-        {/* Initial quiet prompt before first hit in Jam mode */}
-        {gameSnapshot.mode === 'jam' && hitCount === 0 && (
-          <div className="dormant-prompt" aria-live="polite">
-            <h1>Play to awaken the world</h1>
-            <p>
-              Play your MIDI drums or MIDI keyboard, press <strong>Space</strong>{' '}
-              (kick), <strong>F / J</strong> (snare), <strong>D / K</strong>{' '}
-              (hi-hat), or tap the pads below.
-            </p>
+            {/* Floating interactive Synth Rack in Synth Lab mode */}
+            {gameSnapshot.mode === 'synth' && (
+              <SynthLabPanel
+                patch={avSynthPatch}
+                bpm={avSynthBpm}
+                onChangePatch={(next) => {
+                  runtime.setAvSynthPatch(next)
+                  setAvSynthPatch(runtime.avSynth.getPatch())
+                }}
+                onChangeBpm={(nextBpm) => {
+                  runtime.setAvSynthBpm(nextBpm)
+                  setAvSynthBpm(runtime.avSynth.getBpm())
+                }}
+              />
+            )}
+
+            {/* Initial quiet prompt before first hit in Jam mode */}
+            {gameSnapshot.mode === 'jam' && hitCount === 0 && (
+              <div className="dormant-prompt" aria-live="polite">
+                <h1>Play to awaken the world</h1>
+                <p>
+                  Play your MIDI drums or MIDI keyboard, press <strong>Space</strong>{' '}
+                  (kick), <strong>F / J</strong> (snare), <strong>D / K</strong>{' '}
+                  (hi-hat), or tap the pads below.
+                </p>
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      {/* Bottom pad/key strip and live latency/event diagnostics */}
-      <footer className="bottom-dock">
+          {/* Bottom pad/key strip and live latency/event diagnostics */}
+          <footer className="bottom-dock">
         <div className="dock-header">
           <div className="diagnostics-bar">
             {lastEvent ? (
@@ -756,6 +928,8 @@ export function JamSandbox() {
           </div>
         )}
       </footer>
+        </>
+      )}
 
       {levelCompleteOpen && (
         <LevelCompleteModal
