@@ -9,6 +9,7 @@ import {
   type ClockSnapshot,
   type DrumVoice,
 } from '../music-core'
+import { Button, Drawer, Select } from '../ui'
 
 export interface ControlDrawerProps {
   readonly open: boolean
@@ -46,31 +47,25 @@ export function ControlDrawer({
   onStartLearn,
   onResetMap,
 }: ControlDrawerProps) {
-  if (!open) {
-    return null
-  }
-
   const baseMs = (clockSnapshot.baseLatencySec * 1000).toFixed(1)
   const outputMs = (clockSnapshot.outputLatencySec * 1000).toFixed(1)
 
   return (
-    <aside className="drawer" aria-label="Instrument and calibration controls">
-      <div className="drawer-header">
-        <h2>Instrument Setup</h2>
-        <button type="button" className="btn-ghost" onClick={onClose}>
-          Close
-        </button>
-      </div>
-
+    <Drawer
+      open={open}
+      title="Instrument Setup"
+      ariaLabel="Instrument and calibration controls"
+      onClose={onClose}
+    >
       {/* Audio clock, mute toggle for kit-local audio, and calibration offset */}
-      <section className="drawer-section">
+      <section className="ui-drawer-section">
         <h3>Audio &amp; Latency</h3>
         <div className="row">
           <span>Engine: {audioState}</span>
           {audioState !== 'running' && (
-            <button type="button" className="btn-primary" onClick={onUnlockAudio}>
+            <Button variant="primary" size="sm" onClick={onUnlockAudio}>
               Enable Audio
-            </button>
+            </Button>
           )}
         </div>
         <label className="checkbox-row">
@@ -117,18 +112,18 @@ export function ControlDrawer({
       </section>
 
       {/* Web MIDI connection, per-device instrument routing, and pedal status */}
-      <section className="drawer-section">
+      <section className="ui-drawer-section">
         <h3>Web MIDI Devices</h3>
         <div className="row">
           <span className="status-text">Status: {midiState.status}</span>
-          <button
-            type="button"
-            className="btn-primary"
+          <Button
+            variant="primary"
+            size="sm"
             disabled={midiState.status === 'unsupported'}
             onClick={onConnectMidi}
           >
             {midiState.status === 'ready' ? 'Refresh MIDI' : 'Connect MIDI'}
-          </button>
+          </Button>
         </div>
         {midiState.errorMessage && (
           <p className="error-note">{midiState.errorMessage}</p>
@@ -148,7 +143,8 @@ export function ControlDrawer({
                     {device.manufacturer || 'USB MIDI'}
                   </span>
                 </div>
-                <select
+                <Select
+                  size="sm"
                   aria-label={`Role for ${device.name}`}
                   value={device.role}
                   onChange={(e) => {
@@ -159,7 +155,7 @@ export function ControlDrawer({
                   <option value="drums">Drums</option>
                   <option value="piano">Piano / Keys</option>
                   <option value="ignore">Ignore</option>
-                </select>
+                </Select>
               </div>
             ))}
           </div>
@@ -198,12 +194,12 @@ export function ControlDrawer({
       </section>
 
       {/* MIDI Learn and pad note mapping table */}
-      <section className="drawer-section">
+      <section className="ui-drawer-section">
         <div className="row">
           <h3>Pad Mapping</h3>
-          <button type="button" className="btn-ghost" onClick={onResetMap}>
+          <Button variant="ghost" size="sm" onClick={onResetMap}>
             Reset GM
-          </button>
+          </Button>
         </div>
         {midiState.learnTarget && (
           <p className="learn-banner">
@@ -228,20 +224,20 @@ export function ControlDrawer({
                       : 'Unmapped'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className={learning ? 'btn-active' : 'btn-ghost'}
+                <Button
+                  variant={learning ? 'active' : 'ghost'}
+                  size="sm"
                   onClick={() => {
                     onStartLearn(learning ? null : info.voice)
                   }}
                 >
                   {learning ? 'Cancel' : 'Learn'}
-                </button>
+                </Button>
               </div>
             )
           })}
         </div>
       </section>
-    </aside>
+    </Drawer>
   )
 }

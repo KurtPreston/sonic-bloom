@@ -1,4 +1,5 @@
 import { TRAVERSAL_SONGS, type PerformanceStats, type SectionProgressSnapshot } from '../music-core'
+import { Badge, Button } from '../ui'
 
 export interface LevelCompleteModalProps {
   readonly songId: string
@@ -46,7 +47,9 @@ export function LevelCompleteModal({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Level Complete">
       <div className="level-complete-card">
         {bossName && (
-          <div className="boss-defeated-pill">{bossName.toUpperCase()} DEFEATED!</div>
+          <Badge tone="accent" size="md">
+            {bossName.toUpperCase()} DEFEATED!
+          </Badge>
         )}
         <h2>{progress.chartTitle}</h2>
         <p className="level-complete-sub">
@@ -74,22 +77,21 @@ export function LevelCompleteModal({
 
         <div className="level-complete-actions">
           {nextSong && (
-            <button
-              type="button"
-              className="btn-primary"
+            <Button
+              variant="primary"
               onClick={() => {
                 onNextLevel(nextSong.id)
               }}
             >
               Next: {nextSong.title}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn-ghost" onClick={onReplay}>
+          <Button variant="default" onClick={onReplay}>
             Replay Level
-          </button>
-          <button type="button" className="btn-ghost" onClick={onDismiss}>
+          </Button>
+          <Button variant="ghost" onClick={onDismiss}>
             Keep Grooving
-          </button>
+          </Button>
         </div>
       </div>
     </div>

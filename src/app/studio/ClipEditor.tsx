@@ -7,6 +7,7 @@ import type {
   PianoRollClip,
   SongClip,
 } from '../../song'
+import { Badge, Button, Input, Select } from '../../ui'
 
 interface ClipEditorProps {
   readonly clip: SongClip
@@ -343,8 +344,8 @@ export function ClipEditor({
 
         <label className="studio-ctrl-field">
           <span>LFO State</span>
-          <select
-            className="studio-select"
+          <Select
+            size="sm"
             value={lfoEnabled === undefined ? 'keep' : lfoEnabled ? 'on' : 'off'}
             onChange={(e) => {
               const val = e.target.value
@@ -363,13 +364,13 @@ export function ClipEditor({
             <option value="keep">Unchanged</option>
             <option value="on">Enable LFO</option>
             <option value="off">Disable LFO</option>
-          </select>
+          </Select>
         </label>
 
         <label className="studio-ctrl-field">
           <span>Visual Mode</span>
-          <select
-            className="studio-select"
+          <Select
+            size="sm"
             value={visualMode ?? 'keep'}
             onChange={(e) => {
               const val = e.target.value
@@ -394,7 +395,7 @@ export function ClipEditor({
                 {m}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
     )
@@ -405,19 +406,19 @@ export function ClipEditor({
       <div className="studio-clip-editor-content">
         <div className="studio-clip-editor-head">
         <div className="studio-clip-editor-title">
-          <span className="studio-badge">{clip.kind}</span>
-          {readOnly && <span className="studio-badge studio-badge-warn">Read-only</span>}
-          <input
+          <Badge tone="info">{clip.kind}</Badge>
+          {readOnly && <Badge tone="warn">Read-only</Badge>}
+          <Input
             type="text"
-            className="studio-input"
+            size="sm"
             disabled={readOnly}
             value={clip.name}
             onChange={(e) => safeUpdate({ ...clip, name: e.target.value })}
           />
           <label className="studio-inline-label">
             Length:
-            <select
-              className="studio-select"
+            <Select
+              size="sm"
               disabled={readOnly}
               value={clip.lengthMeasures}
               onChange={(e) =>
@@ -427,12 +428,12 @@ export function ClipEditor({
               <option value={1}>1 bar</option>
               <option value={2}>2 bars</option>
               <option value={4}>4 bars</option>
-            </select>
+            </Select>
           </label>
         </div>
-        <button type="button" className="btn btn-xs" onClick={onClose}>
+        <Button variant="ghost" size="xs" onClick={onClose}>
           Close Editor
-        </button>
+        </Button>
       </div>
 
       <fieldset className="studio-rack-fieldset" disabled={readOnly}>

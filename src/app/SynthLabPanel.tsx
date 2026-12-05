@@ -19,6 +19,7 @@ import {
   type SynthVisualRenderMode,
   type SynthWaveform,
 } from '../synth'
+import { Button, Input, SegmentedControl, Select, ToggleButton } from '../ui'
 
 export interface SynthLabPanelProps {
   readonly patch: AvSynthPatch
@@ -73,15 +74,15 @@ export function SynthLabPanel({
   if (collapsed) {
     return (
       <aside className="synth-rack synth-rack-collapsed" aria-label="Synth Lab controls">
-        <button
-          type="button"
-          className="pill pill-ok"
+        <ToggleButton
+          active
+          size="sm"
           onClick={() => {
             setCollapsed(false)
           }}
         >
           Synth Rack · {patch.name}
-        </button>
+        </ToggleButton>
       </aside>
     )
   }
@@ -95,15 +96,15 @@ export function SynthLabPanel({
             Keys: A–K · Z/X octave · Space sustain · MIDI ready
           </div>
         </div>
-        <button
-          type="button"
-          className="pill"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => {
             setCollapsed(true)
           }}
         >
           Hide
-        </button>
+        </Button>
       </div>
 
       {/* Preset selector and quick custom preset save */}
@@ -112,9 +113,10 @@ export function SynthLabPanel({
           <label className="synth-label" htmlFor="synth-preset-select">
             Preset
           </label>
-          <select
+          <Select
             id="synth-preset-select"
-            className="synth-select"
+            size="sm"
+            className="synth-control-grow"
             value={allPresets.some((p) => p.id === patch.id) ? patch.id : ''}
             onChange={(event) => {
               const found = allPresets.find((p) => p.id === event.target.value)
@@ -128,26 +130,27 @@ export function SynthLabPanel({
                 {preset.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="synth-save-row">
-          <input
+          <Input
             type="text"
-            className="synth-input"
+            size="sm"
+            className="synth-control-grow"
             placeholder="Save custom preset name..."
             value={saveName}
             onChange={(event) => {
               setSaveName(event.target.value)
             }}
           />
-          <button type="button" className="pill" onClick={handleSavePreset}>
+          <Button size="sm" onClick={handleSavePreset}>
             Save
-          </button>
+          </Button>
           {isCustomSelected && (
-            <button type="button" className="pill" onClick={handleDeleteSelected}>
+            <Button variant="danger" size="sm" onClick={handleDeleteSelected}>
               Del
-            </button>
+            </Button>
           )}
         </div>
       </section>
@@ -155,23 +158,22 @@ export function SynthLabPanel({
       {/* Oscillator: waveform shapes both timbre and visual geometry */}
       <section className="synth-section">
         <h3 className="synth-section-title">Oscillator</h3>
-        <div className="synth-pill-group">
-          {SYNTH_WAVEFORMS.map((wf: SynthWaveform) => (
-            <button
-              key={wf}
-              type="button"
-              className={patch.osc.waveform === wf ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                onChangePatch({
-                  ...patch,
-                  osc: { ...patch.osc, waveform: wf },
-                })
-              }}
-            >
-              {wf}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="sm"
+          className="synth-capitalize"
+          ariaLabel="Oscillator waveform"
+          value={patch.osc.waveform}
+          options={SYNTH_WAVEFORMS.map((wf: SynthWaveform) => ({
+            value: wf,
+            label: wf,
+          }))}
+          onChange={(wf) => {
+            onChangePatch({
+              ...patch,
+              osc: { ...patch.osc, waveform: wf },
+            })
+          }}
+        />
 
         <SynthSlider
           label="Octave"
@@ -235,23 +237,22 @@ export function SynthLabPanel({
       {/* Filter: cutoff drives brightness/glow, resonance drives edge sharpness */}
       <section className="synth-section">
         <h3 className="synth-section-title">Filter</h3>
-        <div className="synth-pill-group">
-          {SYNTH_FILTER_TYPES.map((ft: SynthFilterType) => (
-            <button
-              key={ft}
-              type="button"
-              className={patch.filter.type === ft ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                onChangePatch({
-                  ...patch,
-                  filter: { ...patch.filter, type: ft },
-                })
-              }}
-            >
-              {ft}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="sm"
+          className="synth-capitalize"
+          ariaLabel="Filter type"
+          value={patch.filter.type}
+          options={SYNTH_FILTER_TYPES.map((ft: SynthFilterType) => ({
+            value: ft,
+            label: ft,
+          }))}
+          onChange={(ft) => {
+            onChangePatch({
+              ...patch,
+              filter: { ...patch.filter, type: ft },
+            })
+          }}
+        />
         <SynthSlider
           label="Cutoff"
           valueLabel={`${Math.round(patch.filter.cutoffHz)} Hz`}
@@ -349,9 +350,9 @@ export function SynthLabPanel({
       <section className="synth-section">
         <div className="synth-section-head">
           <h3 className="synth-section-title">LFO (Audio + Visual)</h3>
-          <button
-            type="button"
-            className={patch.lfo.enabled ? 'pill pill-ok' : 'pill'}
+          <ToggleButton
+            size="xs"
+            active={patch.lfo.enabled}
             onClick={() => {
               onChangePatch({
                 ...patch,
@@ -360,69 +361,62 @@ export function SynthLabPanel({
             }}
           >
             {patch.lfo.enabled ? 'On' : 'Off'}
-          </button>
+          </ToggleButton>
         </div>
 
-        <div className="synth-pill-group">
-          {SYNTH_WAVEFORMS.map((wf: SynthWaveform) => (
-            <button
-              key={wf}
-              type="button"
-              className={patch.lfo.waveform === wf ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                onChangePatch({
-                  ...patch,
-                  lfo: { ...patch.lfo, waveform: wf },
-                })
-              }}
-            >
-              {wf}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="sm"
+          className="synth-capitalize"
+          ariaLabel="LFO waveform"
+          value={patch.lfo.waveform}
+          options={SYNTH_WAVEFORMS.map((wf: SynthWaveform) => ({
+            value: wf,
+            label: wf,
+          }))}
+          onChange={(wf) => {
+            onChangePatch({
+              ...patch,
+              lfo: { ...patch.lfo, waveform: wf },
+            })
+          }}
+        />
 
         <div className="synth-row">
           <span className="synth-label">Rate Mode</span>
-          <div className="synth-pill-group">
-            {(['sync', 'hz'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={patch.lfo.rateMode === mode ? 'pill pill-ok' : 'pill'}
-                onClick={() => {
-                  onChangePatch({
-                    ...patch,
-                    lfo: { ...patch.lfo, rateMode: mode },
-                  })
-                }}
-              >
-                {mode === 'sync' ? 'Beat Sync' : 'Free Hz'}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            ariaLabel="LFO rate mode"
+            value={patch.lfo.rateMode}
+            options={[
+              { value: 'sync', label: 'Beat Sync' },
+              { value: 'hz', label: 'Free Hz' },
+            ]}
+            onChange={(mode) => {
+              onChangePatch({
+                ...patch,
+                lfo: { ...patch.lfo, rateMode: mode },
+              })
+            }}
+          />
         </div>
 
         {patch.lfo.rateMode === 'sync' ? (
           <>
-            <div className="synth-pill-group">
-              {LFO_SYNC_DIVISIONS.map((div: LfoSyncDivision) => (
-                <button
-                  key={div}
-                  type="button"
-                  className={
-                    patch.lfo.syncDivision === div ? 'pill pill-ok' : 'pill'
-                  }
-                  onClick={() => {
-                    onChangePatch({
-                      ...patch,
-                      lfo: { ...patch.lfo, syncDivision: div },
-                    })
-                  }}
-                >
-                  {div}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              size="sm"
+              ariaLabel="LFO sync division"
+              value={patch.lfo.syncDivision}
+              options={LFO_SYNC_DIVISIONS.map((div: LfoSyncDivision) => ({
+                value: div,
+                label: div,
+              }))}
+              onChange={(div) => {
+                onChangePatch({
+                  ...patch,
+                  lfo: { ...patch.lfo, syncDivision: div },
+                })
+              }}
+            />
             <SynthSlider
               label="Sync BPM"
               valueLabel={`${Math.round(bpm)}`}
@@ -463,9 +457,10 @@ export function SynthLabPanel({
           <label className="synth-label" htmlFor="lfo-audio-target">
             Audio Target
           </label>
-          <select
+          <Select
             id="lfo-audio-target"
-            className="synth-select"
+            size="sm"
+            className="synth-control-grow"
             value={patch.lfo.audioTarget}
             onChange={(event) => {
               onChangePatch({
@@ -482,16 +477,17 @@ export function SynthLabPanel({
                 {target}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="synth-row">
           <label className="synth-label" htmlFor="lfo-visual-target">
             Visual Target
           </label>
-          <select
+          <Select
             id="lfo-visual-target"
-            className="synth-select"
+            size="sm"
+            className="synth-control-grow"
             value={patch.lfo.visualTarget}
             onChange={(event) => {
               onChangePatch({
@@ -508,30 +504,29 @@ export function SynthLabPanel({
                 {target === 'auto' ? `auto (${resolvedVisualTarget})` : target}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </section>
 
       {/* Visual presentation */}
       <section className="synth-section">
         <h3 className="synth-section-title">Visual Representation</h3>
-        <div className="synth-pill-group">
-          {SYNTH_RENDER_MODES.map((mode: SynthVisualRenderMode) => (
-            <button
-              key={mode}
-              type="button"
-              className={patch.visual.renderMode === mode ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                onChangePatch({
-                  ...patch,
-                  visual: { ...patch.visual, renderMode: mode },
-                })
-              }}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          size="sm"
+          className="synth-capitalize"
+          ariaLabel="Visual render mode"
+          value={patch.visual.renderMode}
+          options={SYNTH_RENDER_MODES.map((mode: SynthVisualRenderMode) => ({
+            value: mode,
+            label: mode,
+          }))}
+          onChange={(mode) => {
+            onChangePatch({
+              ...patch,
+              visual: { ...patch.visual, renderMode: mode },
+            })
+          }}
+        />
 
         <SynthSlider
           label="Hue"

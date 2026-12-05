@@ -5,6 +5,7 @@ import {
   type ConsequencePolicyId,
   type TimingPresetId,
 } from '../music-core'
+import { Badge, Button, Select, ToggleButton, type BadgeTone } from '../ui'
 import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
@@ -62,13 +63,13 @@ export function GameHud({
         )
       : 0
 
-  const statusTone = progress.songCompleted
-    ? 'status-complete'
+  const statusTone: BadgeTone = progress.songCompleted
+    ? 'success'
     : progress.isolation
-      ? 'status-isolating'
+      ? 'info'
       : progress.attemptNumber > 1
-        ? 'status-retrying'
-        : 'status-advancing'
+        ? 'warn'
+        : 'info'
 
   const statusLabel = progress.songCompleted
     ? 'SONG COMPLETE · FULL BLOOM'
@@ -84,33 +85,33 @@ export function GameHud({
         {/* Compact docked toolbar: transport, tuning, toggles, and live stats in one row */}
         <div className="game-hud-toolbar">
           <div className="hud-controls">
-            <button
-              type="button"
-              className="btn-primary"
+            <Button
+              variant="primary"
+              size="sm"
               title={snapshot.running || snapshot.paused ? 'Restart run' : 'Start run (Enter)'}
               onClick={onPlayOrRestart}
             >
               {snapshot.running || snapshot.paused ? 'Restart' : 'Start Run'}
-            </button>
+            </Button>
             {snapshot.running && (
-              <button
-                type="button"
-                className="btn-ghost"
+              <Button
+                variant="ghost"
+                size="sm"
                 title="Pause (Esc)"
                 onClick={onPause}
               >
                 Pause
-              </button>
+              </Button>
             )}
             {snapshot.paused && (
-              <button type="button" className="btn-primary" onClick={onResume}>
+              <Button variant="primary" size="sm" onClick={onResume}>
                 Resume
-              </button>
+              </Button>
             )}
             {(snapshot.running || snapshot.paused) && (
-              <button type="button" className="btn-ghost" onClick={onStop}>
+              <Button variant="ghost" size="sm" onClick={onStop}>
                 Stop
-              </button>
+              </Button>
             )}
           </div>
 
@@ -131,7 +132,8 @@ export function GameHud({
 
             {snapshot.mode === 'traversal' && (
               <label className="hud-field">
-                <select
+                <Select
+                  size="sm"
                   aria-label="Song"
                   value={snapshot.songId}
                   onChange={(e) => {
@@ -143,12 +145,13 @@ export function GameHud({
                       {song.title}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             )}
 
             <label className="hud-field">
-              <select
+              <Select
+                size="sm"
                 aria-label="Timing window"
                 value={snapshot.timingPreset}
                 onChange={(e) => {
@@ -158,11 +161,12 @@ export function GameHud({
                 <option value="generous">Generous (145ms)</option>
                 <option value="standard">Standard (105ms)</option>
                 <option value="tight">Tight (75ms)</option>
-              </select>
+              </Select>
             </label>
 
             <label className="hud-field">
-              <select
+              <Select
+                size="sm"
                 aria-label="Consequence policy"
                 value={snapshot.policy}
                 onChange={(e) => {
@@ -172,31 +176,31 @@ export function GameHud({
                 <option value="flow">Flow (No Fail)</option>
                 <option value="energy">Energy (Recover)</option>
                 <option value="challenge">Challenge (Fail/Retry)</option>
-              </select>
+              </Select>
             </label>
 
             <div className="hud-toggles">
-              <button
-                type="button"
-                className={snapshot.showSpatialCues ? 'pill pill-ok' : 'pill'}
+              <ToggleButton
+                size="sm"
+                active={snapshot.showSpatialCues}
                 onClick={onToggleCues}
               >
                 Cues
-              </button>
-              <button
-                type="button"
-                className={snapshot.chordsEnabled ? 'pill pill-ok' : 'pill'}
+              </ToggleButton>
+              <ToggleButton
+                size="sm"
+                active={snapshot.chordsEnabled}
                 onClick={onToggleChords}
               >
                 Chords
-              </button>
-              <button
-                type="button"
-                className={snapshot.clickEnabled ? 'pill pill-ok' : 'pill'}
+              </ToggleButton>
+              <ToggleButton
+                size="sm"
+                active={snapshot.clickEnabled}
                 onClick={onToggleClick}
               >
                 Click
-              </button>
+              </ToggleButton>
             </div>
           </div>
 
@@ -229,9 +233,9 @@ export function GameHud({
             activeFillPct={activeFillPct}
             onSelectSection={onSelectSection}
           />
-          <span className={`section-status-badge ${statusTone}`}>
+          <Badge tone={statusTone} size="md">
             {statusLabel}
-          </span>
+          </Badge>
         </div>
       </section>
 
@@ -241,16 +245,12 @@ export function GameHud({
           <h2>Paused</h2>
           <p>Press Enter, Esc, or click Resume when you&apos;re ready.</p>
           <div className="hud-controls">
-            <button type="button" className="btn-primary" onClick={onResume}>
+            <Button variant="primary" onClick={onResume}>
               Resume
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={onPlayOrRestart}
-            >
+            </Button>
+            <Button variant="ghost" onClick={onPlayOrRestart}>
               Restart
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -263,13 +263,9 @@ export function GameHud({
             Score {snapshot.stats.score} · Best Streak {snapshot.stats.bestStreak}{' '}
             · Accuracy {accuracy}%
           </p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={onPlayOrRestart}
-          >
+          <Button variant="primary" onClick={onPlayOrRestart}>
             Quick Retry
-          </button>
+          </Button>
         </div>
       )}
     </>

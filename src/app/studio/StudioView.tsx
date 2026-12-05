@@ -7,6 +7,7 @@ import {
   type SongProject,
   type StudioSongEntry,
 } from '../../song'
+import { Button, Input, Select } from '../../ui'
 import { ArrangementView } from './ArrangementView'
 import { ClipEditor } from './ClipEditor'
 import { ClipLibraryPanel } from './ClipLibraryPanel'
@@ -141,8 +142,9 @@ export function StudioView({
       {/* Studio Song Library, Transport & View Toolbar */}
       <div className="studio-toolbar">
         <div className="studio-toolbar-group">
-          <select
-            className="studio-select studio-song-picker"
+          <Select
+            size="sm"
+            className="studio-song-picker"
             aria-label="Select song"
             value={project.id}
             onChange={(e) => {
@@ -167,45 +169,45 @@ export function StudioView({
                 ))}
               </optgroup>
             )}
-          </select>
+          </Select>
 
-          <button type="button" className="btn btn-xs" onClick={onNewSong}>
+          <Button size="sm" onClick={onNewSong}>
             + New
-          </button>
-          <button type="button" className="btn btn-xs" onClick={onCopySong}>
+          </Button>
+          <Button size="sm" onClick={onCopySong}>
             Copy
-          </button>
+          </Button>
           {!readOnly && (
             <>
-              <button
-                type="button"
-                className="btn btn-xs"
+              <Button
+                size="sm"
+                iconOnly
                 title="Undo (Cmd/Ctrl+Z)"
                 disabled={!canUndo}
                 onClick={onUndo}
               >
                 ↶
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="sm"
+                iconOnly
                 title="Redo (Cmd/Ctrl+Shift+Z)"
                 disabled={!canRedo}
                 onClick={onRedo}
               >
                 ↷
-              </button>
-              <button
-                type="button"
-                className={`btn btn-xs ${hasUnsavedChanges ? 'btn-primary' : ''}`}
+              </Button>
+              <Button
+                size="sm"
+                variant={hasUnsavedChanges ? 'primary' : 'default'}
                 disabled={!hasUnsavedChanges}
                 onClick={onSaveSong}
               >
                 {hasUnsavedChanges ? 'Save *' : 'Saved'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs btn-danger"
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
                 onClick={() => {
                   setSelectedClipTarget(null)
                   setClearSelectionTick((n) => n + 1)
@@ -213,22 +215,24 @@ export function StudioView({
                 }}
               >
                 Delete
-              </button>
+              </Button>
             </>
           )}
 
-          <input
+          <Input
             type="text"
-            className="studio-input studio-title-input"
+            size="sm"
+            className="studio-title-input"
             disabled={readOnly}
             value={project.title}
             onChange={(e) => safeChangeProject({ ...project, title: e.target.value })}
           />
           <label className="studio-inline-label">
             BPM
-            <input
+            <Input
               type="number"
-              className="studio-input studio-bpm-input"
+              size="sm"
+              className="studio-bpm-input"
               disabled={readOnly}
               min={50}
               max={180}
@@ -243,9 +247,9 @@ export function StudioView({
           </label>
           <label className="studio-inline-label">
             Bars
-            <button
-              type="button"
-              className="btn btn-xs"
+            <Button
+              size="xs"
+              iconOnly
               disabled={readOnly}
               onClick={() =>
                 safeChangeProject({
@@ -255,11 +259,11 @@ export function StudioView({
               }
             >
               -
-            </button>
+            </Button>
             <span>{project.totalMeasures}</span>
-            <button
-              type="button"
-              className="btn btn-xs"
+            <Button
+              size="xs"
+              iconOnly
               disabled={readOnly}
               onClick={() =>
                 safeChangeProject({
@@ -269,14 +273,14 @@ export function StudioView({
               }
             >
               +
-            </button>
+            </Button>
           </label>
         </div>
 
         <div className="studio-toolbar-group">
-          <button
-            type="button"
-            className={`btn ${auditioning ? 'btn-active' : 'btn-primary'}`}
+          <Button
+            size="sm"
+            variant={auditioning ? 'active' : 'primary'}
             onClick={() => onToggleAudition(selectedClipTarget)}
           >
             {auditioning
@@ -284,17 +288,13 @@ export function StudioView({
               : selectedClipTarget
                 ? '▶ Loop Clip (Space)'
                 : '▶ Play Song (Space)'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-play-level"
-            onClick={onPlayAsLevel}
-          >
+          </Button>
+          <Button size="sm" variant="success" onClick={onPlayAsLevel}>
             ▶ Play as Level
-          </button>
-          <button
-            type="button"
-            className="btn"
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             title="Restore the default panel layout"
             onClick={() => {
               if (dockApiRef.current) {
@@ -303,7 +303,7 @@ export function StudioView({
             }}
           >
             Reset layout
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -313,9 +313,9 @@ export function StudioView({
           <span>
             <strong>Built-in Song (Read-only)</strong> — You can audition or play this level as-is, or make an editable copy to customize it.
           </span>
-          <button type="button" className="btn btn-xs btn-primary" onClick={onCopySong}>
+          <Button size="xs" variant="primary" onClick={onCopySong}>
             Make Editable Copy
-          </button>
+          </Button>
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import type { SongClip, SongProject } from '../../song'
+import { Button } from '../../ui'
 import type { CustomClipKind } from './customClips'
 
 interface ClipLibraryPanelProps {
@@ -43,15 +44,14 @@ export function ClipLibraryPanel({
 
       <div className="studio-browser-new">
         {NEW_CLIP_BUTTONS.map(({ kind, label }) => (
-          <button
+          <Button
             key={kind}
-            type="button"
-            className="btn btn-xs"
+            size="xs"
             disabled={readOnly}
             onClick={() => onAddCustomClip(kind)}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
 
