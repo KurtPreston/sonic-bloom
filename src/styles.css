@@ -1334,6 +1334,10 @@ body,
   background-size: 64px 100%;
 }
 
+.studio-ruler-grid {
+  cursor: pointer;
+}
+
 .studio-ruler-cell {
   position: absolute;
   top: 0;
@@ -1342,6 +1346,12 @@ body,
   font-size: 0.7rem;
   color: #94a3b8;
   border-left: 1px solid rgba(148, 178, 224, 0.2);
+  user-select: none;
+}
+
+.studio-ruler-cell:hover {
+  background: rgba(56, 189, 248, 0.14);
+  color: #e2e8f0;
 }
 
 .studio-playhead {

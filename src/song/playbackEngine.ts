@@ -57,6 +57,7 @@ export class SongPlaybackEngine {
   private auditionStartAudioSec = 0
   private auditionLoopStartBeat = 0
   private auditionLoopLengthBeats = 16
+  private auditionStartOffsetBeats = 0
   private auditionClipTarget: AuditionClipTarget | null = null
   private scheduledAuditionKeys = new Set<string>()
   private scheduledTraversalKeys = new Set<string>()
@@ -136,7 +137,7 @@ export class SongPlaybackEngine {
   }
 
   // Start looping audition playback in /studio (full arrangement or selected clip)
-  startAudition(target: AuditionClipTarget | null = null): void {
+  startAudition(target: AuditionClipTarget | null = null, fromMeasure = 0): void {
     if (!this.compiled || !this.project) {
       return
     }
@@ -154,6 +155,7 @@ export class SongPlaybackEngine {
         beatsPerMeasure,
         target.lengthMeasures * beatsPerMeasure,
       )
+      this.auditionStartOffsetBeats = 0
     } else if (target) {
       const clip = this.project.clips.find((c) => c.id === target.clipId)
       this.auditionLoopStartBeat = 0
@@ -161,15 +163,35 @@ export class SongPlaybackEngine {
         clip && clip.kind !== 'controller'
           ? Math.max(beatsPerMeasure, clip.lengthMeasures * beatsPerMeasure)
           : Math.max(beatsPerMeasure, this.compiled.totalBeats)
+      this.auditionStartOffsetBeats = 0
     } else {
       this.auditionLoopStartBeat = 0
       this.auditionLoopLengthBeats = Math.max(beatsPerMeasure, this.compiled.totalBeats)
+      const clampedBeat = Math.max(0, fromMeasure * beatsPerMeasure)
+      this.auditionStartOffsetBeats = clampedBeat % this.auditionLoopLengthBeats
     }
 
     const audioNow = this.clock.now().audioTimeSec
     this.auditioning = true
     this.auditionStartAudioSec = audioNow + 0.05
     this.scheduledAuditionKeys.clear()
+  }
+
+  // Reposition the live audition playhead to a measure in the arrangement
+  seekAudition(measure: number): void {
+    if (!this.auditioning || !this.compiled) {
+      return
+    }
+    const beatsPerMeasure = this.compiled.beatsPerMeasure
+    const totalBeats = Math.max(beatsPerMeasure, this.compiled.totalBeats)
+    this.auditionClipTarget = null
+    this.auditionLoopStartBeat = 0
+    this.auditionLoopLengthBeats = totalBeats
+    this.auditionStartOffsetBeats =
+      Math.max(0, measure * beatsPerMeasure) % totalBeats
+    this.auditionStartAudioSec = this.clock.now().audioTimeSec + 0.02
+    this.scheduledAuditionKeys.clear()
+    this.releaseAllSynths()
   }
 
   stopAudition(): void {
@@ -270,7 +292,7 @@ export class SongPlaybackEngine {
     const bpm = this.project.bpm
     const audioNow = this.clock.now().audioTimeSec
     const elapsedSec = Math.max(0, audioNow - this.auditionStartAudioSec)
-    const rawElapsedBeats = (elapsedSec * bpm) / 60
+    const rawElapsedBeats = this.auditionStartOffsetBeats + (elapsedSec * bpm) / 60
 
     // Resolve loop window and event sources (arrangement vs placed clip vs standalone library clip)
     const target = this.auditionClipTarget
@@ -335,7 +357,9 @@ export class SongPlaybackEngine {
           continue
         }
         this.scheduledAuditionKeys.add(key)
-        const timeSec = this.auditionStartAudioSec + (absRawBeat * 60) / bpm
+        const timeSec =
+          this.auditionStartAudioSec +
+          ((absRawBeat - this.auditionStartOffsetBeats) * 60) / bpm
         this.scheduleSynthNote({
           instrument: instById.get(event.instrumentId),
           midiNote: event.midiNote,
@@ -365,7 +389,9 @@ export class SongPlaybackEngine {
           continue
         }
         this.scheduledAuditionKeys.add(key)
-        const timeSec = this.auditionStartAudioSec + (absRawBeat * 60) / bpm
+        const timeSec =
+          this.auditionStartAudioSec +
+          ((absRawBeat - this.auditionStartOffsetBeats) * 60) / bpm
         this.drums.trigger({
           voice: event.voice,
           velocity: event.velocity,

@@ -33,6 +33,7 @@ interface ArrangementViewProps {
   readonly clearSelectionTick: number
   readonly playheadMeasure: number | null
   readonly onSelectClipTarget: (target: AuditionClipTarget | null) => void
+  readonly onSeekMeasure: (measure: number) => void
   readonly onChangeProject: (next: SongProject) => void
 }
 
@@ -46,6 +47,7 @@ export function ArrangementView({
   clearSelectionTick,
   playheadMeasure,
   onSelectClipTarget,
+  onSeekMeasure,
   onChangeProject,
 }: ArrangementViewProps) {
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null)
@@ -702,17 +704,33 @@ export function ArrangementView({
             }
           }}
         >
-          {/* Measure Ruler */}
-          <div className="studio-lane-row studio-ruler-row" onClick={clearSelection}>
-            <div className="studio-lane-header">
+          {/* Measure Ruler (click any measure to reposition the playhead cursor) */}
+          <div className="studio-lane-row studio-ruler-row">
+            <div className="studio-lane-header" onClick={clearSelection}>
               <strong>Measures</strong>
             </div>
-            <div className="studio-lane-grid" style={{ width: timelineWidth }}>
+            <div
+              className="studio-lane-grid studio-ruler-grid"
+              style={{ width: timelineWidth }}
+              onClick={(e) => {
+                clearSelection()
+                const rect = e.currentTarget.getBoundingClientRect()
+                const m = Math.max(
+                  0,
+                  Math.min(
+                    project.totalMeasures - 1,
+                    Math.floor((e.clientX - rect.left) / MEASURE_PX),
+                  ),
+                )
+                onSeekMeasure(m)
+              }}
+            >
               {Array.from({ length: project.totalMeasures }, (_, m) => (
                 <div
                   key={m}
                   className="studio-ruler-cell"
                   style={{ left: m * MEASURE_PX, width: MEASURE_PX }}
+                  title={`Jump playhead to measure ${m + 1}`}
                 >
                   {m + 1}
                 </div>

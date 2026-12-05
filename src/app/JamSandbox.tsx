@@ -337,15 +337,23 @@ export function JamSandbox() {
     if (runtime.songPlayback.isAuditioning()) {
       runtime.songPlayback.stopAudition()
       setStudioAuditioning(false)
-      setStudioPlayheadMeasure(null)
       return
     }
+    const startMeasure = target ? (target.startMeasure ?? 0) : (studioPlayheadMeasure ?? 0)
     void handleUnlockAudio().then(() => {
       runtime.songPlayback.setProject(studioProject)
-      runtime.songPlayback.startAudition(target)
+      runtime.songPlayback.startAudition(target, startMeasure)
       setStudioAuditioning(true)
-      setStudioPlayheadMeasure(target?.startMeasure ?? 0)
+      setStudioPlayheadMeasure(startMeasure)
     })
+  }
+
+  const handleSeekStudioMeasure = (measure: number) => {
+    const clamped = Math.max(0, Math.min(studioProject.totalMeasures - 1, measure))
+    setStudioPlayheadMeasure(clamped)
+    if (runtime.songPlayback.isAuditioning()) {
+      runtime.songPlayback.seekAudition(clamped)
+    }
   }
 
   const handlePlayStudioAsLevel = () => {
@@ -786,6 +794,7 @@ export function JamSandbox() {
             onCopySong={handleCopyStudioSong}
             onDeleteSong={handleDeleteStudioSong}
             onToggleAudition={handleToggleStudioAudition}
+            onSeekMeasure={handleSeekStudioMeasure}
             onPlayAsLevel={handlePlayStudioAsLevel}
           />
         </div>

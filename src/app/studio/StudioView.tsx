@@ -23,6 +23,7 @@ interface StudioViewProps {
   readonly onCopySong: () => void
   readonly onDeleteSong: () => void
   readonly onToggleAudition: (target: AuditionClipTarget | null) => void
+  readonly onSeekMeasure: (measure: number) => void
   readonly onPlayAsLevel: () => void
 }
 
@@ -53,6 +54,7 @@ export function StudioView({
   onCopySong,
   onDeleteSong,
   onToggleAudition,
+  onSeekMeasure,
   onPlayAsLevel,
 }: StudioViewProps) {
   const [subView, setSubView] = useState<'arrangement' | 'rack'>('arrangement')
@@ -499,6 +501,7 @@ export function StudioView({
               clearSelectionTick={clearSelectionTick}
               playheadMeasure={playheadMeasure}
               onSelectClipTarget={(target) => setSelectedClipTarget(target)}
+              onSeekMeasure={onSeekMeasure}
               onChangeProject={safeChangeProject}
             />
           ) : (
