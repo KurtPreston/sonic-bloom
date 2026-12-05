@@ -416,22 +416,6 @@ export function StudioView({
                 ? '▶ Loop Clip (Space)'
                 : '▶ Play Song (Space)'}
           </button>
-          <div className="studio-subview-tabs">
-            <button
-              type="button"
-              className={`btn ${subView === 'arrangement' ? 'btn-active' : ''}`}
-              onClick={() => setSubView('arrangement')}
-            >
-              Arrangement
-            </button>
-            <button
-              type="button"
-              className={`btn ${subView === 'rack' ? 'btn-active' : ''}`}
-              onClick={() => setSubView('rack')}
-            >
-              Rack ({project.instruments.length})
-            </button>
-          </div>
           <button
             type="button"
             className="btn btn-play-level"
@@ -579,6 +563,26 @@ export function StudioView({
         </aside>
 
         <main className="studio-main">
+          <div className="studio-subview-tabs" role="tablist" aria-label="Studio views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'arrangement'}
+              className={`studio-tab ${subView === 'arrangement' ? 'active' : ''}`}
+              onClick={() => setSubView('arrangement')}
+            >
+              Arrangement
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'rack'}
+              className={`studio-tab ${subView === 'rack' ? 'active' : ''}`}
+              onClick={() => setSubView('rack')}
+            >
+              Rack ({project.instruments.length})
+            </button>
+          </div>
           {subView === 'arrangement' ? (
             <ArrangementView
               project={project}
