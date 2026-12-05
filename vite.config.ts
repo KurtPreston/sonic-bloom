@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
 
 // Dev-only middleware that appends playtest telemetry records to playtest-logs/attempts.jsonl
 function playtestTelemetryPlugin(): Plugin {
@@ -36,5 +37,48 @@ function playtestTelemetryPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), playtestTelemetryPlugin()],
+  plugins: [
+    react(),
+    playtestTelemetryPlugin(),
+    // Generate web app manifest and offline service worker for PWA installation
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'Sonic Bloom',
+        short_name: 'Sonic Bloom',
+        description: 'Interactive musical bloom sandbox with Web Audio and Web MIDI support.',
+        theme_color: '#080b14',
+        background_color: '#080b14',
+        display: 'standalone',
+        orientation: 'any',
+        start_url: '/',
+        scope: '/',
+        icons: [
+          {
+            src: 'pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        navigateFallbackDenylist: [/^\/__telemetry/],
+      },
+    }),
+  ],
 })

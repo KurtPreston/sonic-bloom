@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#15203b" />
+      <stop offset="100%" stop-color="#080b14" />
+    </radialGradient>
+    <linearGradient id="petalA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+    <linearGradient id="petalB" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a78bfa" />
+      <stop offset="100%" stop-color="#f472b6" />
+    </linearGradient>
+    <radialGradient id="core" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#bae6fd" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+
+  <!-- Outer acoustic ripples -->
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="4" />
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#a78bfa" stroke-opacity="0.32" stroke-width="5" />
+
+  <!-- Blooming petals -->
+  <g transform="translate(256 256)">
+    <g fill="url(#petalA)" fill-opacity="0.78">
+      <ellipse cx="0" cy="-92" rx="34" ry="74" />
+      <ellipse cx="0" cy="-92" rx="34" ry="74" transform="rotate(60)" />
+      <ellipse cx="0" cy="-92" rx="34" ry="74" transform="rotate(120)" />
+      <ellipse cx="0" cy="-92" rx="34" ry="74" transform="rotate(180)" />
+      <ellipse cx="0" cy="-92" rx="34" ry="74" transform="rotate(240)" />
+      <ellipse cx="0" cy="-92" rx="34" ry="74" transform="rotate(300)" />
+    </g>
+    <g fill="url(#petalB)" fill-opacity="0.72" transform="rotate(30)">
+      <ellipse cx="0" cy="-76" rx="26" ry="60" />
+      <ellipse cx="0" cy="-76" rx="26" ry="60" transform="rotate(60)" />
+      <ellipse cx="0" cy="-76" rx="26" ry="60" transform="rotate(120)" />
+      <ellipse cx="0" cy="-76" rx="26" ry="60" transform="rotate(180)" />
+      <ellipse cx="0" cy="-76" rx="26" ry="60" transform="rotate(240)" />
+      <ellipse cx="0" cy="-76" rx="26" ry="60" transform="rotate(300)" />
+    </g>
+  </g>
+
+  <!-- Luminous center -->
+  <circle cx="256" cy="256" r="56" fill="url(#core)" />
+  <circle cx="256" cy="256" r="22" fill="#f8fafc" />
+</svg>
