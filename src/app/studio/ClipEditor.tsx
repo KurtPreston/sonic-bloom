@@ -8,6 +8,7 @@ import type {
   SongClip,
 } from '../../song'
 import { Badge, Button, Input, Select, Slider } from '../../ui'
+import { StepGrid } from './StepGrid'
 
 interface ClipEditorProps {
   readonly clip: SongClip
@@ -75,201 +76,172 @@ export function ClipEditor({
     onUpdateClip(nextClip)
   }
 
-  // Smooth vertical progress line aligned over the step-cell track (60px label + 8px gap)
-  const renderClipPlayhead = () => {
-    if (progress === null) {
-      return null
-    }
+  const renderDrumGrid = (drumClip: DrumGridClip) => {
+    const rows = EDITOR_DRUM_VOICES.map((voice) => {
+      const info = DRUM_VOICE_BY_ID[voice]
+      return {
+        key: voice,
+        label: info.shortLabel,
+        labelColor: info.color,
+        activeColor: info.color,
+      }
+    })
+
     return (
-      <div
-        className="studio-clip-playhead"
-        style={{ left: `calc(68px + (100% - 68px) * ${progress})` }}
+      <StepGrid
+        rows={rows}
+        steps={steps}
+        activeStepIdx={activeStepIdx}
+        progress={progress}
+        readOnly={readOnly}
+        isCellActive={(rowKey, stepIdx) => {
+          const beat = stepIdx * 0.5
+          return drumClip.notes.some(
+            (n) => n.voice === rowKey && Math.abs(n.beat - beat) < 0.01,
+          )
+        }}
+        onSetCell={({ rowKey, stepIdx, active }) => {
+          const voice = rowKey as DrumVoice
+          const beat = stepIdx * 0.5
+          const exists = drumClip.notes.some(
+            (n) => n.voice === voice && Math.abs(n.beat - beat) < 0.01,
+          )
+          if (active === exists) {
+            return
+          }
+          const nextNotes = active
+            ? [
+                ...drumClip.notes,
+                {
+                  id: `d-${Date.now().toString(36)}-${stepIdx}`,
+                  beat,
+                  voice,
+                  velocity: beat % 1 === 0 ? 0.9 : 0.72,
+                  accent: beat === 0 || voice === 'snare',
+                },
+              ].sort((a, b) => a.beat - b.beat)
+            : drumClip.notes.filter(
+                (n) => !(n.voice === voice && Math.abs(n.beat - beat) < 0.01),
+              )
+          onUpdateClip({ ...drumClip, notes: nextNotes })
+        }}
       />
     )
   }
 
-  const renderDrumGrid = (drumClip: DrumGridClip) => {
-    const toggleHit = (voice: DrumVoice, stepIdx: number) => {
-      const beat = stepIdx * 0.5
-      const exists = drumClip.notes.some(
-        (n) => n.voice === voice && Math.abs(n.beat - beat) < 0.01,
-      )
-      const nextNotes = exists
-        ? drumClip.notes.filter(
-            (n) => !(n.voice === voice && Math.abs(n.beat - beat) < 0.01),
-          )
-        : [
-            ...drumClip.notes,
-            {
-              id: `d-${Date.now().toString(36)}-${stepIdx}`,
-              beat,
-              voice,
-              velocity: beat % 1 === 0 ? 0.9 : 0.72,
-              accent: beat === 0 || voice === 'snare',
-            },
-          ].sort((a, b) => a.beat - b.beat)
-      onUpdateClip({ ...drumClip, notes: nextNotes })
-    }
-
-    return (
-      <div className="studio-step-grid">
-        {renderClipPlayhead()}
-        {EDITOR_DRUM_VOICES.map((voice) => {
-          const info = DRUM_VOICE_BY_ID[voice]
-          return (
-            <div key={voice} className="studio-step-row">
-              <span className="studio-step-label" style={{ color: info.color }}>
-                {info.shortLabel}
-              </span>
-              <div className="studio-step-cells">
-                {Array.from({ length: steps }, (_, stepIdx) => {
-                  const beat = stepIdx * 0.5
-                  const active = drumClip.notes.some(
-                    (n) => n.voice === voice && Math.abs(n.beat - beat) < 0.01,
-                  )
-                  return (
-                    <button
-                      key={stepIdx}
-                      type="button"
-                      className={`studio-step-cell ${active ? 'active' : ''} ${
-                        stepIdx === activeStepIdx ? 'playing-step' : ''
-                      } ${
-                        stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
-                      }`}
-                      style={active ? { background: info.color } : undefined}
-                      onClick={() => toggleHit(voice, stepIdx)}
-                    />
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    )
-  }
-
   const renderArpGrid = (arpClip: ArpeggiatorClip) => {
-    const toggleNote = (degree: number, octaveOffset: number, stepIdx: number) => {
-      const beat = stepIdx * 0.5
-      const exists = arpClip.notes.some(
-        (n) =>
-          n.degree === degree &&
-          n.octaveOffset === octaveOffset &&
-          Math.abs(n.beat - beat) < 0.01,
-      )
-      const nextNotes = exists
-        ? arpClip.notes.filter(
-            (n) =>
-              !(
-                n.degree === degree &&
-                n.octaveOffset === octaveOffset &&
-                Math.abs(n.beat - beat) < 0.01
-              ),
-          )
-        : [
-            ...arpClip.notes,
-            {
-              id: `a-${Date.now().toString(36)}-${stepIdx}`,
-              beat,
-              durationBeats: 0.45,
-              degree,
-              octaveOffset,
-              velocity: 0.8,
-            },
-          ].sort((a, b) => a.beat - b.beat)
-      onUpdateClip({ ...arpClip, notes: nextNotes })
-    }
+    const rows = ARP_ROWS.map((row) => ({
+      key: `${row.degree}:${row.octaveOffset}`,
+      label: row.label,
+      activeColor: arpClip.color,
+    }))
 
     return (
-      <div className="studio-step-grid">
-        {renderClipPlayhead()}
-        {ARP_ROWS.map((row) => (
-          <div key={row.label} className="studio-step-row">
-            <span className="studio-step-label">{row.label}</span>
-            <div className="studio-step-cells">
-              {Array.from({ length: steps }, (_, stepIdx) => {
-                const beat = stepIdx * 0.5
-                const active = arpClip.notes.some(
-                  (n) =>
-                    n.degree === row.degree &&
-                    n.octaveOffset === row.octaveOffset &&
-                    Math.abs(n.beat - beat) < 0.01,
-                )
-                return (
-                  <button
-                    key={stepIdx}
-                    type="button"
-                    className={`studio-step-cell ${active ? 'active' : ''} ${
-                      stepIdx === activeStepIdx ? 'playing-step' : ''
-                    } ${
-                      stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
-                    }`}
-                    style={active ? { background: arpClip.color } : undefined}
-                    onClick={() => toggleNote(row.degree, row.octaveOffset, stepIdx)}
-                  />
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+      <StepGrid
+        rows={rows}
+        steps={steps}
+        activeStepIdx={activeStepIdx}
+        progress={progress}
+        readOnly={readOnly}
+        isCellActive={(rowKey, stepIdx) => {
+          const [degStr, octStr] = rowKey.split(':')
+          const degree = Number(degStr)
+          const octaveOffset = Number(octStr)
+          const beat = stepIdx * 0.5
+          return arpClip.notes.some(
+            (n) =>
+              n.degree === degree &&
+              n.octaveOffset === octaveOffset &&
+              Math.abs(n.beat - beat) < 0.01,
+          )
+        }}
+        onSetCell={({ rowKey, stepIdx, active }) => {
+          const [degStr, octStr] = rowKey.split(':')
+          const degree = Number(degStr)
+          const octaveOffset = Number(octStr)
+          const beat = stepIdx * 0.5
+          const exists = arpClip.notes.some(
+            (n) =>
+              n.degree === degree &&
+              n.octaveOffset === octaveOffset &&
+              Math.abs(n.beat - beat) < 0.01,
+          )
+          if (active === exists) {
+            return
+          }
+          const nextNotes = active
+            ? [
+                ...arpClip.notes,
+                {
+                  id: `a-${Date.now().toString(36)}-${stepIdx}`,
+                  beat,
+                  durationBeats: 0.45,
+                  degree,
+                  octaveOffset,
+                  velocity: 0.8,
+                },
+              ].sort((a, b) => a.beat - b.beat)
+            : arpClip.notes.filter(
+                (n) =>
+                  !(
+                    n.degree === degree &&
+                    n.octaveOffset === octaveOffset &&
+                    Math.abs(n.beat - beat) < 0.01
+                  ),
+              )
+          onUpdateClip({ ...arpClip, notes: nextNotes })
+        }}
+      />
     )
   }
 
   const renderPianoRoll = (pianoClip: PianoRollClip) => {
-    const toggleNote = (midiNote: number, stepIdx: number) => {
-      const beat = stepIdx * 0.5
-      const exists = pianoClip.notes.some(
-        (n) => n.midiNote === midiNote && Math.abs(n.beat - beat) < 0.01,
-      )
-      const nextNotes = exists
-        ? pianoClip.notes.filter(
-            (n) => !(n.midiNote === midiNote && Math.abs(n.beat - beat) < 0.01),
-          )
-        : [
-            ...pianoClip.notes,
-            {
-              id: `p-${Date.now().toString(36)}-${stepIdx}`,
-              beat,
-              durationBeats: 0.45,
-              midiNote,
-              velocity: 0.8,
-            },
-          ].sort((a, b) => a.beat - b.beat)
-      onUpdateClip({ ...pianoClip, notes: nextNotes })
-    }
+    const rows = PIANO_ROWS.map((row) => ({
+      key: String(row.midi),
+      label: row.label,
+      activeColor: pianoClip.color,
+    }))
 
     return (
-      <div className="studio-step-grid">
-        {renderClipPlayhead()}
-        {PIANO_ROWS.map((row) => (
-          <div key={row.midi} className="studio-step-row">
-            <span className="studio-step-label">{row.label}</span>
-            <div className="studio-step-cells">
-              {Array.from({ length: steps }, (_, stepIdx) => {
-                const beat = stepIdx * 0.5
-                const active = pianoClip.notes.some(
-                  (n) => n.midiNote === row.midi && Math.abs(n.beat - beat) < 0.01,
-                )
-                return (
-                  <button
-                    key={stepIdx}
-                    type="button"
-                    className={`studio-step-cell ${active ? 'active' : ''} ${
-                      stepIdx === activeStepIdx ? 'playing-step' : ''
-                    } ${
-                      stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
-                    }`}
-                    style={active ? { background: pianoClip.color } : undefined}
-                    onClick={() => toggleNote(row.midi, stepIdx)}
-                  />
-                )
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+      <StepGrid
+        rows={rows}
+        steps={steps}
+        activeStepIdx={activeStepIdx}
+        progress={progress}
+        readOnly={readOnly}
+        isCellActive={(rowKey, stepIdx) => {
+          const midiNote = Number(rowKey)
+          const beat = stepIdx * 0.5
+          return pianoClip.notes.some(
+            (n) => n.midiNote === midiNote && Math.abs(n.beat - beat) < 0.01,
+          )
+        }}
+        onSetCell={({ rowKey, stepIdx, active }) => {
+          const midiNote = Number(rowKey)
+          const beat = stepIdx * 0.5
+          const exists = pianoClip.notes.some(
+            (n) => n.midiNote === midiNote && Math.abs(n.beat - beat) < 0.01,
+          )
+          if (active === exists) {
+            return
+          }
+          const nextNotes = active
+            ? [
+                ...pianoClip.notes,
+                {
+                  id: `p-${Date.now().toString(36)}-${stepIdx}`,
+                  beat,
+                  durationBeats: 0.45,
+                  midiNote,
+                  velocity: 0.8,
+                },
+              ].sort((a, b) => a.beat - b.beat)
+            : pianoClip.notes.filter(
+                (n) => !(n.midiNote === midiNote && Math.abs(n.beat - beat) < 0.01),
+              )
+          onUpdateClip({ ...pianoClip, notes: nextNotes })
+        }}
+      />
     )
   }
 
