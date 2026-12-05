@@ -1,22 +1,17 @@
 import { createTraversalCamera, renderTraversalWorld } from '../game'
 import { renderSongSynthStage, type StudioAuditionState } from '../song'
+import { CanvasSizeTracker } from './canvasSizing'
 import type { JamRuntime } from './jamRuntime'
 
 // The preview canvas zooms independently of the main Traversal stage
 const previewCamera = createTraversalCamera()
+const previewSizeTracker = new CanvasSizeTracker()
 
-// Size a canvas to its CSS box at device pixel ratio and return its 2D context and CSS size
+// Size a canvas to its cached CSS box at target DPR and return its 2D context and CSS size
 function prepareCanvas(canvas: HTMLCanvasElement) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  const rect = canvas.getBoundingClientRect()
-  const targetW = Math.max(1, Math.round(rect.width * dpr))
-  const targetH = Math.max(1, Math.round(rect.height * dpr))
-  if (canvas.width !== targetW || canvas.height !== targetH) {
-    canvas.width = targetW
-    canvas.height = targetH
-  }
+  const { width, height, dpr } = previewSizeTracker.syncCanvas(canvas)
   const ctx = canvas.getContext('2d')
-  return ctx ? { ctx, dpr, width: rect.width, height: rect.height } : null
+  return ctx ? { ctx, dpr, width, height } : null
 }
 
 // Keep the Studio level preview in step with audition playback and draw it to its panel canvas

@@ -4,14 +4,13 @@ import {
   type ExperienceMode,
   type GameSessionSnapshot,
 } from '../game'
-import { formatMidiNote, type MidiAdapterState } from '../input'
-import {
-  type ClockSnapshot,
-  type PerformanceEvent,
-} from '../music-core'
+import { type MidiAdapterState } from '../input'
+import { type ClockSnapshot } from '../music-core'
 import { type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
+import { CanvasSizeTracker } from './canvasSizing'
 import { ControlDrawer } from './ControlDrawer'
+import { DiagnosticsBar } from './DiagnosticsBar'
 import { stepAndRenderFrame, type FrameContext } from './frameLoop'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
@@ -81,8 +80,8 @@ export function JamSandbox() {
   const [gameSnapshot, setGameSnapshot] = useState<GameSessionSnapshot>(
     runtime.game.getSnapshot(),
   )
-  const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
-  const [hitCount, setHitCount] = useState(0)
+  const [hasFirstHit, setHasFirstHit] = useState(false)
+  const [fps, setFps] = useState<number | null>(null)
   const {
     studioProject,
     studioEntries,
@@ -283,8 +282,7 @@ export function JamSandbox() {
 
     const unsubBus = runtime.bus.subscribe((event) => {
       if (event.kind === 'note-on') {
-        setLastEvent(event)
-        setHitCount((count) => count + 1)
+        setHasFirstHit(true)
       }
     })
 
@@ -307,15 +305,20 @@ export function JamSandbox() {
     let rafId = 0
     let lastFrameMs = performance.now()
     let loopActive = true
+    const sizeTracker = new CanvasSizeTracker()
     const frame: FrameContext = {
       runtime,
       canvasRef,
       kitCanvasRef,
       previewCanvasRef,
+      sizeTracker,
       setStudioPlayheadMeasure,
       setGameSnapshot,
+      onFpsSample: setFps,
       scopeBuffer: new Float32Array(256),
       hudSyncAccumulator: 0,
+      fpsAccumulatorSec: 0,
+      fpsFrameCount: 0,
     }
 
     const renderLoop = (nowMs: number) => {
@@ -382,6 +385,7 @@ export function JamSandbox() {
     return () => {
       loopActive = false
       window.cancelAnimationFrame(rafId)
+      sizeTracker.disconnect()
       window.removeEventListener('blur', handleUnfocus)
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -405,10 +409,6 @@ export function JamSandbox() {
             : midiState.status === 'unsupported'
               ? 'MIDI: Unavailable'
               : 'MIDI: Connect'
-
-  const dispatchDeltaMs = lastEvent
-    ? Math.max(0, lastEvent.receivedAtMs - lastEvent.realTimeMs).toFixed(1)
-    : null
 
   return (
     <div className="sandbox-shell">
@@ -608,7 +608,7 @@ export function JamSandbox() {
             )}
 
             {/* Initial quiet prompt before first hit in Jam mode */}
-            {gameSnapshot.mode === 'jam' && hitCount === 0 && (
+            {gameSnapshot.mode === 'jam' && !hasFirstHit && (
               <div className="dormant-prompt" aria-live="polite">
                 <h1>Play to awaken the world</h1>
                 <p>
@@ -623,34 +623,7 @@ export function JamSandbox() {
           {/* Bottom pad/key strip and live latency/event diagnostics */}
           <footer className="bottom-dock">
         <div className="dock-header">
-          <div className="diagnostics-bar">
-            {lastEvent ? (
-              <>
-                <span>
-                  Last:{' '}
-                  <strong>
-                    {lastEvent.instrument === 'piano'
-                      ? 'piano'
-                      : (lastEvent.voice ?? 'UNMAPPED')}
-                  </strong>
-                  {lastEvent.midiNote !== undefined
-                    ? ` · MIDI ${formatMidiNote(lastEvent.midiNote)}`
-                    : ''}
-                  {lastEvent.midiChannel !== undefined
-                    ? ` (Ch ${lastEvent.midiChannel})`
-                    : ''}
-                </span>
-                <span>Vel: {Math.round(lastEvent.velocity * 100)}%</span>
-                <span>Source: {lastEvent.source}</span>
-                {dispatchDeltaMs !== null && (
-                  <span>Input Δ: {dispatchDeltaMs} ms</span>
-                )}
-                <span>Hits: {hitCount}</span>
-              </>
-            ) : (
-              <span>Waiting for first hit · Drums &amp; Piano MIDI ready</span>
-            )}
-          </div>
+          <DiagnosticsBar bus={runtime.bus} fps={fps} />
 
           <div className="dock-tabs" role="tablist" aria-label="On-screen instrument">
             <button

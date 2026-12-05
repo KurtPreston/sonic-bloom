@@ -7,6 +7,7 @@ import {
 } from '../game'
 import { renderAvSynthStage } from '../synth'
 import { renderSongSynthStage } from '../song'
+import { CanvasSizeTracker } from './canvasSizing'
 import { stepAndRenderStudioPreview } from './studioPreviewFrame'
 import { renderStage } from '../visual'
 import type { JamRuntime } from './jamRuntime'
@@ -17,10 +18,14 @@ export interface FrameContext {
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly previewCanvasRef: RefObject<HTMLCanvasElement | null>
+  readonly sizeTracker: CanvasSizeTracker
   readonly setStudioPlayheadMeasure: (measure: number | null) => void
   readonly setGameSnapshot: (snapshot: GameSessionSnapshot) => void
+  readonly onFpsSample?: (fps: number) => void
   readonly scopeBuffer: Float32Array<ArrayBuffer>
   hudSyncAccumulator: number
+  fpsAccumulatorSec: number
+  fpsFrameCount: number
 }
 
 // Advance simulation state and draw the stage and kit dock canvases for one animation frame
@@ -59,16 +64,21 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
     setGameSnapshot(runtime.game.getSnapshot())
   }
 
+  // Sample smoothed FPS every ~0.5s for lightweight on-device performance telemetry
+  if (frame.onFpsSample && dtSec > 0) {
+    frame.fpsAccumulatorSec += dtSec
+    frame.fpsFrameCount += 1
+    if (frame.fpsAccumulatorSec >= 0.5) {
+      const fps = Math.round(frame.fpsFrameCount / frame.fpsAccumulatorSec)
+      frame.fpsAccumulatorSec = 0
+      frame.fpsFrameCount = 0
+      frame.onFpsSample(fps)
+    }
+  }
+
   const canvas = canvasRef.current
   if (canvas) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const rect = canvas.getBoundingClientRect()
-    const targetW = Math.max(1, Math.round(rect.width * dpr))
-    const targetH = Math.max(1, Math.round(rect.height * dpr))
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW
-      canvas.height = targetH
-    }
+    const { width, height, dpr } = frame.sizeTracker.syncCanvas(canvas)
     const ctx = canvas.getContext('2d')
     if (ctx) {
       ctx.save()
@@ -76,16 +86,16 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       if (activeMode === 'jam') {
         renderStage({
           ctx,
-          width: rect.width,
-          height: rect.height,
+          width,
+          height,
           state: runtime.stage,
         })
       } else if (activeMode === 'synth') {
         const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
         renderAvSynthStage({
           ctx,
-          width: rect.width,
-          height: rect.height,
+          width,
+          height,
           state: runtime.avSynthVisual,
           patch: runtime.avSynth.getPatch(),
           timeSec: runtime.clock.now().audioTimeSec,
@@ -97,8 +107,6 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
           runtime.clock.now().audioTimeSec,
         )
         if (activeMode === 'traversal') {
-          const width = rect.width
-          const height = rect.height
           renderTraversalWorld({
             ctx,
             width,
@@ -120,8 +128,8 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
         } else {
           renderBossArena({
             ctx,
-            width: rect.width,
-            height: rect.height,
+            width,
+            height,
             session: runtime.game,
             rawBeat,
           })
@@ -134,14 +142,7 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
   // Render the spatial drum kit visualization in its dedicated bottom dock canvas
   const kitCanvas = kitCanvasRef.current
   if (kitCanvas) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const rect = kitCanvas.getBoundingClientRect()
-    const targetW = Math.max(1, Math.round(rect.width * dpr))
-    const targetH = Math.max(1, Math.round(rect.height * dpr))
-    if (kitCanvas.width !== targetW || kitCanvas.height !== targetH) {
-      kitCanvas.width = targetW
-      kitCanvas.height = targetH
-    }
+    const { width, height, dpr } = frame.sizeTracker.syncCanvas(kitCanvas)
     const kitCtx = kitCanvas.getContext('2d')
     if (kitCtx) {
       kitCtx.save()
@@ -151,11 +152,12 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       )
       renderSpatialKitCues({
         ctx: kitCtx,
-        width: rect.width,
-        height: rect.height,
+        width,
+        height,
         session: runtime.game,
         rawBeat,
         showCues: runtime.game.getShowSpatialCues(),
+        dpr,
       })
       kitCtx.restore()
     }

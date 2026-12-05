@@ -366,7 +366,6 @@ body,
   font-size: 0.8rem;
   padding: 6px 12px;
   cursor: pointer;
-  backdrop-filter: blur(8px);
 }
 
 .pill:hover,
@@ -624,7 +623,6 @@ body,
   border-left: 1px solid rgba(148, 178, 224, 0.22);
   padding: 16px;
   overflow-y: auto;
-  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -716,8 +714,7 @@ body,
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(2, 6, 23, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(2, 6, 23, 0.84);
 }
 
 .level-complete-card {
@@ -850,9 +847,8 @@ body,
   z-index: 12;
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(9, 14, 28, 0.84);
+  background: rgba(9, 14, 28, 0.94);
   border: 1px solid rgba(148, 178, 224, 0.24);
-  backdrop-filter: blur(12px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

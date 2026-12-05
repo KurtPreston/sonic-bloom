@@ -34,10 +34,14 @@ function drawChasm({ ctx, beatsUntil, frame, state }: EncounterDraw): void {
   ctx.fillStyle = pit
   ctx.fillRect(pose.x, frame.groundY - 2, w, 140)
 
-  // Glowing lips on both sides of the gap
+  // Glowing lips on both sides of the gap (layered alpha halo avoids costly shadowBlur)
   ctx.fillStyle = edge
-  ctx.shadowColor = edge
-  ctx.shadowBlur = state === 'hit' ? 18 : 10
+  ctx.save()
+  ctx.globalAlpha = state === 'hit' ? 0.34 : 0.22
+  const halo = state === 'hit' ? 6 : 4
+  ctx.fillRect(pose.x - 4 - halo, frame.groundY - 3 - halo, 5 + halo * 2, 14 + halo * 2)
+  ctx.fillRect(pose.x + w - 1 - halo, frame.groundY - 3 - halo, 5 + halo * 2, 14 + halo * 2)
+  ctx.restore()
   ctx.fillRect(pose.x - 4, frame.groundY - 3, 5, 14)
   ctx.fillRect(pose.x + w - 1, frame.groundY - 3, 5, 14)
 }

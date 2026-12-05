@@ -314,10 +314,12 @@ function renderStageWave({
         ctx.lineTo(x, y)
       }
     }
+    // Soft halo stroke followed by crisp core stroke (avoids costly shadowBlur on tablets)
+    ctx.strokeStyle = `hsla(${(hue + layerIdx * 14) % 360}, ${Math.round(70 + brightness * 25)}%, ${Math.round(52 + brightness * 24)}%, ${layerAlpha * 0.28})`
+    ctx.lineWidth = prominent ? 7 + resonanceNorm * 3.5 : 4
+    ctx.stroke()
     ctx.strokeStyle = `hsla(${(hue + layerIdx * 14) % 360}, ${Math.round(70 + brightness * 25)}%, ${Math.round(52 + brightness * 24)}%, ${layerAlpha})`
     ctx.lineWidth = prominent ? 2.4 + resonanceNorm * 2.2 : 1.4
-    ctx.shadowColor = `hsl(${hue}, 90%, 62%)`
-    ctx.shadowBlur = prominent ? 10 + brightness * 20 : 6
     ctx.stroke()
   }
   ctx.restore()
@@ -393,7 +395,7 @@ function renderNoteVisual({
   const alpha = Math.min(1, envLevel * (0.6 + note.velocity * 0.45))
   const scaleFactor = patch.visual.scale * (1 + lfoScale * 0.24)
   const baseRadius = (18 + note.velocity * 26) * (0.45 + envLevel * 0.75) * scaleFactor
-  const glowBlur = Math.max(2, (8 + brightness * 26 + lfoGlow * 14) * envLevel)
+  const glowWidth = Math.max(2, (3 + brightness * 5 + lfoGlow * 3) * envLevel)
 
   ctx.save()
 
@@ -417,15 +419,17 @@ function renderNoteVisual({
       const offset = (u - (unison - 1) / 2) * (patch.osc.detuneCents * 0.55 + 6)
       ctx.save()
       ctx.fillStyle = `hsla(${(hue + u * 10) % 360}, ${sat}%, ${light}%, ${alpha * (u === 0 ? 0.52 : 0.32)})`
-      ctx.strokeStyle = `hsla(${hue}, 95%, ${Math.min(92, light + 18)}%, ${alpha * (0.4 + resonanceNorm * 0.6)})`
-      ctx.lineWidth = 1.4 + resonanceNorm * 2.4
-      ctx.shadowColor = `hsl(${hue}, 92%, 64%)`
-      ctx.shadowBlur = glowBlur
+      ctx.fillStyle = `hsla(${(hue + u * 10) % 360}, ${sat}%, ${light}%, ${alpha * (u === 0 ? 0.52 : 0.32)})`
       const x = cx + offset - colWidth * 0.5 + lfoWobble * 8
       const y = horizonY - colHeight
       ctx.beginPath()
       ctx.roundRect(x, y, colWidth, colHeight, patch.osc.waveform === 'square' ? 3 : colWidth * 0.45)
       ctx.fill()
+      ctx.strokeStyle = `hsla(${hue}, 92%, 64%, ${alpha * 0.24})`
+      ctx.lineWidth = glowWidth * 2
+      ctx.stroke()
+      ctx.strokeStyle = `hsla(${hue}, 95%, ${Math.min(92, light + 18)}%, ${alpha * (0.4 + resonanceNorm * 0.6)})`
+      ctx.lineWidth = 1.4 + resonanceNorm * 2.4
       ctx.stroke()
       ctx.restore()
     }
@@ -452,11 +456,13 @@ function renderNoteVisual({
         ctx.lineTo(rx, ry)
       }
     }
-    ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.85})`
-    ctx.lineWidth = 3 + envLevel * 5 * scaleFactor
+    const coreWidth = 3 + envLevel * 5 * scaleFactor
     ctx.lineCap = 'round'
-    ctx.shadowColor = `hsl(${hue}, 92%, 65%)`
-    ctx.shadowBlur = glowBlur
+    ctx.strokeStyle = `hsla(${hue}, 92%, 65%, ${alpha * 0.22})`
+    ctx.lineWidth = coreWidth + glowWidth * 2
+    ctx.stroke()
+    ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${light}%, ${alpha * 0.85})`
+    ctx.lineWidth = coreWidth
     ctx.stroke()
     ctx.restore()
   }
@@ -476,11 +482,12 @@ function renderNoteVisual({
       phase: lfoPhase + u * 0.15,
     })
     ctx.fillStyle = `hsla(${(hue + u * 12) % 360}, ${sat}%, ${light}%, ${alpha * (isCenter ? 0.42 : 0.22)})`
+    ctx.fill()
+    ctx.strokeStyle = `hsla(${hue}, 94%, 64%, ${alpha * 0.22})`
+    ctx.lineWidth = glowWidth * 2
+    ctx.stroke()
     ctx.strokeStyle = `hsla(${(hue + u * 12) % 360}, 95%, ${Math.min(94, light + 22)}%, ${alpha * (0.55 + resonanceNorm * 0.45)})`
     ctx.lineWidth = 1.6 + resonanceNorm * 3.0
-    ctx.shadowColor = `hsl(${hue}, 94%, 64%)`
-    ctx.shadowBlur = glowBlur
-    ctx.fill()
     ctx.stroke()
     ctx.restore()
   }
