@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      dockview-react:
+        specifier: ^8.11.1
+        version: 8.11.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -746,6 +749,18 @@ packages:
 
   deep-is@0.1.4:
     resolution: {integrity: sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ==}
+
+  dockview-core@8.11.1:
+    resolution: {integrity: sha512-i/SeMMke/i08MdFO9DvQNR06dZNGBIzP/V3oKw8lhxaZDltjUkv97ch6RKSmMbIb54X4Dr3Edotcc+p+nUwfZw==}
+
+  dockview-react@8.11.1:
+    resolution: {integrity: sha512-52BlHgJ9KadQ33pQhHiM/lZDmPbSjNi/m8icpGr6Sr1UOtwUwcLQeLtVbz4bfFHaymTNn8Tn3o33XagNmGfIgg==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  dockview@8.11.1:
+    resolution: {integrity: sha512-a5taS1AWXiyuqMzrzwouwW3nn6GIxUjnfNGKm2YLhQ+t+3k6Zb0S1lnEngwfWYX2wwctI5z0FT77/YxyuCArGA==}
 
   electron-to-chromium@1.5.495:
     resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
@@ -1876,6 +1891,18 @@ snapshots:
   deep-eql@5.0.2: {}
 
   deep-is@0.1.4: {}
+
+  dockview-core@8.11.1: {}
+
+  dockview-react@8.11.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      dockview: 8.11.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  dockview@8.11.1:
+    dependencies:
+      dockview-core: 8.11.1
 
   electron-to-chromium@1.5.495: {}
 

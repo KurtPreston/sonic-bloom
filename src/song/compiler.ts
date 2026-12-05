@@ -359,7 +359,7 @@ function expandControllerPlacement({
 }
 
 // Slice and rebase chord blocks overlapping a phase's measure span into HarmonyChord entries
-function buildPhaseChords({
+export function buildPhaseChords({
   chordLane,
   phase,
   beatsPerMeasure,

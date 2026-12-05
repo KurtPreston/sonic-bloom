@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { DRUM_VOICE_BY_ID, type DrumVoice } from '../../music-core'
 import { SYNTH_RENDER_MODES, type SynthVisualRenderMode } from '../../synth'
 import type {
@@ -64,47 +63,9 @@ export function ClipEditor({
   onUpdateClip,
   onClose,
 }: ClipEditorProps) {
-  const editorRef = useRef<HTMLDivElement | null>(null)
-  const [customHeightPx, setCustomHeightPx] = useState<number | null>(null)
-  const [resizing, setResizing] = useState(false)
-  const dragRef = useRef<{
-    readonly startY: number
-    readonly startHeight: number
-    readonly maxHeight: number
-  } | null>(null)
-
   const steps = Math.max(8, clip.lengthMeasures * 8)
   const activeStepIdx =
     progress !== null ? Math.min(steps - 1, Math.floor(progress * steps)) : -1
-
-  // Handle vertical drag-resizing of the clip editor panel
-  useEffect(() => {
-    if (!resizing) {
-      return
-    }
-    const handlePointerMove = (event: PointerEvent) => {
-      const state = dragRef.current
-      if (!state) {
-        return
-      }
-      const deltaY = state.startY - event.clientY
-      const nextHeight = Math.max(
-        120,
-        Math.min(state.maxHeight, Math.round(state.startHeight + deltaY)),
-      )
-      setCustomHeightPx(nextHeight)
-    }
-    const handlePointerUp = () => {
-      dragRef.current = null
-      setResizing(false)
-    }
-    window.addEventListener('pointermove', handlePointerMove)
-    window.addEventListener('pointerup', handlePointerUp)
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove)
-      window.removeEventListener('pointerup', handlePointerUp)
-    }
-  }, [resizing])
 
   const safeUpdate = (nextClip: SongClip) => {
     if (readOnly) {
@@ -440,31 +401,7 @@ export function ClipEditor({
   }
 
   return (
-    <div
-      ref={editorRef}
-      className={`studio-clip-editor ${resizing ? 'resizing' : ''}`}
-      style={customHeightPx !== null ? { height: `${customHeightPx}px` } : undefined}
-    >
-      <div
-        className="studio-clip-editor-resizer"
-        title="Drag to resize clip editor (double-click to auto-fit)"
-        onPointerDown={(e) => {
-          if (e.button !== 0 || !editorRef.current) {
-            return
-          }
-          e.preventDefault()
-          const shell = editorRef.current.closest('.studio-shell')
-          const shellHeight =
-            shell instanceof HTMLElement ? shell.clientHeight : window.innerHeight
-          dragRef.current = {
-            startY: e.clientY,
-            startHeight: editorRef.current.offsetHeight,
-            maxHeight: Math.max(200, Math.floor(shellHeight * 0.7)),
-          }
-          setResizing(true)
-        }}
-        onDoubleClick={() => setCustomHeightPx(null)}
-      />
+    <div className="studio-clip-editor">
       <div className="studio-clip-editor-content">
         <div className="studio-clip-editor-head">
         <div className="studio-clip-editor-title">

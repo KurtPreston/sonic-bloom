@@ -103,22 +103,57 @@ export function renderAvSynthStage({
   bpm,
   waveformSamples,
 }: RenderAvSynthStageParams): void {
+  renderAvSynthBackdrop({ ctx, width, height, energy: state.energy, patch, timeSec, bpm })
+  renderAvSynthLayer({ ctx, width, height, state, patch, timeSec, bpm })
+
+  // Draw compact live audio oscilloscope + LFO phase badge in bottom-left corner
+  const lfoEval = evaluateLfo({ lfo: patch.lfo, timeSec, bpm })
+  renderTelemetryBadge({
+    ctx,
+    height,
+    patch,
+    lfoPhase: lfoEval.phase,
+    lfoValue: lfoEval.value,
+    lfoFreqHz: lfoEval.frequencyHz,
+    waveformSamples,
+  })
+}
+
+export interface RenderAvSynthBackdropParams {
+  readonly ctx: CanvasRenderingContext2D
+  readonly width: number
+  readonly height: number
+  readonly energy: number
+  readonly patch: AvSynthPatch
+  readonly timeSec: number
+  readonly bpm: number
+}
+
+// Vertical position of the stage's pitch horizon line
+export function avSynthHorizonY(height: number): number {
+  return height * 0.76
+}
+
+// Paint the patch-tinted backdrop gradient and horizon line
+export function renderAvSynthBackdrop({
+  ctx,
+  width,
+  height,
+  energy,
+  patch,
+  timeSec,
+  bpm,
+}: RenderAvSynthBackdropParams): void {
   const lfoEval = evaluateLfo({ lfo: patch.lfo, timeSec, bpm })
   const visualTarget = resolveLfoVisualTarget(patch.lfo)
   const brightness = filterBrightness(patch.filter.cutoffHz)
-  const resonanceNorm = Math.max(0, Math.min(1, (patch.filter.resonance - 0.5) / 17.5))
-
-  // LFO-modulated global visual offsets
   const lfoGlow = visualTarget === 'glow-pulse' ? lfoEval.value : 0
-  const lfoScale = visualTarget === 'scale-breath' ? lfoEval.value : 0
-  const lfoWobble = visualTarget === 'wobble' ? lfoEval.value : 0
-  const lfoDrift = visualTarget === 'drift-sway' ? lfoEval.value : 0
   const lfoHueShift = visualTarget === 'hue-shift' ? lfoEval.value * 55 : 0
 
   // Backdrop responds to patch hue, filter brightness, and live energy
   const bgHue = (patch.visual.hueBase + lfoHueShift + 360) % 360
-  const bgLightTop = Math.round(5 + brightness * 6 + state.energy * 6)
-  const bgLightMid = Math.round(9 + brightness * 10 + state.energy * 10 + Math.max(0, lfoGlow) * 6)
+  const bgLightTop = Math.round(5 + brightness * 6 + energy * 6)
+  const bgLightMid = Math.round(9 + brightness * 10 + energy * 10 + Math.max(0, lfoGlow) * 6)
   const bg = ctx.createLinearGradient(0, 0, 0, height)
   bg.addColorStop(0, `hsl(${bgHue}, 36%, ${bgLightTop}%)`)
   bg.addColorStop(0.58, `hsl(${(bgHue + 24) % 360}, 42%, ${bgLightMid}%)`)
@@ -127,15 +162,49 @@ export function renderAvSynthStage({
   ctx.fillRect(0, 0, width, height)
 
   // Subtle horizontal pitch-horizon grid line
-  const horizonY = height * 0.76
+  const horizonY = avSynthHorizonY(height)
   ctx.save()
-  ctx.strokeStyle = `hsla(${bgHue}, 65%, 65%, ${0.14 + state.energy * 0.18})`
+  ctx.strokeStyle = `hsla(${bgHue}, 65%, 65%, ${0.14 + energy * 0.18})`
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(0, horizonY)
   ctx.lineTo(width, horizonY)
   ctx.stroke()
   ctx.restore()
+}
+
+export interface RenderAvSynthLayerParams {
+  readonly ctx: CanvasRenderingContext2D
+  readonly width: number
+  readonly height: number
+  readonly state: AvSynthVisualState
+  readonly patch: AvSynthPatch
+  readonly timeSec: number
+  readonly bpm: number
+}
+
+// Draw one synth voice layer (stage wave, motes, and active notes) over an existing backdrop
+export function renderAvSynthLayer({
+  ctx,
+  width,
+  height,
+  state,
+  patch,
+  timeSec,
+  bpm,
+}: RenderAvSynthLayerParams): void {
+  const lfoEval = evaluateLfo({ lfo: patch.lfo, timeSec, bpm })
+  const visualTarget = resolveLfoVisualTarget(patch.lfo)
+  const brightness = filterBrightness(patch.filter.cutoffHz)
+  const resonanceNorm = Math.max(0, Math.min(1, (patch.filter.resonance - 0.5) / 17.5))
+  const horizonY = avSynthHorizonY(height)
+
+  // LFO-modulated global visual offsets
+  const lfoGlow = visualTarget === 'glow-pulse' ? lfoEval.value : 0
+  const lfoScale = visualTarget === 'scale-breath' ? lfoEval.value : 0
+  const lfoWobble = visualTarget === 'wobble' ? lfoEval.value : 0
+  const lfoDrift = visualTarget === 'drift-sway' ? lfoEval.value : 0
+  const lfoHueShift = visualTarget === 'hue-shift' ? lfoEval.value * 55 : 0
 
   // Render continuous stage wave across the horizon in 'wave' mode (or softly under other modes)
   renderStageWave({
@@ -187,17 +256,6 @@ export function renderAvSynthStage({
       timeSec,
     })
   }
-
-  // Draw compact live audio oscilloscope + LFO phase badge in bottom-left corner
-  renderTelemetryBadge({
-    ctx,
-    height,
-    patch,
-    lfoPhase: lfoEval.phase,
-    lfoValue: lfoEval.value,
-    lfoFreqHz: lfoEval.frequencyHz,
-    waveformSamples,
-  })
 }
 
 function renderStageWave({

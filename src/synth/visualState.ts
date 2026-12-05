@@ -79,18 +79,35 @@ export class AvSynthVisualState {
     }
 
     if (event.kind === 'note-off') {
-      for (const note of this.notes) {
-        if (note.midiNote === midiNote && note.keyHeld) {
-          note.keyHeld = false
-          if (!this.sustainDown && note.releasedAgeSec === null) {
-            this.beginRelease(note, patch)
-          }
-        }
-      }
+      this.noteOff({ midiNote, patch })
       return
     }
+    this.noteOn({ midiNote, velocity: event.velocity, patch })
+  }
 
-    const velocity = Math.max(0.12, normalizeVelocity(event.velocity))
+  // Release the held visual for a pitch (respecting sustain)
+  noteOff({ midiNote, patch }: { readonly midiNote: number; readonly patch: AvSynthPatch }): void {
+    for (const note of this.notes) {
+      if (note.midiNote === midiNote && note.keyHeld) {
+        note.keyHeld = false
+        if (!this.sustainDown && note.releasedAgeSec === null) {
+          this.beginRelease(note, patch)
+        }
+      }
+    }
+  }
+
+  // Spawn a struck note visual with burst motes
+  noteOn({
+    midiNote,
+    velocity: rawVelocity,
+    patch,
+  }: {
+    readonly midiNote: number
+    readonly velocity: number
+    readonly patch: AvSynthPatch
+  }): void {
+    const velocity = Math.max(0.12, normalizeVelocity(rawVelocity))
     const coords = pitchToStageCoords(midiNote)
 
     // Release any lingering visual for the same pitch before spawning the new strike

@@ -14,6 +14,7 @@ import {
 } from './compiler'
 import { createChordBlock, resolveChordDegreeToMidi } from './chords'
 import type { PhaseBlock, SongClip, SongInstrument, SongProject } from './types'
+import { SongVisualFeed } from './visualFeed'
 
 const LOOKAHEAD_SEC = 0.14
 
@@ -25,10 +26,15 @@ export interface AuditionClipTarget {
   readonly lengthMeasures?: number
 }
 
+export type StudioAuditionKind = 'arrangement' | 'placed-clip' | 'library-clip'
+
 export interface StudioAuditionState {
   readonly playing: boolean
   readonly currentBeat: number
   readonly currentMeasure: number
+  readonly kind: StudioAuditionKind
+  // Looped arrangement measures for a placed clip; null otherwise
+  readonly region: { readonly startMeasure: number; readonly lengthMeasures: number } | null
 }
 
 export interface TraversalScheduleParams {
@@ -46,6 +52,7 @@ export interface TraversalScheduleParams {
 export class SongPlaybackEngine {
   private readonly clock: WebAudioClock
   private readonly drums: WebAudioDrumEngine
+  readonly visuals = new SongVisualFeed()
   private project: SongProject | null = null
   private compiled: CompiledSong | null = null
   private synthEngines = new Map<string, WebAudioAvSynthEngine>()
@@ -90,6 +97,7 @@ export class SongPlaybackEngine {
     this.project = project
     this.compiled = compileSongProject(project)
     this.phaseById = new Map(project.phaseLane.map((p) => [p.id, p]))
+    this.visuals.setInstruments(project.instruments)
 
     // Group controller events per instrument for fast O(k) patch evaluation
     this.controllerEventsByInst.clear()
@@ -213,6 +221,7 @@ export class SongPlaybackEngine {
     for (const engine of this.synthEngines.values()) {
       engine.releaseAll()
     }
+    this.visuals.clear()
   }
 
   // Build standalone events when looping a clip selected directly from the Clip Library
@@ -285,7 +294,7 @@ export class SongPlaybackEngine {
   // Advance Studio audition lookahead scheduling and return the live playhead position
   stepAudition(): StudioAuditionState {
     if (!this.auditioning || !this.project || !this.compiled) {
-      return { playing: false, currentBeat: 0, currentMeasure: 0 }
+      return { playing: false, currentBeat: 0, currentMeasure: 0, kind: 'arrangement', region: null }
     }
 
     const beatsPerMeasure = this.compiled.beatsPerMeasure
@@ -404,6 +413,10 @@ export class SongPlaybackEngine {
       playing: true,
       currentBeat,
       currentMeasure: currentBeat / beatsPerMeasure,
+      kind: isStandaloneClip ? 'library-clip' : isPlacedClip ? 'placed-clip' : 'arrangement',
+      region: isPlacedClip
+        ? { startMeasure: loopStartBeat / beatsPerMeasure, lengthMeasures: loopLengthBeats / beatsPerMeasure }
+        : null,
     }
   }
 
@@ -536,6 +549,14 @@ export class SongPlaybackEngine {
       velocity,
       startTimeSec,
       durationSec,
+    })
+    this.visuals.enqueueNote({
+      instrumentId: instrument.id,
+      midiNote,
+      velocity,
+      startTimeSec,
+      durationSec,
+      patch: evaluatedPatch,
     })
   }
 

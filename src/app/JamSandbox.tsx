@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   hitTestSpatialKit,
-  renderBossArena,
-  renderSpatialKitCues,
-  renderTraversalWorld,
   type ExperienceMode,
   type GameSessionSnapshot,
 } from '../game'
@@ -12,28 +9,16 @@ import {
   type ClockSnapshot,
   type PerformanceEvent,
 } from '../music-core'
-import { renderStage } from '../visual'
-import { renderAvSynthStage, type AvSynthPatch } from '../synth'
-import {
-  createBlankUserSong,
-  deleteUserSong,
-  duplicateSongAsUserCopy,
-  isRepoSong,
-  listStudioSongEntries,
-  loadActiveStudioSongId,
-  loadUserSongs,
-  saveActiveStudioSongId,
-  saveUserSong,
-  type AuditionClipTarget,
-  type SongProject,
-} from '../song'
+import { type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { ControlDrawer } from './ControlDrawer'
+import { stepAndRenderFrame, type FrameContext } from './frameLoop'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
 import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
 import { StudioView } from './studio/StudioView'
+import { useStudioSong } from './studio/useStudioSong'
 import { SynthLabPanel } from './SynthLabPanel'
 import { TelemetryDrawer } from './TelemetryDrawer'
 
@@ -58,6 +43,7 @@ const ONSCREEN_PIANO_KEYS = [
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -81,23 +67,6 @@ export function JamSandbox() {
   const [avSynthBpm, setAvSynthBpm] = useState<number>(() =>
     runtime.avSynth.getBpm(),
   )
-  const [userSongs, setUserSongs] = useState<SongProject[]>(() => loadUserSongs())
-  const [studioProject, setStudioProject] = useState<SongProject>(() => {
-    const entries = listStudioSongEntries(loadUserSongs())
-    const activeId = loadActiveStudioSongId()
-    const found =
-      entries.find((entry) => entry.project.id === activeId)?.project ??
-      entries[0].project
-    runtime.songPlayback.setProject(found)
-    return found
-  })
-  const [studioUnsaved, setStudioUnsaved] = useState(false)
-  const [studioUndoStack, setStudioUndoStack] = useState<SongProject[]>([])
-  const [studioRedoStack, setStudioRedoStack] = useState<SongProject[]>([])
-  const [studioAuditioning, setStudioAuditioning] = useState(false)
-  const [studioPlayheadMeasure, setStudioPlayheadMeasure] = useState<number | null>(
-    null,
-  )
   const [audioState, setAudioState] = useState<AudioContextState | 'uninitialized'>(
     runtime.clock.getState(),
   )
@@ -114,6 +83,27 @@ export function JamSandbox() {
   )
   const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
   const [hitCount, setHitCount] = useState(0)
+  const {
+    studioProject,
+    studioEntries,
+    studioUnsaved,
+    studioUndoStack,
+    studioRedoStack,
+    studioAuditioning,
+    studioPlayheadMeasure,
+    setStudioAuditioning,
+    setStudioPlayheadMeasure,
+    selectStudioSong,
+    handleStudioProjectChange,
+    handleUndoStudio,
+    handleRedoStudio,
+    handleSaveStudioSong,
+    handleNewStudioSong,
+    handleCopyStudioSong,
+    handleDeleteStudioSong,
+    handleToggleStudioAudition,
+    handleSeekStudioMeasure,
+  } = useStudioSong({ runtime, handleUnlockAudio: () => handleUnlockAudio() })
 
   // Keyboard shortcuts: Escape toggles pause/closes overlays; Enter starts or resumes a run
   useEffect(() => {
@@ -257,142 +247,6 @@ export function JamSandbox() {
     setGameSnapshot(snapshot)
   }
 
-  const studioEntries = listStudioSongEntries(userSongs)
-
-  const resetStudioHistory = () => {
-    setStudioUndoStack([])
-    setStudioRedoStack([])
-  }
-
-  const selectStudioSong = (songId: string) => {
-    const entry = studioEntries.find((item) => item.project.id === songId)
-    if (!entry) {
-      return
-    }
-    runtime.songPlayback.stopAudition()
-    setStudioAuditioning(false)
-    setStudioPlayheadMeasure(null)
-    setStudioProject(entry.project)
-    runtime.songPlayback.setProject(entry.project)
-    saveActiveStudioSongId(entry.project.id)
-    setStudioUnsaved(false)
-    resetStudioHistory()
-  }
-
-  const handleStudioProjectChange = (next: SongProject) => {
-    if (isRepoSong(next.id)) {
-      return
-    }
-    setStudioUndoStack((prev) => [...prev.slice(-49), studioProject])
-    setStudioRedoStack([])
-    setStudioProject(next)
-    runtime.songPlayback.setProject(next)
-    setStudioUnsaved(true)
-  }
-
-  const handleUndoStudio = () => {
-    if (isRepoSong(studioProject.id) || studioUndoStack.length === 0) {
-      return
-    }
-    const previous = studioUndoStack[studioUndoStack.length - 1]
-    setStudioUndoStack((prev) => prev.slice(0, -1))
-    setStudioRedoStack((prev) => [...prev, studioProject])
-    setStudioProject(previous)
-    runtime.songPlayback.setProject(previous)
-    setStudioUnsaved(true)
-  }
-
-  const handleRedoStudio = () => {
-    if (isRepoSong(studioProject.id) || studioRedoStack.length === 0) {
-      return
-    }
-    const next = studioRedoStack[studioRedoStack.length - 1]
-    setStudioRedoStack((prev) => prev.slice(0, -1))
-    setStudioUndoStack((prev) => [...prev.slice(-49), studioProject])
-    setStudioProject(next)
-    runtime.songPlayback.setProject(next)
-    setStudioUnsaved(true)
-  }
-
-  const handleSaveStudioSong = () => {
-    if (isRepoSong(studioProject.id)) {
-      return
-    }
-    const nextUserSongs = saveUserSong(studioProject)
-    setUserSongs(nextUserSongs)
-    saveActiveStudioSongId(studioProject.id)
-    setStudioUnsaved(false)
-  }
-
-  const handleNewStudioSong = () => {
-    const created = createBlankUserSong(userSongs.length + 1)
-    const nextUserSongs = saveUserSong(created)
-    setUserSongs(nextUserSongs)
-    runtime.songPlayback.stopAudition()
-    setStudioAuditioning(false)
-    setStudioPlayheadMeasure(null)
-    setStudioProject(created)
-    runtime.songPlayback.setProject(created)
-    saveActiveStudioSongId(created.id)
-    setStudioUnsaved(false)
-    resetStudioHistory()
-  }
-
-  const handleCopyStudioSong = () => {
-    const copy = duplicateSongAsUserCopy(studioProject)
-    const nextUserSongs = saveUserSong(copy)
-    setUserSongs(nextUserSongs)
-    runtime.songPlayback.stopAudition()
-    setStudioAuditioning(false)
-    setStudioPlayheadMeasure(null)
-    setStudioProject(copy)
-    runtime.songPlayback.setProject(copy)
-    saveActiveStudioSongId(copy.id)
-    setStudioUnsaved(false)
-    resetStudioHistory()
-  }
-
-  const handleDeleteStudioSong = () => {
-    if (isRepoSong(studioProject.id)) {
-      return
-    }
-    const nextUserSongs = deleteUserSong(studioProject.id)
-    setUserSongs(nextUserSongs)
-    const nextEntries = listStudioSongEntries(nextUserSongs)
-    const fallback = nextEntries[0].project
-    runtime.songPlayback.stopAudition()
-    setStudioAuditioning(false)
-    setStudioPlayheadMeasure(null)
-    setStudioProject(fallback)
-    runtime.songPlayback.setProject(fallback)
-    saveActiveStudioSongId(fallback.id)
-    setStudioUnsaved(false)
-    resetStudioHistory()
-  }
-
-  const handleToggleStudioAudition = (target: AuditionClipTarget | null) => {
-    if (runtime.songPlayback.isAuditioning()) {
-      runtime.songPlayback.stopAudition()
-      setStudioAuditioning(false)
-      return
-    }
-    const startMeasure = target ? (target.startMeasure ?? 0) : (studioPlayheadMeasure ?? 0)
-    void handleUnlockAudio().then(() => {
-      runtime.songPlayback.setProject(studioProject)
-      runtime.songPlayback.startAudition(target, startMeasure)
-      setStudioAuditioning(true)
-      setStudioPlayheadMeasure(startMeasure)
-    })
-  }
-
-  const handleSeekStudioMeasure = (measure: number) => {
-    const clamped = Math.max(0, Math.min(studioProject.totalMeasures - 1, measure))
-    setStudioPlayheadMeasure(clamped)
-    if (runtime.songPlayback.isAuditioning()) {
-      runtime.songPlayback.seekAudition(clamped)
-    }
-  }
-
   const handlePlayStudioAsLevel = () => {
     setStudioAuditioning(false)
     setStudioPlayheadMeasure(null)
@@ -452,9 +306,17 @@ export function JamSandbox() {
 
     let rafId = 0
     let lastFrameMs = performance.now()
-    let hudSyncAccumulator = 0
     let loopActive = true
-    const scopeBuffer = new Float32Array(256)
+    const frame: FrameContext = {
+      runtime,
+      canvasRef,
+      kitCanvasRef,
+      previewCanvasRef,
+      setStudioPlayheadMeasure,
+      setGameSnapshot,
+      scopeBuffer: new Float32Array(256),
+      hudSyncAccumulator: 0,
+    }
 
     const renderLoop = (nowMs: number) => {
       if (!loopActive) {
@@ -463,123 +325,7 @@ export function JamSandbox() {
       const dtSec = Math.min(0.1, (nowMs - lastFrameMs) / 1000)
       lastFrameMs = nowMs
 
-      const activeMode = runtime.game.getMode()
-      runtime.stage.step(dtSec)
-      runtime.game.step(dtSec)
-      if (activeMode === 'synth') {
-        runtime.avSynthVisual.step({
-          dtSec,
-          patch: runtime.avSynth.getPatch(),
-        })
-      } else if (activeMode === 'studio' && runtime.songPlayback.isAuditioning()) {
-        const audition = runtime.songPlayback.stepAudition()
-        hudSyncAccumulator += dtSec
-        if (hudSyncAccumulator >= 0.06) {
-          hudSyncAccumulator = 0
-          setStudioPlayheadMeasure(audition.currentMeasure)
-        }
-      }
-
-      // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
-      hudSyncAccumulator += dtSec
-      if (
-        hudSyncAccumulator >= 0.08 &&
-        activeMode !== 'jam' &&
-        activeMode !== 'synth' &&
-        activeMode !== 'studio'
-      ) {
-        hudSyncAccumulator = 0
-        setGameSnapshot(runtime.game.getSnapshot())
-      }
-
-      const canvas = canvasRef.current
-      if (canvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        const rect = canvas.getBoundingClientRect()
-        const targetW = Math.max(1, Math.round(rect.width * dpr))
-        const targetH = Math.max(1, Math.round(rect.height * dpr))
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW
-          canvas.height = targetH
-        }
-        const ctx = canvas.getContext('2d')
-        if (ctx) {
-          ctx.save()
-          ctx.scale(dpr, dpr)
-          if (activeMode === 'jam') {
-            renderStage({
-              ctx,
-              width: rect.width,
-              height: rect.height,
-              state: runtime.stage,
-            })
-          } else if (activeMode === 'synth') {
-            const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
-            renderAvSynthStage({
-              ctx,
-              width: rect.width,
-              height: rect.height,
-              state: runtime.avSynthVisual,
-              patch: runtime.avSynth.getPatch(),
-              timeSec: runtime.clock.now().audioTimeSec,
-              bpm: runtime.avSynth.getBpm(),
-              waveformSamples: hasScope ? scopeBuffer : undefined,
-            })
-          } else {
-            const rawBeat = runtime.game.transport.getRawBeat(
-              runtime.clock.now().audioTimeSec,
-            )
-            if (activeMode === 'traversal') {
-              renderTraversalWorld({
-                ctx,
-                width: rect.width,
-                height: rect.height,
-                session: runtime.game,
-                rawBeat,
-              })
-            } else {
-              renderBossArena({
-                ctx,
-                width: rect.width,
-                height: rect.height,
-                session: runtime.game,
-                rawBeat,
-              })
-            }
-          }
-          ctx.restore()
-        }
-      }
-
-      // Render the spatial drum kit visualization in its dedicated bottom dock canvas
-      const kitCanvas = kitCanvasRef.current
-      if (kitCanvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        const rect = kitCanvas.getBoundingClientRect()
-        const targetW = Math.max(1, Math.round(rect.width * dpr))
-        const targetH = Math.max(1, Math.round(rect.height * dpr))
-        if (kitCanvas.width !== targetW || kitCanvas.height !== targetH) {
-          kitCanvas.width = targetW
-          kitCanvas.height = targetH
-        }
-        const kitCtx = kitCanvas.getContext('2d')
-        if (kitCtx) {
-          kitCtx.save()
-          kitCtx.scale(dpr, dpr)
-          const rawBeat = runtime.game.transport.getRawBeat(
-            runtime.clock.now().audioTimeSec,
-          )
-          renderSpatialKitCues({
-            ctx: kitCtx,
-            width: rect.width,
-            height: rect.height,
-            session: runtime.game,
-            rawBeat,
-            showCues: runtime.game.getShowSpatialCues(),
-          })
-          kitCtx.restore()
-        }
-      }
+      stepAndRenderFrame(frame, dtSec)
 
       rafId = window.requestAnimationFrame(renderLoop)
     }
@@ -837,6 +583,7 @@ export function JamSandbox() {
             onToggleAudition={handleToggleStudioAudition}
             onSeekMeasure={handleSeekStudioMeasure}
             onPlayAsLevel={handlePlayStudioAsLevel}
+            previewPanel={<canvas ref={previewCanvasRef} className="studio-preview-canvas" />}
           />
         </div>
       ) : (

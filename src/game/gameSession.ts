@@ -1,4 +1,4 @@
-import type { WebAudioBackingEngine } from '../audio'
+import type { BackingScheduler } from '../audio'
 import type { RawHitRecord, SectionAttemptRecord } from '../telemetry/playtestTelemetry'
 import {
   BeatTransport,
@@ -85,7 +85,7 @@ const LOOKAHEAD_SEC = 0.14
 // Coordinates transport, multi-section song progression, crescendo backing, and live visuals
 export class GameSession {
   private readonly clock: AudioClock
-  private readonly backing: WebAudioBackingEngine
+  private readonly backing: BackingScheduler
   private readonly customBacking: CustomBackingScheduler | null
   readonly transport: BeatTransport
   readonly tracker: SectionTracker
@@ -129,7 +129,7 @@ export class GameSession {
     customBacking = null,
   }: {
     clock: AudioClock
-    backing: WebAudioBackingEngine
+    backing: BackingScheduler
     customBacking?: CustomBackingScheduler | null
   }) {
     this.clock = clock
@@ -263,6 +263,12 @@ export class GameSession {
     this.resetRunState()
     const audioNow = this.clock.now().audioTimeSec
     this.transport.start(audioNow + 0.05)
+  }
+
+  // Start mid-song at a raw beat (negative beats act as a shortened count-in)
+  startAtBeat(rawBeat: number): void {
+    this.resetRunState()
+    this.transport.startAtBeat({ audioTimeSec: this.clock.now().audioTimeSec, beat: rawBeat })
   }
 
   // Freeze transport and silence scheduled backing audio when window loses focus
