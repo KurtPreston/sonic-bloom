@@ -24,7 +24,21 @@ import {
 } from '../music-core'
 import { HeroState } from './traversal/heroState'
 
-export type ExperienceMode = 'jam' | 'traversal' | 'boss' | 'synth'
+export type ExperienceMode = 'jam' | 'traversal' | 'boss' | 'synth' | 'studio'
+
+export interface CustomBackingScheduler {
+  scheduleTraversalWindow(params: {
+    readonly runId: number
+    readonly sectionId: string
+    readonly sectionStartBeat: number
+    readonly sectionTotalBeats: number
+    readonly currentBeat: number
+    readonly horizonBeat: number
+    readonly bpm: number
+    readonly beatToAudioTime: (rawBeat: number) => number
+  }): void
+  stopAll(): void
+}
 
 export interface ActionPulse {
   readonly id: number
@@ -72,11 +86,13 @@ const LOOKAHEAD_SEC = 0.14
 export class GameSession {
   private readonly clock: AudioClock
   private readonly backing: WebAudioBackingEngine
+  private readonly customBacking: CustomBackingScheduler | null
   readonly transport: BeatTransport
   readonly tracker: SectionTracker
 
   private mode: ExperienceMode = 'jam'
   private song: SongChart = TRAVERSAL_SONGS[0]
+  private customSongActive = false
   private timingPreset: TimingPresetId = 'generous'
   private policy: ConsequencePolicyId = 'energy'
   private showSpatialCues = true
@@ -110,12 +126,15 @@ export class GameSession {
   constructor({
     clock,
     backing,
+    customBacking = null,
   }: {
     clock: AudioClock
     backing: WebAudioBackingEngine
+    customBacking?: CustomBackingScheduler | null
   }) {
     this.clock = clock
     this.backing = backing
+    this.customBacking = customBacking
     this.transport = new BeatTransport({
       bpm: this.song.defaultBpm,
       beatsPerMeasure: this.song.beatsPerMeasure,
@@ -181,8 +200,10 @@ export class GameSession {
     this.mode = mode
 
     if (mode === 'boss') {
+      this.customSongActive = false
       this.applySong(ECHO_SENTINEL_SONG)
     } else if (mode === 'traversal' && this.song.mode !== 'traversal') {
+      this.customSongActive = false
       this.applySong(TRAVERSAL_SONGS[0])
     }
   }
@@ -194,10 +215,22 @@ export class GameSession {
     }
     const wasRunning = this.transport.isRunning()
     this.stop()
+    this.customSongActive = false
     this.applySong(found)
     if (wasRunning && this.mode === 'traversal') {
       this.start()
     }
+  }
+
+  // Load a compiled Studio SongProject chart into Traversal mode with multi-lane synth backing
+  setCustomTraversalSong(chart: SongChart): void {
+    this.stop()
+    this.customSongActive = true
+    this.applySong(chart)
+  }
+
+  isCustomSongActive(): boolean {
+    return this.customSongActive
   }
 
   setBpm(bpm: number): void {
@@ -240,6 +273,7 @@ export class GameSession {
     const audioNow = this.clock.now().audioTimeSec
     this.transport.pause(audioNow)
     this.backing.stopAll()
+    this.customBacking?.stopAll()
     this.scheduledClicks.clear()
     this.scheduledChords.clear()
     this.scheduledBossCues.clear()
@@ -258,6 +292,7 @@ export class GameSession {
   stop(): void {
     this.transport.stop()
     this.backing.stopAll()
+    this.customBacking?.stopAll()
     this.resetRunState()
   }
 
@@ -300,6 +335,7 @@ export class GameSession {
     if (
       this.mode === 'jam' ||
       this.mode === 'synth' ||
+      this.mode === 'studio' ||
       event.kind !== 'note-on' ||
       !event.voice
     ) {
@@ -370,6 +406,7 @@ export class GameSession {
     if (
       this.mode === 'jam' ||
       this.mode === 'synth' ||
+      this.mode === 'studio' ||
       !this.transport.isRunning() ||
       this.stats.failed
     ) {
@@ -607,23 +644,36 @@ export class GameSession {
 
     const run = this.tracker.getActiveRun()
 
-    // Schedule intensity-layered harmony chords for the active section
-    for (const chord of run.section.chords) {
-      const targetBeat = run.startBeat + chord.beat
-      const key = `${run.runId}:${chord.id}`
-      if (
-        targetBeat >= currentBeat - 0.12 &&
-        targetBeat <= horizonBeat &&
-        !this.scheduledChords.has(key)
-      ) {
-        this.scheduledChords.add(key)
-        this.backing.scheduleChord({
-          chord,
-          startTimeSec: this.transport.rawBeatToAudioTime(targetBeat),
-          durationSec: (chord.durationBeats * 60) / bpm,
-          intensity: run.section.intensity,
-          bpm,
-        })
+    // Schedule either multi-lane Studio synth backing or default intensity-layered harmony chords
+    if (this.customSongActive && this.customBacking) {
+      this.customBacking.scheduleTraversalWindow({
+        runId: run.runId,
+        sectionId: run.section.id,
+        sectionStartBeat: run.startBeat,
+        sectionTotalBeats: run.section.totalBeats,
+        currentBeat,
+        horizonBeat,
+        bpm,
+        beatToAudioTime: (rawBeat) => this.transport.rawBeatToAudioTime(rawBeat),
+      })
+    } else {
+      for (const chord of run.section.chords) {
+        const targetBeat = run.startBeat + chord.beat
+        const key = `${run.runId}:${chord.id}`
+        if (
+          targetBeat >= currentBeat - 0.12 &&
+          targetBeat <= horizonBeat &&
+          !this.scheduledChords.has(key)
+        ) {
+          this.scheduledChords.add(key)
+          this.backing.scheduleChord({
+            chord,
+            startTimeSec: this.transport.rawBeatToAudioTime(targetBeat),
+            durationSec: (chord.durationBeats * 60) / bpm,
+            intensity: run.section.intensity,
+            bpm,
+          })
+        }
       }
     }
 

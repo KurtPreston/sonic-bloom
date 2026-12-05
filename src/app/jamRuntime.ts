@@ -21,6 +21,11 @@ import {
   WebAudioAvSynthEngine,
   type AvSynthPatch,
 } from '../synth'
+import {
+  SongPlaybackEngine,
+  compileSongToChart,
+  type SongProject,
+} from '../song'
 import { VisualStageState } from '../visual'
 
 // Owns the Wave 1 & Wave 2 audio, input, transport, judgment, and visual state outside React
@@ -30,6 +35,7 @@ export class JamRuntime {
   readonly drums: WebAudioDrumEngine
   readonly piano: WebAudioPianoEngine
   readonly avSynth: WebAudioAvSynthEngine
+  readonly songPlayback: SongPlaybackEngine
   readonly backing: WebAudioBackingEngine
   readonly game: GameSession
   readonly midi: WebMidiAdapter
@@ -46,8 +52,16 @@ export class JamRuntime {
       clock: this.clock,
       initialPatch: DEFAULT_AV_SYNTH_PRESETS[0],
     })
+    this.songPlayback = new SongPlaybackEngine({
+      clock: this.clock,
+      drums: this.drums,
+    })
     this.backing = new WebAudioBackingEngine(this.clock)
-    this.game = new GameSession({ clock: this.clock, backing: this.backing })
+    this.game = new GameSession({
+      clock: this.clock,
+      backing: this.backing,
+      customBacking: this.songPlayback,
+    })
     this.midi = new WebMidiAdapter({ bus: this.bus, clock: this.clock })
     this.keyboard = new KeyboardDrumAdapter({ bus: this.bus, clock: this.clock })
     this.synthKeyboard = new KeyboardSynthAdapter({
@@ -73,6 +87,7 @@ export class JamRuntime {
     this.synthKeyboard.detach()
     this.piano.releaseAll()
     this.avSynth.releaseAll()
+    this.songPlayback.stopAll()
     this.avSynthVisual.releaseAll(this.avSynth.getPatch())
     this.game.stop()
     if (this.unsubscribeBus) {
@@ -81,15 +96,29 @@ export class JamRuntime {
     }
   }
 
-  // Enable computer-keyboard synth keys in Synth Lab and drum keys everywhere else
+  // Enable computer-keyboard synth keys in Synth Lab, disable drum keys in Studio, and enable drum keys elsewhere
   syncInputMode(mode: ExperienceMode): void {
     const isSynth = mode === 'synth'
-    this.keyboard.setEnabled(!isSynth)
+    const isStudio = mode === 'studio'
+    this.keyboard.setEnabled(!isSynth && !isStudio)
     this.synthKeyboard.setEnabled(isSynth)
     if (!isSynth) {
       this.avSynth.releaseAll()
       this.avSynthVisual.releaseAll(this.avSynth.getPatch())
     }
+    if (!isStudio) {
+      this.songPlayback.stopAudition()
+    }
+  }
+
+  // Compile a Studio SongProject and load it into Traversal mode for immediate playtesting
+  loadStudioProjectIntoTraversal(project: SongProject): void {
+    this.songPlayback.stopAudition()
+    this.songPlayback.setProject(project)
+    const chart = compileSongToChart(project)
+    this.game.setCustomTraversalSong(chart)
+    this.game.setMode('traversal')
+    this.syncInputMode('traversal')
   }
 
   setAvSynthPatch(patch: AvSynthPatch): void {
@@ -105,6 +134,7 @@ export class JamRuntime {
       this.drums.unlock(),
       this.piano.unlock(),
       this.avSynth.unlock(),
+      this.songPlayback.unlock(),
       this.backing.unlock(),
     ])
   }

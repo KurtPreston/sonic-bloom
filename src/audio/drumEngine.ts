@@ -4,6 +4,7 @@ import type { WebAudioClock } from './webAudioClock'
 export interface TriggerDrumParams {
   readonly voice: DrumVoice
   readonly velocity: number
+  readonly atTimeSec?: number
 }
 
 // Optional sample bank so custom WAV/OGG samples can override synthesized voices later
@@ -82,8 +83,8 @@ export class WebAudioDrumEngine {
     this.ensureGraph(context)
   }
 
-  // Trigger an immediate drum sound on the Web Audio thread
-  trigger({ voice, velocity }: TriggerDrumParams): void {
+  // Trigger an immediate or scheduled drum sound on the Web Audio thread
+  trigger({ voice, velocity, atTimeSec }: TriggerDrumParams): void {
     if (this.muted) {
       return
     }
@@ -100,7 +101,7 @@ export class WebAudioDrumEngine {
     }
 
     const vel = Math.max(0.08, normalizeVelocity(velocity))
-    const now = context.currentTime
+    const now = atTimeSec !== undefined ? Math.max(context.currentTime, atTimeSec) : context.currentTime
 
     // Prefer loaded sample buffer if available for this voice
     const sample = this.sampleBank.getBuffer(voice)

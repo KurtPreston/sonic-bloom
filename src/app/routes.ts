@@ -28,6 +28,8 @@ export function parseRoute(pathname: string): AppRoute {
     return { mode: 'boss' }
   } else if (head === 'synth') {
     return { mode: 'synth' }
+  } else if (head === 'studio') {
+    return { mode: 'studio' }
   }
 
   return { mode: 'jam' }
@@ -45,6 +47,8 @@ export function formatRoutePath(route: AppRoute): string {
     return '/boss'
   } else if (route.mode === 'synth') {
     return '/synth'
+  } else if (route.mode === 'studio') {
+    return '/studio'
   }
   return '/jam'
 }
@@ -58,6 +62,8 @@ export function formatRouteTitle(route: AppRoute): string {
     return 'Sonic Bloom — Boss Echo'
   } else if (route.mode === 'synth') {
     return 'Sonic Bloom — Synth Lab'
+  } else if (route.mode === 'studio') {
+    return 'Sonic Bloom — Song Studio'
   }
   return 'Sonic Bloom — Jam'
 }
