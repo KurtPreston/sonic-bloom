@@ -71,6 +71,24 @@ export function StudioView({
   const selectedClip =
     project.clips.find((clip) => clip.id === selectedClipId) ?? null
 
+  // Compute normalized 0..1 progress inside the open clip while playing
+  let clipProgress: number | null = null
+  if (selectedClip && playheadMeasure !== null) {
+    const clipLen = Math.max(1, selectedClip.lengthMeasures)
+    if (
+      selectedClipTarget?.startMeasure !== undefined &&
+      selectedClipTarget?.lengthMeasures !== undefined
+    ) {
+      const start = selectedClipTarget.startMeasure
+      const end = start + selectedClipTarget.lengthMeasures
+      if (playheadMeasure >= start && playheadMeasure < end) {
+        clipProgress = ((playheadMeasure - start) % clipLen) / clipLen
+      }
+    } else {
+      clipProgress = (playheadMeasure % clipLen) / clipLen
+    }
+  }
+
   // Keyboard shortcuts: Space toggles play/pause (selected clip or arrangement); Esc clears selection
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -481,6 +499,7 @@ export function StudioView({
         <ClipEditor
           clip={selectedClip}
           readOnly={readOnly}
+          progress={clipProgress}
           onUpdateClip={updateClip}
           onClose={() => {
             setSelectedClipTarget(null)

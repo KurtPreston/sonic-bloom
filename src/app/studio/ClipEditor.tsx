@@ -11,6 +11,7 @@ import type {
 interface ClipEditorProps {
   readonly clip: SongClip
   readonly readOnly: boolean
+  readonly progress: number | null
   readonly onUpdateClip: (nextClip: SongClip) => void
   readonly onClose: () => void
 }
@@ -55,14 +56,35 @@ const PIANO_ROWS: readonly { readonly label: string; readonly midi: number }[] =
 ]
 
 // Contextual bottom editor for Drum Grid, Arpeggiator, Piano Roll, and Controller clips
-export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditorProps) {
+export function ClipEditor({
+  clip,
+  readOnly,
+  progress,
+  onUpdateClip,
+  onClose,
+}: ClipEditorProps) {
   const steps = Math.max(8, clip.lengthMeasures * 8)
+  const activeStepIdx =
+    progress !== null ? Math.min(steps - 1, Math.floor(progress * steps)) : -1
 
   const safeUpdate = (nextClip: SongClip) => {
     if (readOnly) {
       return
     }
     onUpdateClip(nextClip)
+  }
+
+  // Smooth vertical progress line aligned over the step-cell track (60px label + 8px gap)
+  const renderClipPlayhead = () => {
+    if (progress === null) {
+      return null
+    }
+    return (
+      <div
+        className="studio-clip-playhead"
+        style={{ left: `calc(68px + (100% - 68px) * ${progress})` }}
+      />
+    )
   }
 
   const renderDrumGrid = (drumClip: DrumGridClip) => {
@@ -90,6 +112,7 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
 
     return (
       <div className="studio-step-grid">
+        {renderClipPlayhead()}
         {EDITOR_DRUM_VOICES.map((voice) => {
           const info = DRUM_VOICE_BY_ID[voice]
           return (
@@ -108,6 +131,8 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
                       key={stepIdx}
                       type="button"
                       className={`studio-step-cell ${active ? 'active' : ''} ${
+                        stepIdx === activeStepIdx ? 'playing-step' : ''
+                      } ${
                         stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
                       }`}
                       style={active ? { background: info.color } : undefined}
@@ -157,6 +182,7 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
 
     return (
       <div className="studio-step-grid">
+        {renderClipPlayhead()}
         {ARP_ROWS.map((row) => (
           <div key={row.label} className="studio-step-row">
             <span className="studio-step-label">{row.label}</span>
@@ -174,6 +200,8 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
                     key={stepIdx}
                     type="button"
                     className={`studio-step-cell ${active ? 'active' : ''} ${
+                      stepIdx === activeStepIdx ? 'playing-step' : ''
+                    } ${
                       stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
                     }`}
                     style={active ? { background: arpClip.color } : undefined}
@@ -213,6 +241,7 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
 
     return (
       <div className="studio-step-grid">
+        {renderClipPlayhead()}
         {PIANO_ROWS.map((row) => (
           <div key={row.midi} className="studio-step-row">
             <span className="studio-step-label">{row.label}</span>
@@ -227,6 +256,8 @@ export function ClipEditor({ clip, readOnly, onUpdateClip, onClose }: ClipEditor
                     key={stepIdx}
                     type="button"
                     className={`studio-step-cell ${active ? 'active' : ''} ${
+                      stepIdx === activeStepIdx ? 'playing-step' : ''
+                    } ${
                       stepIdx % 8 === 0 ? 'bar-start' : stepIdx % 2 === 0 ? 'beat-start' : ''
                     }`}
                     style={active ? { background: pianoClip.color } : undefined}
