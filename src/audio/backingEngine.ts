@@ -514,3 +514,38 @@ export class WebAudioBackingEngine {
     this.masterGain = masterGain
   }
 }
+
+// Scheduling surface GameSession needs, so previews can swap in a silent backing
+export type BackingScheduler = Pick<
+  WebAudioBackingEngine,
+  | 'setChordsEnabled'
+  | 'isChordsEnabled'
+  | 'setClickEnabled'
+  | 'isClickEnabled'
+  | 'scheduleChord'
+  | 'scheduleClick'
+  | 'scheduleBossCue'
+  | 'scheduleBackingDrum'
+  | 'scheduleBossDrum'
+  | 'playPhraseOutcomeStinger'
+  | 'stopAll'
+>
+
+// No-op backing for muted sessions such as the Studio level preview
+export class SilentBackingEngine implements BackingScheduler {
+  setChordsEnabled(): void {}
+  isChordsEnabled(): boolean {
+    return false
+  }
+  setClickEnabled(): void {}
+  isClickEnabled(): boolean {
+    return false
+  }
+  scheduleChord(): void {}
+  scheduleClick(): void {}
+  scheduleBossCue(): void {}
+  scheduleBackingDrum(): void {}
+  scheduleBossDrum(): void {}
+  playPhraseOutcomeStinger(): void {}
+  stopAll(): void {}
+}

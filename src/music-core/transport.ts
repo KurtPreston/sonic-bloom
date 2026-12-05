@@ -83,6 +83,14 @@ export class BeatTransport {
     this.anchorBeat = -this.countInBeats
   }
 
+  // Start so that the given beat lands exactly at audioTimeSec
+  startAtBeat({ audioTimeSec, beat }: { audioTimeSec: number; beat: number }): void {
+    this.running = true
+    this.paused = false
+    this.anchorAudioTimeSec = audioTimeSec
+    this.anchorBeat = beat
+  }
+
   // Freeze playback at the current beat position so the app can idle while unfocused
   pause(audioTimeSec: number): void {
     if (!this.running) {
