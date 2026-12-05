@@ -26,23 +26,41 @@ export interface RenderTraversalParams {
   readonly height: number
   readonly session: GameSession
   readonly rawBeat: number
+  // Optional painter for a background stage (e.g. synth visuals) drawn behind the world
+  readonly backdrop?: (ctx: CanvasRenderingContext2D) => void
+  // Per-canvas smoothed camera; defaults to a shared instance for the main stage
+  readonly camera?: TraversalCameraState
 }
 
 // Smoothly interpolated camera state so zooming out for 2-bar / 4-bar boss phrases feels cinematic
-const cameraState = {
-  pixelsPerBeat: BASE_PIXELS_PER_BEAT,
-  runnerX: 0,
-  bossLeadBeats: 4,
-  lastWidth: 0,
-  lastTimeMs: 0,
+export interface TraversalCameraState {
+  pixelsPerBeat: number
+  runnerX: number
+  bossLeadBeats: number
+  lastWidth: number
+  lastTimeMs: number
 }
+
+export function createTraversalCamera(): TraversalCameraState {
+  return {
+    pixelsPerBeat: BASE_PIXELS_PER_BEAT,
+    runnerX: 0,
+    bossLeadBeats: 4,
+    lastWidth: 0,
+    lastTimeMs: 0,
+  }
+}
+
+const sharedCamera = createTraversalCamera()
 
 function stepTraversalCamera({
   width,
   section,
+  cameraState,
 }: {
   width: number
   section: SongSection
+  cameraState: TraversalCameraState
 }): { readonly pixelsPerBeat: number; readonly runnerX: number; readonly bossLeadBeats: number } {
   const target = computeTraversalCamera({ width, section })
   const nowMs = typeof performance !== 'undefined' ? performance.now() : 0
@@ -83,6 +101,8 @@ export function renderTraversalWorld({
   height,
   session,
   rawBeat,
+  backdrop,
+  camera: cameraState = sharedCamera,
 }: RenderTraversalParams): void {
   const activeRun = session.getActiveRun()
   const prevRun = session.getPreviousRun()
@@ -90,7 +110,7 @@ export function renderTraversalWorld({
   const stats = session.getStats()
   const energy = stats.energy
   const intensity = activeRun.section.intensity
-  const camera = stepTraversalCamera({ width, section: activeRun.section })
+  const camera = stepTraversalCamera({ width, section: activeRun.section, cameraState })
   const pixelsPerBeat = camera.pixelsPerBeat
   const runnerX = camera.runnerX
   const bossLeadBeats = camera.bossLeadBeats
@@ -104,8 +124,14 @@ export function renderTraversalWorld({
   bg.addColorStop(0, '#070a14')
   bg.addColorStop(0.62, `rgb(${midPurple}, ${midTeal + 6}, ${midBlue})`)
   bg.addColorStop(1, '#090e1c')
+  if (backdrop) {
+    backdrop(ctx)
+  }
+  ctx.save()
+  ctx.globalAlpha = backdrop ? 0.4 : 1
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, width, height)
+  ctx.restore()
 
   const beatToX = (targetBeat: number): number =>
     runnerX + (targetBeat - rawBeat) * pixelsPerBeat

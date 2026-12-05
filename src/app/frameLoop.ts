@@ -6,6 +6,7 @@ import {
   type GameSessionSnapshot,
 } from '../game'
 import { renderAvSynthStage } from '../synth'
+import { renderSongSynthStage } from '../song'
 import { renderStage } from '../visual'
 import type { JamRuntime } from './jamRuntime'
 
@@ -27,6 +28,8 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
   const activeMode = runtime.game.getMode()
   runtime.stage.step(dtSec)
   runtime.game.step(dtSec)
+  const audioNowSec = runtime.clock.now().audioTimeSec
+  runtime.songPlayback.visuals.step({ audioNowSec, dtSec })
   if (activeMode === 'synth') {
     runtime.avSynthVisual.step({
       dtSec,
@@ -91,12 +94,25 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
           runtime.clock.now().audioTimeSec,
         )
         if (activeMode === 'traversal') {
+          const width = rect.width
+          const height = rect.height
           renderTraversalWorld({
             ctx,
-            width: rect.width,
-            height: rect.height,
+            width,
+            height,
             session: runtime.game,
             rawBeat,
+            backdrop: runtime.game.isCustomSongActive()
+              ? (backdropCtx) =>
+                  renderSongSynthStage({
+                    ctx: backdropCtx,
+                    width,
+                    height,
+                    layers: runtime.songPlayback.visuals.getLayers(),
+                    timeSec: audioNowSec,
+                    bpm: runtime.game.transport.getBpm(),
+                  })
+              : undefined,
           })
         } else {
           renderBossArena({
