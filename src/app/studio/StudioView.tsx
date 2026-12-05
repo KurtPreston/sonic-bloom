@@ -14,10 +14,14 @@ interface StudioViewProps {
   readonly project: SongProject
   readonly entries: readonly StudioSongEntry[]
   readonly hasUnsavedChanges: boolean
+  readonly canUndo: boolean
+  readonly canRedo: boolean
   readonly auditioning: boolean
   readonly playheadMeasure: number | null
   readonly onSelectSong: (songId: string) => void
   readonly onChangeProject: (next: SongProject) => void
+  readonly onUndo: () => void
+  readonly onRedo: () => void
   readonly onSaveSong: () => void
   readonly onNewSong: () => void
   readonly onCopySong: () => void
@@ -45,10 +49,14 @@ export function StudioView({
   project,
   entries,
   hasUnsavedChanges,
+  canUndo,
+  canRedo,
   auditioning,
   playheadMeasure,
   onSelectSong,
   onChangeProject,
+  onUndo,
+  onRedo,
   onSaveSong,
   onNewSong,
   onCopySong,
@@ -92,7 +100,7 @@ export function StudioView({
     }
   }
 
-  // Keyboard shortcuts: Space toggles play/pause (selected clip or arrangement); Esc clears selection
+  // Keyboard shortcuts: Space play/pause, Esc clear selection, Delete/Backspace remove clip, Cmd/Ctrl+Z undo/redo
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -103,7 +111,69 @@ export function StudioView({
         }
         return
       }
-      if (event.code === 'Space' && !event.repeat && !isEditableElement(event.target)) {
+      if (isEditableElement(event.target)) {
+        return
+      }
+
+      const mod = event.metaKey || event.ctrlKey
+      if (mod && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (!readOnly) {
+          if (event.shiftKey) {
+            onRedo()
+          } else {
+            onUndo()
+          }
+        }
+        return
+      } else if (mod && event.key.toLowerCase() === 'y') {
+        event.preventDefault()
+        if (!readOnly) {
+          onRedo()
+        }
+        return
+      } else if (
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        !readOnly &&
+        selectedClipTarget
+      ) {
+        event.preventDefault()
+        if (selectedClipTarget.placementId && selectedClipTarget.instrumentId) {
+          onChangeProject({
+            ...project,
+            tracks: project.tracks.map((track) =>
+              track.instrumentId !== selectedClipTarget.instrumentId
+                ? track
+                : {
+                    ...track,
+                    sequencerClips: track.sequencerClips.filter(
+                      (p) => p.id !== selectedClipTarget.placementId,
+                    ),
+                    controllerClips: track.controllerClips.filter(
+                      (p) => p.id !== selectedClipTarget.placementId,
+                    ),
+                  },
+            ),
+          })
+        } else {
+          onChangeProject({
+            ...project,
+            clips: project.clips.filter((c) => c.id !== selectedClipTarget.clipId),
+            tracks: project.tracks.map((track) => ({
+              ...track,
+              sequencerClips: track.sequencerClips.filter(
+                (p) => p.clipId !== selectedClipTarget.clipId,
+              ),
+              controllerClips: track.controllerClips.filter(
+                (p) => p.clipId !== selectedClipTarget.clipId,
+              ),
+            })),
+          })
+        }
+        setSelectedClipTarget(null)
+        setClearSelectionTick((n) => n + 1)
+        return
+      } else if (event.code === 'Space' && !event.repeat) {
         event.preventDefault()
         onToggleAudition(selectedClipTarget)
       }
@@ -112,7 +182,7 @@ export function StudioView({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [onToggleAudition, selectedClipTarget])
+  }, [onChangeProject, onRedo, onToggleAudition, onUndo, project, readOnly, selectedClipTarget])
 
   const safeChangeProject = (next: SongProject) => {
     if (readOnly) {
@@ -238,6 +308,24 @@ export function StudioView({
           </button>
           {!readOnly && (
             <>
+              <button
+                type="button"
+                className="btn btn-xs"
+                title="Undo (Cmd/Ctrl+Z)"
+                disabled={!canUndo}
+                onClick={onUndo}
+              >
+                ↶
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                title="Redo (Cmd/Ctrl+Shift+Z)"
+                disabled={!canRedo}
+                onClick={onRedo}
+              >
+                ↷
+              </button>
               <button
                 type="button"
                 className={`btn btn-xs ${hasUnsavedChanges ? 'btn-primary' : ''}`}

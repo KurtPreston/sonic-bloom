@@ -92,6 +92,8 @@ export function JamSandbox() {
     return found
   })
   const [studioUnsaved, setStudioUnsaved] = useState(false)
+  const [studioUndoStack, setStudioUndoStack] = useState<SongProject[]>([])
+  const [studioRedoStack, setStudioRedoStack] = useState<SongProject[]>([])
   const [studioAuditioning, setStudioAuditioning] = useState(false)
   const [studioPlayheadMeasure, setStudioPlayheadMeasure] = useState<number | null>(
     null,
@@ -257,6 +259,11 @@ export function JamSandbox() {
 
   const studioEntries = listStudioSongEntries(userSongs)
 
+  const resetStudioHistory = () => {
+    setStudioUndoStack([])
+    setStudioRedoStack([])
+  }
+
   const selectStudioSong = (songId: string) => {
     const entry = studioEntries.find((item) => item.project.id === songId)
     if (!entry) {
@@ -269,12 +276,39 @@ export function JamSandbox() {
     runtime.songPlayback.setProject(entry.project)
     saveActiveStudioSongId(entry.project.id)
     setStudioUnsaved(false)
+    resetStudioHistory()
   }
 
   const handleStudioProjectChange = (next: SongProject) => {
     if (isRepoSong(next.id)) {
       return
     }
+    setStudioUndoStack((prev) => [...prev.slice(-49), studioProject])
+    setStudioRedoStack([])
+    setStudioProject(next)
+    runtime.songPlayback.setProject(next)
+    setStudioUnsaved(true)
+  }
+
+  const handleUndoStudio = () => {
+    if (isRepoSong(studioProject.id) || studioUndoStack.length === 0) {
+      return
+    }
+    const previous = studioUndoStack[studioUndoStack.length - 1]
+    setStudioUndoStack((prev) => prev.slice(0, -1))
+    setStudioRedoStack((prev) => [...prev, studioProject])
+    setStudioProject(previous)
+    runtime.songPlayback.setProject(previous)
+    setStudioUnsaved(true)
+  }
+
+  const handleRedoStudio = () => {
+    if (isRepoSong(studioProject.id) || studioRedoStack.length === 0) {
+      return
+    }
+    const next = studioRedoStack[studioRedoStack.length - 1]
+    setStudioRedoStack((prev) => prev.slice(0, -1))
+    setStudioUndoStack((prev) => [...prev.slice(-49), studioProject])
     setStudioProject(next)
     runtime.songPlayback.setProject(next)
     setStudioUnsaved(true)
@@ -301,6 +335,7 @@ export function JamSandbox() {
     runtime.songPlayback.setProject(created)
     saveActiveStudioSongId(created.id)
     setStudioUnsaved(false)
+    resetStudioHistory()
   }
 
   const handleCopyStudioSong = () => {
@@ -314,6 +349,7 @@ export function JamSandbox() {
     runtime.songPlayback.setProject(copy)
     saveActiveStudioSongId(copy.id)
     setStudioUnsaved(false)
+    resetStudioHistory()
   }
 
   const handleDeleteStudioSong = () => {
@@ -331,6 +367,7 @@ export function JamSandbox() {
     runtime.songPlayback.setProject(fallback)
     saveActiveStudioSongId(fallback.id)
     setStudioUnsaved(false)
+    resetStudioHistory()
   }
 
   const handleToggleStudioAudition = (target: AuditionClipTarget | null) => {
@@ -785,10 +822,14 @@ export function JamSandbox() {
             project={studioProject}
             entries={studioEntries}
             hasUnsavedChanges={studioUnsaved}
+            canUndo={studioUndoStack.length > 0}
+            canRedo={studioRedoStack.length > 0}
             auditioning={studioAuditioning}
             playheadMeasure={studioPlayheadMeasure}
             onSelectSong={selectStudioSong}
             onChangeProject={handleStudioProjectChange}
+            onUndo={handleUndoStudio}
+            onRedo={handleRedoStudio}
             onSaveSong={handleSaveStudioSong}
             onNewSong={handleNewStudioSong}
             onCopySong={handleCopyStudioSong}
