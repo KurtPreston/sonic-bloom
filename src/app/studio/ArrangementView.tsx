@@ -17,6 +17,7 @@ import {
   type SongClip,
   type SongProject,
 } from '../../song'
+import { Badge, Button, Input, Select } from '../../ui'
 import {
   InstrumentLaneRow,
   MEASURE_PX,
@@ -593,15 +594,15 @@ export function ArrangementView({
           )}
           {activePhase && (
             <>
-              <span className="studio-badge">PHASE</span>
-              <input
+              <Badge tone="info">PHASE</Badge>
+              <Input
                 type="text"
-                className="studio-input"
+                size="sm"
                 value={activePhase.title}
                 onChange={(e) => updatePhase(activePhase.id, { title: e.target.value })}
               />
-              <select
-                className="studio-select"
+              <Select
+                size="sm"
                 value={activePhase.kind}
                 onChange={(e) => {
                   const kind =
@@ -614,9 +615,9 @@ export function ArrangementView({
               >
                 <option value="platformer">Platformer</option>
                 <option value="call-response">Call &amp; Response (Boss)</option>
-              </select>
-              <select
-                className="studio-select"
+              </Select>
+              <Select
+                size="sm"
                 value={activePhase.intensity}
                 onChange={(e) =>
                   updatePhase(activePhase.id, {
@@ -628,10 +629,9 @@ export function ArrangementView({
                 <option value={1}>Intensity 1</option>
                 <option value={2}>Intensity 2</option>
                 <option value={3}>Intensity 3</option>
-              </select>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Select>
+              <Button
+                size="xs"
                 onClick={() =>
                   updatePhase(activePhase.id, {
                     startMeasure: Math.max(0, activePhase.startMeasure - 1),
@@ -639,10 +639,9 @@ export function ArrangementView({
                 }
               >
                 ← Bar
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updatePhase(activePhase.id, {
                     startMeasure: Math.min(
@@ -653,10 +652,9 @@ export function ArrangementView({
                 }
               >
                 Bar →
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updatePhase(activePhase.id, {
                     lengthMeasures: Math.max(1, activePhase.lengthMeasures - 1),
@@ -664,10 +662,9 @@ export function ArrangementView({
                 }
               >
                 -1m
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updatePhase(activePhase.id, {
                     lengthMeasures: Math.min(
@@ -678,22 +675,22 @@ export function ArrangementView({
                 }
               >
                 +1m
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
                 onClick={() => deletePhase(activePhase.id)}
               >
                 Delete
-              </button>
+              </Button>
             </>
           )}
 
           {!activePhase && activeChord && (
             <>
-              <span className="studio-badge">CHORD</span>
-              <select
-                className="studio-select"
+              <Badge tone="info">CHORD</Badge>
+              <Select
+                size="sm"
                 value={activeChord.symbol}
                 onChange={(e) => {
                   const template = createChordBlock({
@@ -710,10 +707,9 @@ export function ArrangementView({
                     {ch.symbol}
                   </option>
                 ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Select>
+              <Button
+                size="xs"
                 onClick={() =>
                   updateChord(activeChord.id, (c) => ({
                     ...c,
@@ -722,10 +718,9 @@ export function ArrangementView({
                 }
               >
                 ← Bar
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updateChord(activeChord.id, (c) => ({
                     ...c,
@@ -734,10 +729,9 @@ export function ArrangementView({
                 }
               >
                 Bar →
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updateChord(activeChord.id, (c) => ({
                     ...c,
@@ -746,10 +740,9 @@ export function ArrangementView({
                 }
               >
                 -1m
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
                 onClick={() =>
                   updateChord(activeChord.id, (c) => ({
                     ...c,
@@ -761,14 +754,14 @@ export function ArrangementView({
                 }
               >
                 +1m
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
+              </Button>
+              <Button
+                size="xs"
+                variant="danger"
                 onClick={() => deleteChord(activeChord.id)}
               >
                 Delete
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -836,9 +829,9 @@ export function ArrangementView({
             <div className="studio-lane-header">
               <span>Phases</span>
               {!readOnly && (
-                <button type="button" className="btn btn-xs" onClick={addPhase}>
+                <Button size="xs" iconOnly onClick={addPhase}>
                   +
-                </button>
+                </Button>
               )}
             </div>
             <div
@@ -945,9 +938,9 @@ export function ArrangementView({
             <div className="studio-lane-header">
               <span>Chords</span>
               {!readOnly && (
-                <button
-                  type="button"
-                  className="btn btn-xs"
+                <Button
+                  size="xs"
+                  iconOnly
                   onClick={() => {
                     const endM = project.chordLane.reduce(
                       (max, c) => Math.max(max, c.startMeasure + c.lengthMeasures),
@@ -957,7 +950,7 @@ export function ArrangementView({
                   }}
                 >
                   +
-                </button>
+                </Button>
               )}
             </div>
             <div

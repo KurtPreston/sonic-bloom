@@ -5,6 +5,7 @@ import {
   type AvSynthPatch,
 } from '../../synth'
 import type { SongInstrument, SongProject } from '../../song'
+import { Badge, Button, Input, Select } from '../../ui'
 
 interface RackViewProps {
   readonly project: SongProject
@@ -96,22 +97,21 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
           </p>
         </div>
         <div className="studio-rack-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
+          <Button
+            variant="primary"
+            size="sm"
             disabled={readOnly}
             onClick={() => addInstrument('synth')}
           >
             + Add Synth
-          </button>
-          <button
-            type="button"
-            className="btn"
+          </Button>
+          <Button
+            size="sm"
             disabled={readOnly}
             onClick={() => addInstrument('drums')}
           >
             + Add Drum Kit
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -126,9 +126,10 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
               style={{ borderTopColor: inst.color }}
             >
               <div className="studio-rack-card-head">
-                <input
+                <Input
                   type="text"
-                  className="studio-input studio-name-input"
+                  size="sm"
+                  className="studio-name-input"
                   value={inst.name}
                   onChange={(e) =>
                     updateInstrument(inst.id, (cur) => ({
@@ -137,10 +138,11 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                     }))
                   }
                 />
-                <span className="studio-badge">{inst.kind.toUpperCase()}</span>
-                <button
-                  type="button"
-                  className={`btn btn-xs ${inst.muted ? 'btn-active' : ''}`}
+                <Badge tone="info">{inst.kind.toUpperCase()}</Badge>
+                <Button
+                  size="xs"
+                  iconOnly
+                  variant={inst.muted ? 'active' : 'default'}
                   onClick={() =>
                     updateInstrument(inst.id, (cur) => ({
                       ...cur,
@@ -149,10 +151,11 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                   }
                 >
                   M
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs ${inst.solo ? 'btn-active' : ''}`}
+                </Button>
+                <Button
+                  size="xs"
+                  iconOnly
+                  variant={inst.solo ? 'active' : 'default'}
                   onClick={() =>
                     updateInstrument(inst.id, (cur) => ({
                       ...cur,
@@ -161,21 +164,22 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                   }
                 >
                   S
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-xs"
+                </Button>
+                <Button
+                  size="xs"
+                  iconOnly
+                  variant="ghost"
                   title="Remove instrument"
                   onClick={() => removeInstrument(inst.id)}
                 >
                   ×
-                </button>
+                </Button>
               </div>
 
               <div className="studio-rack-row">
                 <label>Role</label>
-                <select
-                  className="studio-select"
+                <Select
+                  size="sm"
                   value={inst.role}
                   onChange={(e) =>
                     updateInstrument(inst.id, (cur) => ({
@@ -186,15 +190,15 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                 >
                   <option value="player">Player (Playable Obstacles)</option>
                   <option value="backing">Backing (Auto-Played)</option>
-                </select>
+                </Select>
               </div>
 
               {inst.kind === 'synth' && (
                 <div className="studio-rack-synth-controls">
                   <div className="studio-rack-row">
                     <label>Preset</label>
-                    <select
-                      className="studio-select"
+                    <Select
+                      size="sm"
                       value={patch.id}
                       onChange={(e) => {
                         const found = DEFAULT_AV_SYNTH_PRESETS.find(
@@ -213,13 +217,13 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                           {preset.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="studio-rack-row">
                     <label>Waveform</label>
-                    <select
-                      className="studio-select"
+                    <Select
+                      size="sm"
                       value={patch.osc.waveform}
                       onChange={(e) =>
                         updatePatch(inst.id, (cur) => ({
@@ -236,7 +240,7 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                           {wf}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
 
                   <div className="studio-rack-row">
@@ -304,8 +308,8 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
 
                   <div className="studio-rack-row">
                     <label>Visual</label>
-                    <select
-                      className="studio-select"
+                    <Select
+                      size="sm"
                       value={patch.visual.renderMode}
                       onChange={(e) =>
                         updatePatch(inst.id, (cur) => ({
@@ -323,7 +327,7 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                           {mode}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 </div>
               )}

@@ -10,6 +10,7 @@ import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
 import { type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
+import { SegmentedControl, ToggleButton } from '../ui'
 import { CanvasSizeTracker } from './canvasSizing'
 import { ControlDrawer } from './ControlDrawer'
 import { DiagnosticsBar } from './DiagnosticsBar'
@@ -450,38 +451,24 @@ export function JamSandbox() {
       <header className="top-bar">
         <div className="brand">
           <span className="brand-title">Sonic Bloom</span>
-          <div className="mode-switcher" role="tablist" aria-label="Experience mode">
-            {(
-              [
-                ['jam', 'Jam'],
-                ['synth', 'Synth Lab'],
-                ['studio', 'Studio'],
-                ['traversal', 'Traversal'],
-                ['boss', 'Boss Echo'],
-              ] as const
-            ).map(([modeId, label]) => (
-              <button
-                key={modeId}
-                type="button"
-                role="tab"
-                aria-selected={gameSnapshot.mode === modeId}
-                className={
-                  gameSnapshot.mode === modeId ? 'pill pill-ok' : 'pill'
-                }
-                onClick={() => {
-                  handleModeChange(modeId)
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            role="tablist"
+            ariaLabel="Experience mode"
+            value={gameSnapshot.mode}
+            onChange={handleModeChange}
+            options={[
+              { value: 'jam', label: 'Jam' },
+              { value: 'synth', label: 'Synth Lab' },
+              { value: 'studio', label: 'Studio' },
+              { value: 'traversal', label: 'Traversal' },
+              { value: 'boss', label: 'Boss Echo' },
+            ]}
+          />
         </div>
 
         <div className="top-actions">
-          <button
-            type="button"
-            className={audioState === 'running' ? 'pill pill-ok' : 'pill pill-warn'}
+          <ToggleButton
+            tone={audioState === 'running' ? 'ok' : 'warn'}
             onClick={() => {
               void handleUnlockAudio()
             }}
@@ -491,14 +478,13 @@ export function JamSandbox() {
                 ? 'Audio: Muted'
                 : 'Audio: Live'
               : 'Click to Enable Audio'}
-          </button>
+          </ToggleButton>
 
-          <button
-            type="button"
-            className={
+          <ToggleButton
+            tone={
               midiState.status === 'ready' && midiState.devices.length > 0
-                ? 'pill pill-ok'
-                : 'pill'
+                ? 'ok'
+                : 'default'
             }
             onClick={() => {
               if (
@@ -512,28 +498,26 @@ export function JamSandbox() {
             }}
           >
             {midiBadge}
-          </button>
+          </ToggleButton>
 
-          <button
-            type="button"
-            className="pill"
+          <ToggleButton
+            active={telemetryOpen}
             onClick={() => {
               setTelemetryOpen((open) => !open)
             }}
           >
             Telemetry
-          </button>
+          </ToggleButton>
 
-          <button
-            type="button"
-            className="pill"
+          <ToggleButton
+            active={drawerOpen}
             onClick={() => {
               setClockSnapshot(runtime.clock.now())
               setDrawerOpen((open) => !open)
             }}
           >
             Setup &amp; Calibration
-          </button>
+          </ToggleButton>
         </div>
       </header>
 
@@ -679,30 +663,16 @@ export function JamSandbox() {
         <div className="dock-header">
           <DiagnosticsBar bus={runtime.bus} fps={fps} />
 
-          <div className="dock-tabs" role="tablist" aria-label="On-screen instrument">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={dockMode === 'drums'}
-              className={dockMode === 'drums' ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                setDockMode('drums')
-              }}
-            >
-              Drums
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={dockMode === 'piano'}
-              className={dockMode === 'piano' ? 'pill pill-ok' : 'pill'}
-              onClick={() => {
-                setDockMode('piano')
-              }}
-            >
-              Piano
-            </button>
-          </div>
+          <SegmentedControl
+            role="tablist"
+            ariaLabel="On-screen instrument"
+            value={dockMode}
+            onChange={setDockMode}
+            options={[
+              { value: 'drums', label: 'Drums' },
+              { value: 'piano', label: 'Piano' },
+            ]}
+          />
         </div>
 
         {dockMode === 'drums' ? (
