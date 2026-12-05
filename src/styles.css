@@ -1550,12 +1550,48 @@ body,
 
 /* Clip Editor */
 .studio-clip-editor {
+  position: relative;
   flex: 0 0 auto;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 10px 14px;
+  max-height: 70%;
   background: rgba(12, 19, 36, 0.98);
   border-top: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.studio-clip-editor.resizing {
+  user-select: none;
+}
+
+.studio-clip-editor-resizer {
+  height: 7px;
+  flex: 0 0 7px;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.studio-clip-editor-resizer::after {
+  content: '';
+  width: 44px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(148, 178, 224, 0.32);
+  transition: background 120ms ease;
+}
+
+.studio-clip-editor-resizer:hover::after,
+.studio-clip-editor.resizing .studio-clip-editor-resizer::after {
+  background: rgba(56, 189, 248, 0.85);
+}
+
+.studio-clip-editor-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
