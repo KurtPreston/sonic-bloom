@@ -5,7 +5,7 @@ import {
   type AvSynthPatch,
 } from '../../synth'
 import type { SongInstrument, SongProject } from '../../song'
-import { Badge, Button, Input, Select } from '../../ui'
+import { Badge, Button, Input, Select, Slider } from '../../ui'
 
 interface RackViewProps {
   readonly project: SongProject
@@ -245,8 +245,7 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
 
                   <div className="studio-rack-row">
                     <label>Cutoff ({Math.round(patch.filter.cutoffHz)} Hz)</label>
-                    <input
-                      type="range"
+                    <Slider
                       min={180}
                       max={10000}
                       step={20}
@@ -262,8 +261,7 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
 
                   <div className="studio-rack-row">
                     <label>Resonance ({patch.filter.resonance.toFixed(1)})</label>
-                    <input
-                      type="range"
+                    <Slider
                       min={0.5}
                       max={14}
                       step={0.1}
@@ -291,8 +289,7 @@ export function RackView({ project, readOnly, onChangeProject }: RackViewProps) 
                       />{' '}
                       LFO Depth ({Math.round(patch.lfo.depth * 100)}%)
                     </label>
-                    <input
-                      type="range"
+                    <Slider
                       min={0}
                       max={1}
                       step={0.02}

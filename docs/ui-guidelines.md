@@ -21,6 +21,7 @@ import {
   Input,
   SegmentedControl,
   Select,
+  Slider,
   ToggleButton,
 } from '../ui'
 ```
@@ -76,6 +77,10 @@ Rounded-rect form controls sized to align with `Button` in toolbars and panels.
 
 All standard HTML `<select>` / `<input>` attributes (except native `size`) are forwarded. Pass a narrow width class (e.g. `studio-bpm-input`) only when layout requires a specific width.
 
+### `Slider` (`src/ui/Slider.tsx`)
+
+Styled `<input type="range">` with a consistent dark track, cyan thumb, focus-visible ring, and enlarged touch hit area (`44px` tall, `26px` thumb) on coarse pointers or when `data-touch-ui="true"` is active. Forwards all standard `<input>` attributes except `type`.
+
 ### `Badge` (`src/ui/Badge.tsx`)
 
 Non-interactive pill label for status callouts, clip/instrument kinds, and warnings.
@@ -87,21 +92,33 @@ Non-interactive pill label for status callouts, clip/instrument kinds, and warni
 
 ### `Drawer` (`src/ui/Drawer.tsx`)
 
-Shared right-edge slide-out panel with a consistent header, `Close` button, and optional click-outside backdrop.
+Shared slide-out panel with a consistent header, `Close` button, Escape-key dismissal, and optional click-outside backdrop.
 
 | Prop | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `open` | `boolean` | required | Renders `null` when `false`. |
 | `title` | `string` | required | Heading displayed in the drawer header. |
-| `onClose` | `() => void` | required | Invoked by the Close button and backdrop click. |
-| `width` | `'default' \| 'wide'` | `'default'` | `360px` (`default`) or `440px` (`wide`). |
+| `onClose` | `() => void` | required | Invoked by the Close button, Escape key, and backdrop click. |
+| `side` | `'right' \| 'left' \| 'bottom'` | `'right'` | Edge the drawer slides from (`bottom` renders as a bottom sheet). |
+| `width` | `'default' \| 'wide'` | `'default'` | `360px` (`default`) or `440px` (`wide`) for left/right drawers. |
 | `backdrop` | `boolean` | `false` | Adds a dimmed backdrop that closes on click. |
 
 Use `<section className="ui-drawer-section">` inside a `Drawer` for separated sections with consistent uppercase headings.
 
+## Touch & Tablet Accessibility
+
+Tablets are a primary target for Sonic Bloom (especially `/studio`). Follow these rules for all new and updated UI:
+
+1. **Meet touch target minimums automatically.** All `src/ui/` primitives scale up via `--ui-target-*` and `--ui-slider-*` tokens under `@media (pointer: coarse)` and `[data-touch-ui="true"]` (`42px` md, `38px` sm, `36px` xs, `44px` sliders) and set `touch-action: manipulation` to prevent double-tap zoom on rapid taps. Domain widgets (step cells, timeline lanes, resize handles) must provide comparable touch sizing under `@media (pointer: coarse)` and `[data-touch-ui="true"]`.
+2. **Never rely on `:hover` for discoverability.** Interactive handles (such as clip resize grips) and actions must be visible or revealed on selection rather than only on hover.
+3. **Never rely solely on HTML5 Drag-and-Drop.** Native `draggable`/`onDrop` does not work reliably on iPadOS/Android tablets. Pair drag interactions with single-tap workflows (e.g. tap-to-arm → tap-lane-to-place) or pointer-event gestures.
+4. **Prevent scroll/drag conflicts on direct manipulation.** Any element supporting pointer drag/resize or swipe painting must set `touch-action: none` (or `pan-y` for horizontal sliders), capture the pointer with `setPointerCapture`, and handle `pointercancel`.
+5. **Pair direct manipulation with discrete controls.** Fine-grained gestures like edge-resizing should also have one-tap inspector controls (e.g. `← Bar`, `Bar →`, `-1m`, `+1m`, `Delete`) for precision on touchscreens.
+6. **Adapt multi-pane desktop layouts.** Avoid squeezing 4–5 docked panels onto tablet viewports; collapse secondary panels into tabs or `Drawer` sheets on coarse pointers or narrow screens (`<= 1024px`), with an optional manual toggle.
+
 ## Rules for Adding or Changing UI
 
-1. **Reuse `src/ui/` first.** Do not write raw `<button>`, `<select>`, or text/number `<input>` elements with custom `.btn-*` or `.pill-*` classes for standard controls.
+1. **Reuse `src/ui/` first.** Do not write raw `<button>`, `<select>`, range `<input type="range">`, or text/number `<input>` elements with custom `.btn-*` or `.pill-*` classes for standard controls.
 2. **Keep domain surfaces separate.** Musical/timeline interactive surfaces — such as on-screen piano keys (`.piano-key`), song progress segments (`.song-segment`), draggable clip browser cards (`.studio-browser-clip`), and step-sequencer grid cells (`.studio-step-cell`) — are domain widgets, not standard buttons, and may keep their dedicated classes in `src/styles.css`.
 3. **Extend `src/ui/` when a pattern repeats.** If two or more views need a new control or variant (e.g. a shared `Modal` or `Slider`), add it to `src/ui/`, export it from `src/ui/index.ts`, and document it here rather than duplicating CSS across feature files.
 4. **Use design tokens.** Prefer `--ui-*` CSS custom properties from `src/ui/ui.css` over hardcoded hex/rgba values when styling new shared primitives.

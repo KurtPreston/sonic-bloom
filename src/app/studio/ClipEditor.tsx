@@ -7,7 +7,7 @@ import type {
   PianoRollClip,
   SongClip,
 } from '../../song'
-import { Badge, Button, Input, Select } from '../../ui'
+import { Badge, Button, Input, Select, Slider } from '../../ui'
 
 interface ClipEditorProps {
   readonly clip: SongClip
@@ -283,8 +283,7 @@ export function ClipEditor({
       <div className="studio-ctrl-editor">
         <label className="studio-ctrl-field">
           <span>Ramp ({ctrlClip.rampBeats} beats)</span>
-          <input
-            type="range"
+          <Slider
             min={0}
             max={8}
             step={0.5}
@@ -297,8 +296,7 @@ export function ClipEditor({
 
         <label className="studio-ctrl-field">
           <span>Filter Cutoff ({cutoff ? `${Math.round(cutoff)} Hz` : 'unchanged'})</span>
-          <input
-            type="range"
+          <Slider
             min={200}
             max={10000}
             step={50}
@@ -320,8 +318,7 @@ export function ClipEditor({
 
         <label className="studio-ctrl-field">
           <span>LFO Depth ({lfoDepth !== undefined ? `${Math.round(lfoDepth * 100)}%` : 'unchanged'})</span>
-          <input
-            type="range"
+          <Slider
             min={0}
             max={1}
             step={0.05}

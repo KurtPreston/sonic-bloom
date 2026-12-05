@@ -5,7 +5,7 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from './Button'
-export { Drawer, type DrawerProps } from './Drawer'
+export { Drawer, type DrawerProps, type DrawerSide } from './Drawer'
 export { Input, type InputProps } from './Input'
 export {
   SegmentedControl,
@@ -13,6 +13,7 @@ export {
   type SegmentedOption,
 } from './SegmentedControl'
 export { Select, type ControlSize, type SelectProps } from './Select'
+export { Slider, type SliderProps } from './Slider'
 export {
   ToggleButton,
   type ToggleButtonProps,

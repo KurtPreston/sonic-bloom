@@ -19,7 +19,7 @@ import {
   type SynthVisualRenderMode,
   type SynthWaveform,
 } from '../synth'
-import { Button, Input, SegmentedControl, Select, ToggleButton } from '../ui'
+import { Button, Input, SegmentedControl, Select, Slider, ToggleButton } from '../ui'
 
 export interface SynthLabPanelProps {
   readonly patch: AvSynthPatch
@@ -609,8 +609,7 @@ function SynthSlider({
   return (
     <label className="synth-slider-row">
       <span className="synth-label">{label}</span>
-      <input
-        type="range"
+      <Slider
         min={min}
         max={max}
         step={step}
