@@ -1,4 +1,10 @@
-import { useEffect, useState, type DragEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { BOOTS_THE_CAT, type CrescendoIntensity } from '../../music-core'
 import {
   CHORD_PALETTE,
@@ -11,13 +17,18 @@ import {
   type SongClip,
   type SongProject,
 } from '../../song'
-
-const MEASURE_PX = 64
+import {
+  InstrumentLaneRow,
+  MEASURE_PX,
+  type DragPreview,
+  type PlacementGesture,
+} from './InstrumentLaneRow'
 
 interface ArrangementViewProps {
   readonly project: SongProject
   readonly readOnly: boolean
   readonly armedClipId: string | null
+  readonly draggingClipId: string | null
   readonly selectedClipTarget: AuditionClipTarget | null
   readonly clearSelectionTick: number
   readonly playheadMeasure: number | null
@@ -30,6 +41,7 @@ export function ArrangementView({
   project,
   readOnly,
   armedClipId,
+  draggingClipId,
   selectedClipTarget,
   clearSelectionTick,
   playheadMeasure,
@@ -43,6 +55,17 @@ export function ArrangementView({
     readonly lane: 'sequencer' | 'controller'
     readonly placementId: string
   } | null>(null)
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null)
+  const [activeGesture, setActiveGesture] = useState<PlacementGesture | null>(null)
+  const gestureRef = useRef<PlacementGesture | null>(null)
+  gestureRef.current = activeGesture
+
+  // Clear drag preview whenever library drag ends
+  useEffect(() => {
+    if (!draggingClipId) {
+      setDragPreview(null)
+    }
+  }, [draggingClipId])
 
   // Clear local selection whenever StudioView signals Esc / song switch / close
   useEffect(() => {
@@ -60,6 +83,180 @@ export function ArrangementView({
 
   const clipById = new Map<string, SongClip>(project.clips.map((c) => [c.id, c]))
   const timelineWidth = project.totalMeasures * MEASURE_PX
+
+  // Check whether a clip kind can be placed onto a given instrument lane
+  const isClipCompatible = ({
+    instrumentId,
+    lane,
+    clipId,
+  }: {
+    readonly instrumentId: string
+    readonly lane: 'sequencer' | 'controller'
+    readonly clipId: string
+  }): boolean => {
+    const clip = clipById.get(clipId)
+    const inst = project.instruments.find((i) => i.id === instrumentId)
+    if (!clip || !inst) {
+      return false
+    }
+    if (lane === 'controller') {
+      return clip.kind === 'controller'
+    } else if (clip.kind === 'controller') {
+      return false
+    } else if (inst.kind === 'drums') {
+      return clip.kind === 'drum-grid'
+    }
+    return clip.kind !== 'drum-grid'
+  }
+
+  // Commit a placement's exact startMeasure/lengthMeasures (loops clip without changing clip.lengthMeasures)
+  const commitPlacementRange = ({
+    instrumentId,
+    lane,
+    placementId,
+    clipId,
+    startMeasure,
+    lengthMeasures,
+  }: {
+    readonly instrumentId: string
+    readonly lane: 'sequencer' | 'controller'
+    readonly placementId: string
+    readonly clipId: string
+    readonly startMeasure: number
+    readonly lengthMeasures: number
+  }) => {
+    onChangeProject({
+      ...project,
+      tracks: project.tracks.map((track) => {
+        if (track.instrumentId !== instrumentId) {
+          return track
+        }
+        const updateList = <T extends { id: string; startMeasure: number; lengthMeasures: number }>(
+          list: readonly T[],
+        ): T[] =>
+          list.map((p) =>
+            p.id === placementId ? { ...p, startMeasure, lengthMeasures } : p,
+          )
+        return lane === 'controller'
+          ? { ...track, controllerClips: updateList(track.controllerClips) }
+          : { ...track, sequencerClips: updateList(track.sequencerClips) }
+      }),
+    })
+    onSelectClipTarget({
+      clipId,
+      placementId,
+      instrumentId,
+      startMeasure,
+      lengthMeasures,
+    })
+  }
+
+  // Track pointer move/up globally while moving or resizing a placed clip
+  useEffect(() => {
+    if (!activeGesture) {
+      return
+    }
+    const handlePointerMove = (event: PointerEvent) => {
+      const current = gestureRef.current
+      if (!current) {
+        return
+      }
+      const deltaMeasures = Math.round((event.clientX - current.originClientX) / MEASURE_PX)
+      let nextStart = current.origStart
+      let nextLength = current.origLength
+
+      if (current.mode === 'move') {
+        nextStart = Math.max(
+          0,
+          Math.min(project.totalMeasures - current.origLength, current.origStart + deltaMeasures),
+        )
+      } else if (current.mode === 'resize-right') {
+        nextLength = Math.max(
+          1,
+          Math.min(project.totalMeasures - current.origStart, current.origLength + deltaMeasures),
+        )
+      } else {
+        const origEnd = current.origStart + current.origLength
+        nextStart = Math.max(0, Math.min(origEnd - 1, current.origStart + deltaMeasures))
+        nextLength = origEnd - nextStart
+      }
+
+      if (nextStart !== current.currentStart || nextLength !== current.currentLength) {
+        setActiveGesture({
+          ...current,
+          currentStart: nextStart,
+          currentLength: nextLength,
+        })
+      }
+    }
+
+    const handlePointerUp = () => {
+      const current = gestureRef.current
+      setActiveGesture(null)
+      if (!current) {
+        return
+      }
+      if (
+        current.currentStart !== current.origStart ||
+        current.currentLength !== current.origLength
+      ) {
+        commitPlacementRange({
+          instrumentId: current.instrumentId,
+          lane: current.lane,
+          placementId: current.placementId,
+          clipId: current.clipId,
+          startMeasure: current.currentStart,
+          lengthMeasures: current.currentLength,
+        })
+      }
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp)
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+    }
+  })
+
+  // Start a move or left/right edge-resize gesture on a placed clip
+  const handleStartGesture = ({
+    event,
+    instrumentId,
+    lane,
+    placement,
+    mode,
+  }: {
+    readonly event: ReactPointerEvent
+    readonly instrumentId: string
+    readonly lane: 'sequencer' | 'controller'
+    readonly placement: {
+      readonly id: string
+      readonly clipId: string
+      readonly startMeasure: number
+      readonly lengthMeasures: number
+    }
+    readonly mode: 'move' | 'resize-left' | 'resize-right'
+  }) => {
+    if (readOnly) {
+      return
+    }
+    setSelectedPhaseId(null)
+    setSelectedChordId(null)
+    setSelectedPlacement({ instrumentId, lane, placementId: placement.id })
+    setActiveGesture({
+      instrumentId,
+      lane,
+      placementId: placement.id,
+      clipId: placement.clipId,
+      mode,
+      originClientX: event.clientX,
+      origStart: placement.startMeasure,
+      origLength: placement.lengthMeasures,
+      currentStart: placement.startMeasure,
+      currentLength: placement.lengthMeasures,
+    })
+  }
 
   // Place a clip onto an instrument's sequencer or controller lane at a given measure
   const placeClipAt = ({
@@ -132,76 +329,35 @@ export function ArrangementView({
     })
   }
 
-  // Move, resize (loop), or delete an existing clip placement
-  const updatePlacement = ({
+  // Delete an existing clip placement
+  const removePlacement = ({
     instrumentId,
     lane,
     placementId,
-    deltaStart = 0,
-    deltaLength = 0,
-    remove = false,
   }: {
     readonly instrumentId: string
     readonly lane: 'sequencer' | 'controller'
     readonly placementId: string
-    readonly deltaStart?: number
-    readonly deltaLength?: number
-    readonly remove?: boolean
   }) => {
-    let updatedRange: { startMeasure: number; lengthMeasures: number; clipId: string } | null = null
     onChangeProject({
       ...project,
       tracks: project.tracks.map((track) => {
         if (track.instrumentId !== instrumentId) {
           return track
         }
-        const editList = <
-          T extends { id: string; clipId: string; startMeasure: number; lengthMeasures: number },
-        >(
-          list: readonly T[],
-        ): T[] => {
-          if (remove) {
-            return list.filter((p) => p.id !== placementId)
-          }
-          return list.map((p) => {
-            if (p.id !== placementId) {
-              return p
-            }
-            const nextStart = Math.max(
-              0,
-              Math.min(project.totalMeasures - 1, p.startMeasure + deltaStart),
-            )
-            const nextLength = Math.max(
-              1,
-              Math.min(project.totalMeasures - nextStart, p.lengthMeasures + deltaLength),
-            )
-            updatedRange = {
-              clipId: p.clipId,
-              startMeasure: nextStart,
-              lengthMeasures: nextLength,
-            }
-            return { ...p, startMeasure: nextStart, lengthMeasures: nextLength }
-          })
-        }
-
         return lane === 'controller'
-          ? { ...track, controllerClips: editList(track.controllerClips) }
-          : { ...track, sequencerClips: editList(track.sequencerClips) }
+          ? {
+              ...track,
+              controllerClips: track.controllerClips.filter((p) => p.id !== placementId),
+            }
+          : {
+              ...track,
+              sequencerClips: track.sequencerClips.filter((p) => p.id !== placementId),
+            }
       }),
     })
-    if (remove) {
-      setSelectedPlacement(null)
-      onSelectClipTarget(null)
-    } else if (updatedRange) {
-      const range = updatedRange as { startMeasure: number; lengthMeasures: number; clipId: string }
-      onSelectClipTarget({
-        clipId: range.clipId,
-        placementId,
-        instrumentId,
-        startMeasure: range.startMeasure,
-        lengthMeasures: range.lengthMeasures,
-      })
-    }
+    setSelectedPlacement(null)
+    onSelectClipTarget(null)
   }
 
   // Phase lane helpers
@@ -275,6 +431,49 @@ export function ArrangementView({
     setSelectedChordId(null)
   }
 
+  const handleLaneDragOver = ({
+    event,
+    instrumentId,
+    lane,
+  }: {
+    readonly event: DragEvent<HTMLDivElement>
+    readonly instrumentId: string
+    readonly lane: 'sequencer' | 'controller'
+  }) => {
+    if (readOnly) {
+      return
+    }
+    const clipId = draggingClipId ?? armedClipId
+    if (!clipId || !isClipCompatible({ instrumentId, lane, clipId })) {
+      return
+    }
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    const clip = clipById.get(clipId)
+    if (!clip) {
+      return
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    const startMeasure = Math.max(
+      0,
+      Math.min(project.totalMeasures - 1, Math.floor((event.clientX - rect.left) / MEASURE_PX)),
+    )
+    const lengthMeasures = Math.min(
+      Math.max(1, clip.lengthMeasures),
+      project.totalMeasures - startMeasure,
+    )
+    setDragPreview((prev) =>
+      prev &&
+      prev.instrumentId === instrumentId &&
+      prev.lane === lane &&
+      prev.clipId === clipId &&
+      prev.startMeasure === startMeasure &&
+      prev.lengthMeasures === lengthMeasures
+        ? prev
+        : { instrumentId, lane, clipId, startMeasure, lengthMeasures },
+    )
+  }
+
   const handleLaneDrop = ({
     event,
     instrumentId,
@@ -285,7 +484,8 @@ export function ArrangementView({
     readonly lane: 'sequencer' | 'controller'
   }) => {
     event.preventDefault()
-    const clipId = event.dataTransfer.getData('text/plain') || armedClipId
+    setDragPreview(null)
+    const clipId = event.dataTransfer.getData('text/plain') || draggingClipId || armedClipId
     if (!clipId) {
       return
     }
@@ -640,311 +840,41 @@ export function ArrangementView({
           {/* Per-Instrument Sequencer + Controller Lanes */}
           {project.instruments.map((inst) => {
             const track = project.tracks.find((t) => t.instrumentId === inst.id)
-            const seqClips = track?.sequencerClips ?? []
-            const ctrlClips = track?.controllerClips ?? []
-
             return (
-              <div key={inst.id} className="studio-instrument-group">
-                {/* Sequencer Lane */}
-                <div className="studio-lane-row">
-                  <div
-                    className="studio-lane-header"
-                    style={{ borderLeft: `3px solid ${inst.color}` }}
-                  >
-                    <div className="studio-lane-title-col">
-                      <strong>{inst.name}</strong>
-                      <span className="studio-lane-role">
-                        {inst.kind === 'drums'
-                          ? inst.role === 'player'
-                            ? 'Player Drums'
-                            : 'Backing Drums'
-                          : 'Sequencer'}
-                      </span>
-                    </div>
-                  </div>
-                  <div
-                    className="studio-lane-grid"
-                    style={{ width: timelineWidth }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) =>
-                      handleLaneDrop({ event: e, instrumentId: inst.id, lane: 'sequencer' })
-                    }
-                    onClick={(e) => {
-                      if (e.target === e.currentTarget) {
-                        clearSelection()
-                      }
-                    }}
-                    onDoubleClick={(e) => {
-                      if (e.target !== e.currentTarget || !armedClipId) {
-                        return
-                      }
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      const m = Math.floor((e.clientX - rect.left) / MEASURE_PX)
-                      placeClipAt({
-                        instrumentId: inst.id,
-                        lane: 'sequencer',
-                        clipId: armedClipId,
-                        startMeasure: m,
-                      })
-                    }}
-                  >
-                    {seqClips.map((pl) => {
-                      const clip = clipById.get(pl.clipId)
-                      const isSel =
-                        selectedPlacement?.placementId === pl.id ||
-                        (selectedClipTarget?.placementId === undefined &&
-                          selectedClipTarget?.clipId === pl.clipId)
-                      const loopCount = clip
-                        ? Math.ceil(pl.lengthMeasures / Math.max(1, clip.lengthMeasures))
-                        : 1
-
-                      return (
-                        <div
-                          key={pl.id}
-                          className={`studio-block studio-clip-block ${isSel ? 'selected' : ''}`}
-                          style={{
-                            left: pl.startMeasure * MEASURE_PX + 1,
-                            width: pl.lengthMeasures * MEASURE_PX - 2,
-                            background: `${clip?.color ?? inst.color}33`,
-                            borderColor: clip?.color ?? inst.color,
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setSelectedPhaseId(null)
-                            setSelectedChordId(null)
-                            setSelectedPlacement({
-                              instrumentId: inst.id,
-                              lane: 'sequencer',
-                              placementId: pl.id,
-                            })
-                            if (clip) {
-                              onSelectClipTarget({
-                                clipId: clip.id,
-                                placementId: pl.id,
-                                instrumentId: inst.id,
-                                startMeasure: pl.startMeasure,
-                                lengthMeasures: pl.lengthMeasures,
-                              })
-                            }
-                          }}
-                        >
-                          <span className="studio-block-title">
-                            {clip?.name ?? pl.clipId}
-                            {loopCount > 1 ? ` ×${loopCount}` : ''}
-                          </span>
-                          {!readOnly && selectedPlacement?.placementId === pl.id && (
-                            <div className="studio-clip-mini-actions">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  updatePlacement({
-                                    instrumentId: inst.id,
-                                    lane: 'sequencer',
-                                    placementId: pl.id,
-                                    deltaStart: -1,
-                                  })
-                                }}
-                              >
-                                ←
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  updatePlacement({
-                                    instrumentId: inst.id,
-                                    lane: 'sequencer',
-                                    placementId: pl.id,
-                                    deltaStart: 1,
-                                  })
-                                }}
-                              >
-                                →
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  updatePlacement({
-                                    instrumentId: inst.id,
-                                    lane: 'sequencer',
-                                    placementId: pl.id,
-                                    deltaLength: -1,
-                                  })
-                                }}
-                              >
-                                -
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  updatePlacement({
-                                    instrumentId: inst.id,
-                                    lane: 'sequencer',
-                                    placementId: pl.id,
-                                    deltaLength: 1,
-                                  })
-                                }}
-                              >
-                                +
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  updatePlacement({
-                                    instrumentId: inst.id,
-                                    lane: 'sequencer',
-                                    placementId: pl.id,
-                                    remove: true,
-                                  })
-                                }}
-                              >
-                                ×
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                    {playheadMeasure !== null && (
-                      <div
-                        className="studio-playhead"
-                        style={{ left: playheadMeasure * MEASURE_PX }}
-                      />
-                    )}
-                  </div>
-                </div>
-
-                {/* Controller Lane (for synth instruments) */}
-                {inst.kind === 'synth' && (
-                  <div className="studio-lane-row studio-controller-row">
-                    <div
-                      className="studio-lane-header studio-controller-header"
-                      style={{ borderLeft: `3px solid ${inst.color}66` }}
-                    >
-                      <span className="studio-lane-role">↳ Controller</span>
-                    </div>
-                    <div
-                      className="studio-lane-grid studio-controller-grid"
-                      style={{ width: timelineWidth }}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) =>
-                        handleLaneDrop({
-                          event: e,
-                          instrumentId: inst.id,
-                          lane: 'controller',
-                        })
-                      }
-                      onClick={(e) => {
-                        if (e.target === e.currentTarget) {
-                          clearSelection()
-                        }
-                      }}
-                      onDoubleClick={(e) => {
-                        if (e.target !== e.currentTarget || !armedClipId) {
-                          return
-                        }
-                        const rect = e.currentTarget.getBoundingClientRect()
-                        const m = Math.floor((e.clientX - rect.left) / MEASURE_PX)
-                        placeClipAt({
-                          instrumentId: inst.id,
-                          lane: 'controller',
-                          clipId: armedClipId,
-                          startMeasure: m,
-                        })
-                      }}
-                    >
-                      {ctrlClips.map((pl) => {
-                        const clip = clipById.get(pl.clipId)
-                        const isSel = selectedPlacement?.placementId === pl.id
-                        return (
-                          <div
-                            key={pl.id}
-                            className={`studio-block studio-ctrl-block ${isSel ? 'selected' : ''}`}
-                            style={{
-                              left: pl.startMeasure * MEASURE_PX + 1,
-                              width: pl.lengthMeasures * MEASURE_PX - 2,
-                              borderColor: clip?.color ?? '#facc15',
-                            }}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setSelectedPhaseId(null)
-                              setSelectedChordId(null)
-                              setSelectedPlacement({
-                                instrumentId: inst.id,
-                                lane: 'controller',
-                                placementId: pl.id,
-                              })
-                              if (clip) {
-                                onSelectClipTarget({
-                                  clipId: clip.id,
-                                  placementId: pl.id,
-                                  instrumentId: inst.id,
-                                  startMeasure: pl.startMeasure,
-                                  lengthMeasures: pl.lengthMeasures,
-                                })
-                              }
-                            }}
-                          >
-                            <span className="studio-block-title">
-                              {clip?.name ?? pl.clipId}
-                            </span>
-                            {!readOnly && isSel && (
-                              <div className="studio-clip-mini-actions">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    updatePlacement({
-                                      instrumentId: inst.id,
-                                      lane: 'controller',
-                                      placementId: pl.id,
-                                      deltaStart: -1,
-                                    })
-                                  }}
-                                >
-                                  ←
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    updatePlacement({
-                                      instrumentId: inst.id,
-                                      lane: 'controller',
-                                      placementId: pl.id,
-                                      deltaStart: 1,
-                                    })
-                                  }}
-                                >
-                                  →
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    updatePlacement({
-                                      instrumentId: inst.id,
-                                      lane: 'controller',
-                                      placementId: pl.id,
-                                      remove: true,
-                                    })
-                                  }}
-                                >
-                                  ×
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <InstrumentLaneRow
+                key={inst.id}
+                instrument={inst}
+                sequencerClips={track?.sequencerClips ?? []}
+                controllerClips={track?.controllerClips ?? []}
+                clipById={clipById}
+                totalMeasures={project.totalMeasures}
+                readOnly={readOnly}
+                armedClipId={armedClipId}
+                selectedPlacementId={selectedPlacement?.placementId ?? null}
+                selectedClipTarget={selectedClipTarget}
+                playheadMeasure={playheadMeasure}
+                dragPreview={dragPreview}
+                activeGesture={activeGesture}
+                onClearSelection={clearSelection}
+                onSelectPlacement={({ instrumentId, lane, placementId, target }) => {
+                  setSelectedPhaseId(null)
+                  setSelectedChordId(null)
+                  setSelectedPlacement({ instrumentId, lane, placementId })
+                  if (target) {
+                    onSelectClipTarget(target)
+                  }
+                }}
+                onLaneDragOver={handleLaneDragOver}
+                onLaneDrop={handleLaneDrop}
+                onPlaceArmedClip={({ instrumentId, lane, startMeasure }) => {
+                  if (!armedClipId) {
+                    return
+                  }
+                  placeClipAt({ instrumentId, lane, clipId: armedClipId, startMeasure })
+                }}
+                onStartGesture={handleStartGesture}
+                onRemovePlacement={removePlacement}
+              />
             )
           })}
         </div>

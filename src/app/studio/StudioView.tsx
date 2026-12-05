@@ -59,6 +59,7 @@ export function StudioView({
   const [armedClipId, setArmedClipId] = useState<string | null>(
     project.clips[0]?.id ?? null,
   )
+  const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
   const [selectedClipTarget, setSelectedClipTarget] =
     useState<AuditionClipTarget | null>(null)
   const [clearSelectionTick, setClearSelectionTick] = useState(0)
@@ -417,7 +418,12 @@ export function StudioView({
                 draggable={!readOnly}
                 className={`studio-browser-clip ${armedClipId === clip.id ? 'armed' : ''}`}
                 style={{ borderLeftColor: clip.color }}
-                onDragStart={(e) => e.dataTransfer.setData('text/plain', clip.id)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', clip.id)
+                  e.dataTransfer.effectAllowed = 'copy'
+                  setDraggingClipId(clip.id)
+                }}
+                onDragEnd={() => setDraggingClipId(null)}
                 onClick={() => {
                   setArmedClipId(clip.id)
                   setSelectedClipTarget({ clipId: clip.id })
@@ -438,7 +444,12 @@ export function StudioView({
                 draggable={!readOnly}
                 className={`studio-browser-clip ${armedClipId === clip.id ? 'armed' : ''}`}
                 style={{ borderLeftColor: clip.color }}
-                onDragStart={(e) => e.dataTransfer.setData('text/plain', clip.id)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', clip.id)
+                  e.dataTransfer.effectAllowed = 'copy'
+                  setDraggingClipId(clip.id)
+                }}
+                onDragEnd={() => setDraggingClipId(null)}
                 onClick={() => {
                   setArmedClipId(clip.id)
                   setSelectedClipTarget({ clipId: clip.id })
@@ -459,7 +470,12 @@ export function StudioView({
                 draggable={!readOnly}
                 className={`studio-browser-clip ${armedClipId === clip.id ? 'armed' : ''}`}
                 style={{ borderLeftColor: clip.color }}
-                onDragStart={(e) => e.dataTransfer.setData('text/plain', clip.id)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', clip.id)
+                  e.dataTransfer.effectAllowed = 'copy'
+                  setDraggingClipId(clip.id)
+                }}
+                onDragEnd={() => setDraggingClipId(null)}
                 onClick={() => {
                   setArmedClipId(clip.id)
                   setSelectedClipTarget({ clipId: clip.id })
@@ -478,6 +494,7 @@ export function StudioView({
               project={project}
               readOnly={readOnly}
               armedClipId={armedClipId}
+              draggingClipId={draggingClipId}
               selectedClipTarget={selectedClipTarget}
               clearSelectionTick={clearSelectionTick}
               playheadMeasure={playheadMeasure}

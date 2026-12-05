@@ -1377,6 +1377,50 @@ body,
   z-index: 2;
 }
 
+.studio-clip-block,
+.studio-ctrl-block {
+  cursor: grab;
+  user-select: none;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.studio-clip-block.gesturing,
+.studio-ctrl-block.gesturing {
+  cursor: grabbing;
+  opacity: 0.92;
+  box-shadow: 0 0 0 2px #fde047, 0 4px 12px rgba(2, 6, 23, 0.5);
+  z-index: 5;
+}
+
+.studio-drag-preview {
+  pointer-events: none;
+  border-style: dashed;
+  opacity: 0.8;
+  z-index: 4;
+}
+
+.studio-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  z-index: 3;
+}
+
+.studio-resize-handle.left {
+  left: 0;
+}
+
+.studio-resize-handle.right {
+  right: 0;
+}
+
+.studio-resize-handle:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
 .studio-phase-block {
   background: rgba(59, 130, 246, 0.24);
   border-color: rgba(96, 165, 250, 0.65);
