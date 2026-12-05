@@ -33,7 +33,33 @@ export interface CelMaterialOptions {
 // Reusable cache of cel-shaded MeshToonMaterials and ink outline materials to avoid per-frame allocations
 export class CelMaterialCache {
   private readonly toonMaterials = new Map<string, THREE.MeshToonMaterial>()
+  private readonly basicMaterials = new Map<string, THREE.MeshBasicMaterial>()
   private readonly outlineMaterials = new Map<string, THREE.MeshBasicMaterial>()
+
+  getBasic({
+    color,
+    opacity = 1,
+    transparent,
+  }: {
+    readonly color: THREE.ColorRepresentation
+    readonly opacity?: number
+    readonly transparent?: boolean
+  }): THREE.MeshBasicMaterial {
+    const colorHex = new THREE.Color(color).getHexString()
+    const isTransparent = transparent ?? opacity < 1
+    const key = `${colorHex}:${opacity.toFixed(2)}:${isTransparent ? 1 : 0}`
+    const cached = this.basicMaterials.get(key)
+    if (cached) {
+      return cached
+    }
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      opacity,
+      transparent: isTransparent,
+    })
+    this.basicMaterials.set(key, material)
+    return material
+  }
 
   getToon(options: CelMaterialOptions): THREE.MeshToonMaterial {
     const colorHex = new THREE.Color(options.color).getHexString()
@@ -81,10 +107,14 @@ export class CelMaterialCache {
     for (const mat of this.toonMaterials.values()) {
       mat.dispose()
     }
+    for (const mat of this.basicMaterials.values()) {
+      mat.dispose()
+    }
     for (const mat of this.outlineMaterials.values()) {
       mat.dispose()
     }
     this.toonMaterials.clear()
+    this.basicMaterials.clear()
     this.outlineMaterials.clear()
   }
 }

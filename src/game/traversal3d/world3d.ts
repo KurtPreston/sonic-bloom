@@ -12,7 +12,7 @@ export interface SectionDrawSlice3D {
   readonly preview: boolean
 }
 
-const TRACK_DEPTH = 2.2
+export const TRACK_DEPTH = 2.2
 const GROUND_THICKNESS = 1.6
 
 // Cel-shaded 3D chord-colored track, scrolling beat grid, downbeat pillars, and Section Gate arch

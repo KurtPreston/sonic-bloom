@@ -4,4 +4,5 @@ export {
   type CameraRigPose,
   type TraversalCameraPreset,
 } from './cameraRig'
+export { TraversalObstacles3D, type WorldCloudOrigin } from './obstacles3d'
 export { TraversalStage3D, type RenderTraversal3DParams } from './traversalStage3d'

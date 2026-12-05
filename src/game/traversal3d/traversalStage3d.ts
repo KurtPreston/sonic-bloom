@@ -4,6 +4,7 @@ import { TraversalCameraRig, type TraversalCameraPreset } from './cameraRig'
 import { CelMaterialCache } from './celMaterial'
 import { WebGLStageEngine } from './engine'
 import { Hero3D } from './hero3d'
+import { TraversalObstacles3D } from './obstacles3d'
 import { SpriteLabelPool } from './spriteLabels'
 import { TraversalWorld3D, type SectionDrawSlice3D } from './world3d'
 
@@ -23,6 +24,7 @@ export class TraversalStage3D {
   private readonly cameraRig = new TraversalCameraRig()
   private readonly labels: SpriteLabelPool
   private readonly world: TraversalWorld3D
+  private readonly obstacles: TraversalObstacles3D
   private readonly hero: Hero3D
   private readonly skyColor = new THREE.Color('#090f20')
   private readonly keyLight: THREE.DirectionalLight
@@ -42,6 +44,7 @@ export class TraversalStage3D {
 
     this.labels = new SpriteLabelPool(this.scene)
     this.world = new TraversalWorld3D(this.scene, this.materials)
+    this.obstacles = new TraversalObstacles3D(this.scene, this.materials)
     this.hero = new Hero3D(this.scene, this.materials)
   }
 
@@ -114,6 +117,15 @@ export class TraversalStage3D {
       labels: this.labels,
     })
 
+    this.obstacles.update({
+      session,
+      rawBeat,
+      minVisibleBeat,
+      maxVisibleBeat,
+      cloudOrigin: null,
+      labels: this.labels,
+    })
+
     const heroCenterY = this.hero.update({
       hero: session.hero,
       bpm: session.transport.getBpm(),
@@ -142,6 +154,7 @@ export class TraversalStage3D {
 
   dispose(): void {
     this.world.dispose()
+    this.obstacles.dispose()
     this.hero.dispose()
     this.labels.dispose()
     this.materials.dispose()
