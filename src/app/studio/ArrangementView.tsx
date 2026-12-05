@@ -74,6 +74,7 @@ export function ArrangementView({
   const [activeGesture, setActiveGesture] = useState<BlockGesture | null>(null)
   const gestureRef = useRef<BlockGesture | null>(null)
   gestureRef.current = activeGesture
+  const suppressBgClickRef = useRef(false)
 
   // Clear drag preview whenever library drag ends
   useEffect(() => {
@@ -94,6 +95,15 @@ export function ArrangementView({
     setSelectedChordId(null)
     setSelectedPlacement(null)
     onSelectClipTarget(null)
+  }
+
+  // Ignore synthetic background clicks immediately following a block pointer gesture
+  const handleBackgroundClick = () => {
+    if (suppressBgClickRef.current) {
+      suppressBgClickRef.current = false
+      return
+    }
+    clearSelection()
   }
 
   const clipById = new Map<string, SongClip>(project.clips.map((c) => [c.id, c]))
@@ -211,6 +221,11 @@ export function ArrangementView({
       if (!current) {
         return
       }
+      // Prevent trailing click on ancestor container from clearing the just-selected block
+      suppressBgClickRef.current = true
+      requestAnimationFrame(() => {
+        suppressBgClickRef.current = false
+      })
       if (
         current.currentStart !== current.origStart ||
         current.currentLength !== current.origLength
@@ -568,9 +583,14 @@ export function ArrangementView({
 
   return (
     <div className="studio-arrangement">
-      {/* Contextual inspector bar for selected Phase or Chord block */}
-      {!readOnly && (activePhase || activeChord) && (
+      {/* Always-mounted inspector bar prevents layout shift when selecting Phases or Chords */}
+      {!readOnly && (
         <div className="studio-inspector-bar">
+          {!activePhase && !activeChord && (
+            <span className="studio-inspector-hint">
+              Click a Phase or Chord to edit · Drag blocks to move or edges to resize
+            </span>
+          )}
           {activePhase && (
             <>
               <span className="studio-badge">PHASE</span>
@@ -758,7 +778,7 @@ export function ArrangementView({
         className="studio-timeline-scroll"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
-            clearSelection()
+            handleBackgroundClick()
           }
         }}
       >
@@ -767,7 +787,7 @@ export function ArrangementView({
           style={{ minWidth: timelineWidth + 190 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
-              clearSelection()
+              handleBackgroundClick()
             }
           }}
         >
@@ -826,7 +846,7 @@ export function ArrangementView({
               style={{ width: timelineWidth }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
-                  clearSelection()
+                  handleBackgroundClick()
                 }
               }}
             >
@@ -945,7 +965,7 @@ export function ArrangementView({
               style={{ width: timelineWidth }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
-                  clearSelection()
+                  handleBackgroundClick()
                 }
               }}
               onDoubleClick={(e) => {
@@ -1064,7 +1084,7 @@ export function ArrangementView({
                 activeGesture={
                   activeGesture?.kind === 'placement' ? activeGesture : null
                 }
-                onClearSelection={clearSelection}
+                onClearSelection={handleBackgroundClick}
                 onSelectPlacement={({ instrumentId, lane, placementId, target }) => {
                   setSelectedPhaseId(null)
                   setSelectedChordId(null)
