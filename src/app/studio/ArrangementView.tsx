@@ -24,6 +24,19 @@ import {
   type PlacementGesture,
 } from './InstrumentLaneRow'
 
+type BlockGesture =
+  | (PlacementGesture & { readonly kind: 'placement' })
+  | {
+      readonly kind: 'phase' | 'chord'
+      readonly id: string
+      readonly mode: 'move' | 'resize-left' | 'resize-right'
+      readonly originClientX: number
+      readonly origStart: number
+      readonly origLength: number
+      readonly currentStart: number
+      readonly currentLength: number
+    }
+
 interface ArrangementViewProps {
   readonly project: SongProject
   readonly readOnly: boolean
@@ -58,8 +71,8 @@ export function ArrangementView({
     readonly placementId: string
   } | null>(null)
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null)
-  const [activeGesture, setActiveGesture] = useState<PlacementGesture | null>(null)
-  const gestureRef = useRef<PlacementGesture | null>(null)
+  const [activeGesture, setActiveGesture] = useState<BlockGesture | null>(null)
+  const gestureRef = useRef<BlockGesture | null>(null)
   gestureRef.current = activeGesture
 
   // Clear drag preview whenever library drag ends
@@ -202,14 +215,27 @@ export function ArrangementView({
         current.currentStart !== current.origStart ||
         current.currentLength !== current.origLength
       ) {
-        commitPlacementRange({
-          instrumentId: current.instrumentId,
-          lane: current.lane,
-          placementId: current.placementId,
-          clipId: current.clipId,
-          startMeasure: current.currentStart,
-          lengthMeasures: current.currentLength,
-        })
+        if (current.kind === 'placement') {
+          commitPlacementRange({
+            instrumentId: current.instrumentId,
+            lane: current.lane,
+            placementId: current.placementId,
+            clipId: current.clipId,
+            startMeasure: current.currentStart,
+            lengthMeasures: current.currentLength,
+          })
+        } else if (current.kind === 'phase') {
+          updatePhase(current.id, {
+            startMeasure: current.currentStart,
+            lengthMeasures: current.currentLength,
+          })
+        } else {
+          updateChord(current.id, (c) => ({
+            ...c,
+            startMeasure: current.currentStart,
+            lengthMeasures: current.currentLength,
+          }))
+        }
       }
     }
 
@@ -247,6 +273,7 @@ export function ArrangementView({
     setSelectedChordId(null)
     setSelectedPlacement({ instrumentId, lane, placementId: placement.id })
     setActiveGesture({
+      kind: 'placement',
       instrumentId,
       lane,
       placementId: placement.id,
@@ -257,6 +284,46 @@ export function ArrangementView({
       origLength: placement.lengthMeasures,
       currentStart: placement.startMeasure,
       currentLength: placement.lengthMeasures,
+    })
+  }
+
+  // Start a move or left/right edge-resize gesture on a Phase or Chord block
+  const handleStartGlobalGesture = ({
+    event,
+    kind,
+    block,
+    mode,
+  }: {
+    readonly event: ReactPointerEvent
+    readonly kind: 'phase' | 'chord'
+    readonly block: {
+      readonly id: string
+      readonly startMeasure: number
+      readonly lengthMeasures: number
+    }
+    readonly mode: 'move' | 'resize-left' | 'resize-right'
+  }) => {
+    if (readOnly) {
+      return
+    }
+    if (kind === 'phase') {
+      setSelectedPhaseId(block.id)
+      setSelectedChordId(null)
+    } else {
+      setSelectedChordId(block.id)
+      setSelectedPhaseId(null)
+    }
+    setSelectedPlacement(null)
+    onSelectClipTarget(null)
+    setActiveGesture({
+      kind,
+      id: block.id,
+      mode,
+      originClientX: event.clientX,
+      origStart: block.startMeasure,
+      origLength: block.lengthMeasures,
+      currentStart: block.startMeasure,
+      currentLength: block.lengthMeasures,
     })
   }
 
@@ -763,31 +830,93 @@ export function ArrangementView({
                 }
               }}
             >
-              {project.phaseLane.map((phase) => (
-                <button
-                  key={phase.id}
-                  type="button"
-                  className={`studio-block studio-phase-block ${
-                    selectedPhaseId === phase.id ? 'selected' : ''
-                  } ${phase.kind === 'call-response' ? 'boss' : ''}`}
-                  style={{
-                    left: phase.startMeasure * MEASURE_PX + 1,
-                    width: phase.lengthMeasures * MEASURE_PX - 2,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setSelectedPhaseId(phase.id)
-                    setSelectedChordId(null)
-                    setSelectedPlacement(null)
-                    onSelectClipTarget(null)
-                  }}
-                >
-                  <span className="studio-block-title">{phase.title}</span>
-                  <span className="studio-block-sub">
-                    {phase.kind === 'call-response' ? 'Boss Echo' : 'Platformer'}
-                  </span>
-                </button>
-              ))}
+              {project.phaseLane.map((phase) => {
+                const isGesturing =
+                  activeGesture?.kind === 'phase' && activeGesture.id === phase.id
+                const startMeasure = isGesturing
+                  ? activeGesture.currentStart
+                  : phase.startMeasure
+                const lengthMeasures = isGesturing
+                  ? activeGesture.currentLength
+                  : phase.lengthMeasures
+
+                return (
+                  <div
+                    key={phase.id}
+                    className={`studio-block studio-phase-block ${
+                      selectedPhaseId === phase.id ? 'selected' : ''
+                    } ${phase.kind === 'call-response' ? 'boss' : ''} ${
+                      isGesturing ? 'gesturing' : ''
+                    }`}
+                    style={{
+                      left: startMeasure * MEASURE_PX + 1,
+                      width: lengthMeasures * MEASURE_PX - 2,
+                    }}
+                    onPointerDown={(e) => {
+                      if (readOnly || e.button !== 0) {
+                        return
+                      }
+                      e.stopPropagation()
+                      handleStartGlobalGesture({
+                        event: e,
+                        kind: 'phase',
+                        block: phase,
+                        mode: 'move',
+                      })
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSelectedPhaseId(phase.id)
+                      setSelectedChordId(null)
+                      setSelectedPlacement(null)
+                      onSelectClipTarget(null)
+                    }}
+                  >
+                    {!readOnly && (
+                      <div
+                        className="studio-resize-handle left"
+                        title="Drag left edge to resize phase"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) {
+                            return
+                          }
+                          e.stopPropagation()
+                          handleStartGlobalGesture({
+                            event: e,
+                            kind: 'phase',
+                            block: phase,
+                            mode: 'resize-left',
+                          })
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    )}
+                    <span className="studio-block-title">{phase.title}</span>
+                    <span className="studio-block-sub">
+                      {phase.kind === 'call-response' ? 'Boss Echo' : 'Platformer'}
+                    </span>
+                    {!readOnly && (
+                      <div
+                        className="studio-resize-handle right"
+                        title="Drag right edge to resize phase"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) {
+                            return
+                          }
+                          e.stopPropagation()
+                          handleStartGlobalGesture({
+                            event: e,
+                            kind: 'phase',
+                            block: phase,
+                            mode: 'resize-right',
+                          })
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -828,30 +957,90 @@ export function ArrangementView({
                 addChordAt(Math.max(0, Math.min(project.totalMeasures - 1, m)))
               }}
             >
-              {project.chordLane.map((chord) => (
-                <button
-                  key={chord.id}
-                  type="button"
-                  className={`studio-block studio-chord-block ${
-                    selectedChordId === chord.id ? 'selected' : ''
-                  }`}
-                  style={{
-                    left: chord.startMeasure * MEASURE_PX + 1,
-                    width: chord.lengthMeasures * MEASURE_PX - 2,
-                    background: `${chord.color}33`,
-                    borderColor: chord.color,
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setSelectedChordId(chord.id)
-                    setSelectedPhaseId(null)
-                    setSelectedPlacement(null)
-                    onSelectClipTarget(null)
-                  }}
-                >
-                  <span className="studio-block-title">{chord.symbol}</span>
-                </button>
-              ))}
+              {project.chordLane.map((chord) => {
+                const isGesturing =
+                  activeGesture?.kind === 'chord' && activeGesture.id === chord.id
+                const startMeasure = isGesturing
+                  ? activeGesture.currentStart
+                  : chord.startMeasure
+                const lengthMeasures = isGesturing
+                  ? activeGesture.currentLength
+                  : chord.lengthMeasures
+
+                return (
+                  <div
+                    key={chord.id}
+                    className={`studio-block studio-chord-block ${
+                      selectedChordId === chord.id ? 'selected' : ''
+                    } ${isGesturing ? 'gesturing' : ''}`}
+                    style={{
+                      left: startMeasure * MEASURE_PX + 1,
+                      width: lengthMeasures * MEASURE_PX - 2,
+                      background: `${chord.color}33`,
+                      borderColor: chord.color,
+                    }}
+                    onPointerDown={(e) => {
+                      if (readOnly || e.button !== 0) {
+                        return
+                      }
+                      e.stopPropagation()
+                      handleStartGlobalGesture({
+                        event: e,
+                        kind: 'chord',
+                        block: chord,
+                        mode: 'move',
+                      })
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSelectedChordId(chord.id)
+                      setSelectedPhaseId(null)
+                      setSelectedPlacement(null)
+                      onSelectClipTarget(null)
+                    }}
+                  >
+                    {!readOnly && (
+                      <div
+                        className="studio-resize-handle left"
+                        title="Drag left edge to resize chord"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) {
+                            return
+                          }
+                          e.stopPropagation()
+                          handleStartGlobalGesture({
+                            event: e,
+                            kind: 'chord',
+                            block: chord,
+                            mode: 'resize-left',
+                          })
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    )}
+                    <span className="studio-block-title">{chord.symbol}</span>
+                    {!readOnly && (
+                      <div
+                        className="studio-resize-handle right"
+                        title="Drag right edge to resize chord"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) {
+                            return
+                          }
+                          e.stopPropagation()
+                          handleStartGlobalGesture({
+                            event: e,
+                            kind: 'chord',
+                            block: chord,
+                            mode: 'resize-right',
+                          })
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -872,7 +1061,9 @@ export function ArrangementView({
                 selectedClipTarget={selectedClipTarget}
                 playheadMeasure={playheadMeasure}
                 dragPreview={dragPreview}
-                activeGesture={activeGesture}
+                activeGesture={
+                  activeGesture?.kind === 'placement' ? activeGesture : null
+                }
                 onClearSelection={clearSelection}
                 onSelectPlacement={({ instrumentId, lane, placementId, target }) => {
                   setSelectedPhaseId(null)

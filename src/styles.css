@@ -1388,15 +1388,16 @@ body,
 }
 
 .studio-clip-block,
-.studio-ctrl-block {
+.studio-ctrl-block,
+.studio-phase-block,
+.studio-chord-block {
   cursor: grab;
   user-select: none;
   padding-left: 10px;
   padding-right: 10px;
 }
 
-.studio-clip-block.gesturing,
-.studio-ctrl-block.gesturing {
+.studio-block.gesturing {
   cursor: grabbing;
   opacity: 0.92;
   box-shadow: 0 0 0 2px #fde047, 0 4px 12px rgba(2, 6, 23, 0.5);
