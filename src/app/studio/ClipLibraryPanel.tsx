@@ -39,7 +39,9 @@ export function ClipLibraryPanel({
   return (
     <aside className="studio-browser">
       <div className="studio-browser-head">
-        <span className="studio-muted">{readOnly ? 'Read-only' : 'Drag or double-click lane'}</span>
+        <span className="studio-muted">
+          {readOnly ? 'Read-only' : 'Tap to arm, then tap a lane (or drag)'}
+        </span>
       </div>
 
       <div className="studio-browser-new">
@@ -64,6 +66,7 @@ export function ClipLibraryPanel({
               key={clip.id}
               type="button"
               draggable={!readOnly}
+              aria-pressed={armedClipId === clip.id}
               className={`studio-browser-clip ${armedClipId === clip.id ? 'armed' : ''}`}
               style={{ borderLeftColor: clip.color }}
               onDragStart={(e) => {

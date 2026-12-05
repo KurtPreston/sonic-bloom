@@ -61,9 +61,7 @@ export function StudioView({
   onPlayAsLevel,
   previewPanel,
 }: StudioViewProps) {
-  const [armedClipId, setArmedClipId] = useState<string | null>(
-    project.clips[0]?.id ?? null,
-  )
+  const [armedClipId, setArmedClipId] = useState<string | null>(null)
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
   const [selectedClipTarget, setSelectedClipTarget] =
     useState<AuditionClipTarget | null>(null)
@@ -73,6 +71,7 @@ export function StudioView({
   // Drop the selected clip and tell the arrangement to clear its highlight
   const clearSelection = useCallback(() => {
     setSelectedClipTarget(null)
+    setArmedClipId(null)
     setClearSelectionTick((n) => n + 1)
   }, [])
 
@@ -332,7 +331,7 @@ export function StudioView({
               readOnly={readOnly}
               armedClipId={armedClipId}
               onArmClip={(clipId) => {
-                setArmedClipId(clipId)
+                setArmedClipId((prev) => (prev === clipId ? null : clipId))
                 setSelectedClipTarget({ clipId })
               }}
               onDragClip={setDraggingClipId}
@@ -349,6 +348,7 @@ export function StudioView({
               clearSelectionTick={clearSelectionTick}
               playheadMeasure={playheadMeasure}
               onSelectClipTarget={(target) => setSelectedClipTarget(target)}
+              onClearArmedClip={() => setArmedClipId(null)}
               onSeekMeasure={onSeekMeasure}
               onChangeProject={safeChangeProject}
             />
