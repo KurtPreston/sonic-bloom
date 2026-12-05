@@ -124,13 +124,11 @@ behaves identically and validation passes.
   seek, and placed-clip loops); idle shows the level at the playhead.
 - Library-clip (unplaced) loops show the synth stage only.
 
-## Open questions
+## Decisions
 
-1. Arrangement-timed preview plays call-and-response phases once, with the
-   hero echoing the notes in place. In-game, those phases still play twice
-   (call, then echo). Should the game move to arrangement timing too, so the
-   arrangement is exactly the level? Currently no; this effort only changes
-   the preview.
+- The arrangement plays literally as a song; the preview follows it exactly
+  (call-and-response phases play once, hero echoes in place). In-game, a
+  section may run longer (call then echo, retries) — that stays as is.
 
 ## Obstacles
 
