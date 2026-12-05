@@ -1,0 +1,20 @@
+# Production stack, run on the VPS by deploy/deploy.sh behind the shared Traefik proxy.
+services:
+  web:
+    image: ghcr.io/kurtpreston/sonic-bloom:${IMAGE_TAG:-latest}
+    container_name: sonic-bloom
+    restart: unless-stopped
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sonic-bloom.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.sonic-bloom.entrypoints=websecure"
+      - "traefik.http.routers.sonic-bloom.tls.certresolver=myresolver"
+      - "traefik.http.services.sonic-bloom.loadbalancer.server.port=80"
+      - "traefik.http.middlewares.sonic-bloom-compress.compress=true"
+      - "traefik.http.routers.sonic-bloom.middlewares=sonic-bloom-compress"
+    networks:
+      - traefik_proxy
+
+networks:
+  traefik_proxy:
+    external: true
