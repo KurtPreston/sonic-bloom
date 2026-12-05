@@ -14,6 +14,7 @@ import {
 } from './compiler'
 import { createChordBlock, resolveChordDegreeToMidi } from './chords'
 import type { PhaseBlock, SongClip, SongInstrument, SongProject } from './types'
+import { SongVisualFeed } from './visualFeed'
 
 const LOOKAHEAD_SEC = 0.14
 
@@ -46,6 +47,7 @@ export interface TraversalScheduleParams {
 export class SongPlaybackEngine {
   private readonly clock: WebAudioClock
   private readonly drums: WebAudioDrumEngine
+  readonly visuals = new SongVisualFeed()
   private project: SongProject | null = null
   private compiled: CompiledSong | null = null
   private synthEngines = new Map<string, WebAudioAvSynthEngine>()
@@ -90,6 +92,7 @@ export class SongPlaybackEngine {
     this.project = project
     this.compiled = compileSongProject(project)
     this.phaseById = new Map(project.phaseLane.map((p) => [p.id, p]))
+    this.visuals.setInstruments(project.instruments)
 
     // Group controller events per instrument for fast O(k) patch evaluation
     this.controllerEventsByInst.clear()
@@ -213,6 +216,7 @@ export class SongPlaybackEngine {
     for (const engine of this.synthEngines.values()) {
       engine.releaseAll()
     }
+    this.visuals.clear()
   }
 
   // Build standalone events when looping a clip selected directly from the Clip Library
@@ -536,6 +540,14 @@ export class SongPlaybackEngine {
       velocity,
       startTimeSec,
       durationSec,
+    })
+    this.visuals.enqueueNote({
+      instrumentId: instrument.id,
+      midiNote,
+      velocity,
+      startTimeSec,
+      durationSec,
+      patch: evaluatedPatch,
     })
   }
 
