@@ -9,7 +9,12 @@ import {
 } from './judgment'
 import { beatsToMs, msToBeats } from './transport'
 import {
-  buildIsolationLadder,
+  buildPartIsolationLadder,
+  buildPhraseChunkLadder,
+  computeEffectiveBpm,
+  stepTempoScaleDown,
+  stepTempoScaleUp,
+  type AdaptiveMasteryConfig,
   type IsolationProgress,
   type IsolationStep,
 } from './layerIsolation'
@@ -26,6 +31,8 @@ export interface SectionRun {
   readonly section: SongSection
   readonly backingDrums: readonly ExpectedDrumNote[]
   readonly isolation: IsolationProgress | null
+  readonly tempoScale: number
+  readonly recommendedBpm: number
   readonly startBeat: number
   readonly endBeat: number
   readonly attemptNumber: number
@@ -63,6 +70,8 @@ export interface SectionOutcome {
   readonly isolationTransition?: IsolationTransitionKind
   readonly isolation?: IsolationProgress
   readonly nextIsolation?: IsolationProgress
+  readonly tempoScale?: number
+  readonly recommendedBpm?: number
 }
 
 export interface SectionProgressSnapshot {
@@ -84,6 +93,8 @@ export interface SectionProgressSnapshot {
   readonly songCompleted: boolean
   readonly lastOutcome: SectionOutcome | null
   readonly isolation: IsolationProgress | null
+  readonly tempoScale: number
+  readonly recommendedBpm: number
   readonly backoffCount: number
   readonly sections: readonly {
     readonly id: string
@@ -115,28 +126,36 @@ export class SectionTracker {
   private nextRunId = 1
   private nextOutcomeId = 1
 
-  // Adaptive layer-isolation state for the active section
+  // Adaptive 3-axis mastery state for the active section (parts, phrase chunks, tempo)
+  private readonly adaptiveConfig: AdaptiveMasteryConfig
   private consecutiveFullFails = 0
+  private consecutiveStepFails = 0
   private hasWovenBack = false
   private backoffCount = 0
+  private tempoScale = 1
   private isolationLadder: readonly IsolationStep[] = []
   private isolationStepIndex: number | null = null
+  private chunkLadder: readonly IsolationStep[] = []
+  private chunkStepIndex: number | null = null
 
   constructor({
     chart,
     windows = TIMING_WINDOW_PRESETS.generous,
     initialIsolationFails = DEFAULT_INITIAL_ISOLATION_FAILS,
     reweaveIsolationFails = DEFAULT_REWEAVE_ISOLATION_FAILS,
+    adaptiveConfig = {},
   }: {
     chart: SongChart
     windows?: TimingWindowsMs
     initialIsolationFails?: number
     reweaveIsolationFails?: number
+    adaptiveConfig?: AdaptiveMasteryConfig
   }) {
     this.chart = chart
     this.windows = windows
     this.initialIsolationFails = Math.max(1, initialIsolationFails)
     this.reweaveIsolationFails = Math.max(1, reweaveIsolationFails)
+    this.adaptiveConfig = adaptiveConfig
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
   }
 
@@ -224,10 +243,10 @@ export class SectionTracker {
       return run.section
     }
 
-    // Preview entering layer isolation when this failure would reach the backoff threshold
+    // Preview entering layer isolation or phrase chunking when this failure reaches backoff threshold
     const threshold = this.getIsolationFailThreshold()
     if (this.consecutiveFullFails + 1 >= threshold) {
-      const ladder = buildIsolationLadder(this.chart.sections[run.sectionIndex])
+      const ladder = this.buildSectionEntryLadder(this.chart.sections[run.sectionIndex])
       if (ladder.length > 0) {
         return ladder[0].section
       }
@@ -417,6 +436,8 @@ export class SectionTracker {
       songCompleted: this.songCompleted,
       lastOutcome: this.lastOutcome,
       isolation: run.isolation,
+      tempoScale: run.tempoScale,
+      recommendedBpm: run.recommendedBpm,
       backoffCount: this.backoffCount,
       sections: this.chart.sections.map((s) => ({
         id: s.id,
@@ -431,10 +452,49 @@ export class SectionTracker {
 
   private resetSectionAdaptiveState(): void {
     this.consecutiveFullFails = 0
+    this.consecutiveStepFails = 0
     this.hasWovenBack = false
     this.backoffCount = 0
+    this.tempoScale = 1
     this.isolationLadder = []
     this.isolationStepIndex = null
+    this.chunkLadder = []
+    this.chunkStepIndex = null
+  }
+
+  private getRecommendedBpm(): number {
+    return computeEffectiveBpm({
+      targetBpm: this.chart.defaultBpm,
+      tempoScale: this.tempoScale,
+      minBpm: this.adaptiveConfig.tempoConfig?.minBpm,
+    })
+  }
+
+  private buildSectionEntryLadder(section: SongSection): IsolationStep[] {
+    const partLadder = buildPartIsolationLadder(section)
+    if (partLadder.length > 0) {
+      return partLadder
+    }
+    if (this.adaptiveConfig.enablePhraseChunking) {
+      return buildPhraseChunkLadder({
+        section,
+        chunkMeasures: this.adaptiveConfig.chunkMeasures ?? 1,
+        beatsPerMeasure: this.chart.beatsPerMeasure,
+      })
+    }
+    return []
+  }
+
+  private toIsolationProgress(step: IsolationStep): IsolationProgress {
+    return {
+      stepIndex: step.stepIndex,
+      totalSteps: step.totalSteps,
+      label: step.label,
+      activeVoices: step.activeVoices,
+      ...(step.activeParts ? { activeParts: step.activeParts } : {}),
+      ...(step.chunk ? { chunk: step.chunk } : {}),
+      ...(this.tempoScale < 1 ? { tempoScale: this.tempoScale } : {}),
+    }
   }
 
   private getIsolationFailThreshold(): number {
@@ -455,12 +515,7 @@ export class SectionTracker {
     const section = isolationStep ? isolationStep.section : this.chart.sections[sectionIndex]
     const totalExpected = section.expectedDrums.filter((n) => n.role !== 'boss').length
     const isolation: IsolationProgress | null = isolationStep
-      ? {
-          stepIndex: isolationStep.stepIndex,
-          totalSteps: isolationStep.totalSteps,
-          label: isolationStep.label,
-          activeVoices: isolationStep.activeVoices,
-        }
+      ? this.toIsolationProgress(isolationStep)
       : null
     return {
       runId: this.nextRunId++,
@@ -468,6 +523,8 @@ export class SectionTracker {
       section,
       backingDrums: isolationStep ? isolationStep.backingDrums : [],
       isolation,
+      tempoScale: this.tempoScale,
+      recommendedBpm: this.getRecommendedBpm(),
       startBeat,
       endBeat: startBeat + section.totalBeats,
       attemptNumber,
@@ -498,6 +555,8 @@ export class SectionTracker {
       section,
       backingDrums: [],
       isolation: null,
+      tempoScale: 1,
+      recommendedBpm: this.chart.defaultBpm,
       startBeat,
       endBeat: startBeat + section.totalBeats,
       attemptNumber: 1,
@@ -572,7 +631,7 @@ export class SectionTracker {
     })
   }
 
-  // Advance through isolated sub-layers on pass, weave back after the last step, or retry on miss
+  // Advance through isolated sub-layers/chunks on pass, weave back after the last step, or retry on miss
   private completeIsolationRun({
     finished,
     rawBeat,
@@ -590,8 +649,65 @@ export class SectionTracker {
   }): SectionOutcome {
     const currentStepIndex = this.isolationStepIndex ?? 0
     const currentStep = this.isolationLadder[currentStepIndex]
+    const inChunkMode = this.chunkStepIndex !== null
+    const activeStep = inChunkMode
+      ? this.chunkLadder[this.chunkStepIndex ?? 0]
+      : currentStep
 
     if (!passed) {
+      this.consecutiveStepFails += 1
+      this.maybeStepTempoDown()
+
+      // If struggling on a multi-measure isolation step, split into shorter phrase chunks
+      const chunkThreshold = Math.max(1, this.adaptiveConfig.chunkFailThreshold ?? 2)
+      if (
+        !inChunkMode &&
+        this.adaptiveConfig.enablePhraseChunking &&
+        this.consecutiveStepFails >= chunkThreshold
+      ) {
+        const chunks = buildPhraseChunkLadder({
+          section: currentStep.section,
+          chunkMeasures: this.adaptiveConfig.chunkMeasures ?? 1,
+          beatsPerMeasure: this.chart.beatsPerMeasure,
+          backingDrums: currentStep.backingDrums,
+          baseLabel: currentStep.label,
+          activeVoices: currentStep.activeVoices,
+          activeParts: currentStep.activeParts,
+        })
+        if (chunks.length > 0) {
+          this.chunkLadder = chunks
+          this.chunkStepIndex = 0
+          this.consecutiveStepFails = 0
+          const nextIsolation = this.toIsolationProgress(chunks[0])
+          const outcome: SectionOutcome = {
+            id: this.nextOutcomeId++,
+            status: 'retrying',
+            sectionIndex: finished.sectionIndex,
+            sectionTitle: finished.section.title,
+            sectionMeasures: finished.section.measures,
+            hits: finished.hits,
+            total,
+            accuracyPct,
+            requiredPct,
+            attemptNumber: finished.attemptNumber,
+            triggeredAtBeat: rawBeat,
+            isolationTransition: 'entered',
+            isolation: finished.isolation ?? undefined,
+            nextIsolation,
+            tempoScale: this.tempoScale,
+            recommendedBpm: this.getRecommendedBpm(),
+          }
+          this.lastOutcome = outcome
+          this.activeRun = this.createRun({
+            sectionIndex: finished.sectionIndex,
+            startBeat: finished.endBeat,
+            attemptNumber: 1,
+            isolationStep: chunks[0],
+          })
+          return outcome
+        }
+      }
+
       const outcome: SectionOutcome = {
         id: this.nextOutcomeId++,
         status: 'retrying',
@@ -606,13 +722,60 @@ export class SectionTracker {
         triggeredAtBeat: rawBeat,
         isolationTransition: 'retrying-step',
         isolation: finished.isolation ?? undefined,
+        tempoScale: this.tempoScale,
+        recommendedBpm: this.getRecommendedBpm(),
       }
       this.lastOutcome = outcome
       this.activeRun = this.createRun({
         sectionIndex: finished.sectionIndex,
         startBeat: finished.endBeat,
         attemptNumber: finished.attemptNumber + 1,
-        isolationStep: currentStep,
+        isolationStep: activeStep,
+      })
+      return outcome
+    }
+
+    this.consecutiveStepFails = 0
+    this.maybeStepTempoUp()
+
+    // Advance through sub-chunks, or return to the parent isolation step after the last chunk
+    if (inChunkMode) {
+      const idx = this.chunkStepIndex ?? 0
+      const hasMoreChunks = idx < this.chunkLadder.length - 1
+      const nextStep = hasMoreChunks ? this.chunkLadder[idx + 1] : currentStep
+      if (hasMoreChunks) {
+        this.chunkStepIndex = idx + 1
+      } else {
+        this.chunkStepIndex = null
+        this.chunkLadder = []
+      }
+      const nextIsolation = this.toIsolationProgress(nextStep)
+      const outcome: SectionOutcome = {
+        id: this.nextOutcomeId++,
+        status: 'passed',
+        sectionIndex: finished.sectionIndex,
+        sectionTitle: finished.section.title,
+        sectionMeasures: finished.section.measures,
+        nextSectionTitle: nextStep.section.title,
+        nextSectionMeasures: nextStep.section.measures,
+        hits: finished.hits,
+        total,
+        accuracyPct,
+        requiredPct,
+        attemptNumber: finished.attemptNumber,
+        triggeredAtBeat: rawBeat,
+        isolationTransition: 'step-advanced',
+        isolation: finished.isolation ?? undefined,
+        nextIsolation,
+        tempoScale: this.tempoScale,
+        recommendedBpm: this.getRecommendedBpm(),
+      }
+      this.lastOutcome = outcome
+      this.activeRun = this.createRun({
+        sectionIndex: finished.sectionIndex,
+        startBeat: finished.endBeat,
+        attemptNumber: 1,
+        isolationStep: nextStep,
       })
       return outcome
     }
@@ -622,12 +785,7 @@ export class SectionTracker {
     if (hasMoreSteps) {
       const nextStep = this.isolationLadder[currentStepIndex + 1]
       this.isolationStepIndex = currentStepIndex + 1
-      const nextIsolation: IsolationProgress = {
-        stepIndex: nextStep.stepIndex,
-        totalSteps: nextStep.totalSteps,
-        label: nextStep.label,
-        activeVoices: nextStep.activeVoices,
-      }
+      const nextIsolation = this.toIsolationProgress(nextStep)
       const outcome: SectionOutcome = {
         id: this.nextOutcomeId++,
         status: 'passed',
@@ -645,6 +803,8 @@ export class SectionTracker {
         isolationTransition: 'step-advanced',
         isolation: finished.isolation ?? undefined,
         nextIsolation,
+        tempoScale: this.tempoScale,
+        recommendedBpm: this.getRecommendedBpm(),
       }
       this.lastOutcome = outcome
       this.activeRun = this.createRun({
@@ -676,6 +836,8 @@ export class SectionTracker {
       triggeredAtBeat: rawBeat,
       isolationTransition: 'weaving-back',
       isolation: finished.isolation ?? undefined,
+      tempoScale: this.tempoScale,
+      recommendedBpm: this.getRecommendedBpm(),
     }
     this.lastOutcome = outcome
     this.activeRun = this.createRun({
@@ -684,6 +846,29 @@ export class SectionTracker {
       attemptNumber: 1,
     })
     return outcome
+  }
+
+  private maybeStepTempoDown(): void {
+    if (!this.adaptiveConfig.enableTempoScaling) {
+      return
+    }
+    const threshold = Math.max(1, this.adaptiveConfig.tempoFailThreshold ?? 1)
+    if (this.consecutiveStepFails >= threshold) {
+      this.tempoScale = stepTempoScaleDown({
+        currentScale: this.tempoScale,
+        config: this.adaptiveConfig.tempoConfig,
+      })
+    }
+  }
+
+  private maybeStepTempoUp(): void {
+    if (!this.adaptiveConfig.enableTempoScaling || this.tempoScale >= 1) {
+      return
+    }
+    this.tempoScale = stepTempoScaleUp({
+      currentScale: this.tempoScale,
+      config: this.adaptiveConfig.tempoConfig,
+    })
   }
 
   // Handle pass, retry, or automatic layer-isolation entry for the full section
@@ -703,6 +888,37 @@ export class SectionTracker {
     passed: boolean
   }): SectionOutcome {
     if (passed) {
+      this.consecutiveStepFails = 0
+
+      // When tempo scaling is active and still slowed down, ramp tempo up before advancing sections
+      if (this.adaptiveConfig.enableTempoScaling && this.tempoScale < 1) {
+        this.maybeStepTempoUp()
+        const outcome: SectionOutcome = {
+          id: this.nextOutcomeId++,
+          status: 'passed',
+          sectionIndex: finished.sectionIndex,
+          sectionTitle: finished.section.title,
+          sectionMeasures: finished.section.measures,
+          nextSectionTitle: finished.section.title,
+          nextSectionMeasures: finished.section.measures,
+          hits: finished.hits,
+          total,
+          accuracyPct,
+          requiredPct,
+          attemptNumber: finished.attemptNumber,
+          triggeredAtBeat: rawBeat,
+          tempoScale: this.tempoScale,
+          recommendedBpm: this.getRecommendedBpm(),
+        }
+        this.lastOutcome = outcome
+        this.activeRun = this.createRun({
+          sectionIndex: finished.sectionIndex,
+          startBeat: finished.endBeat,
+          attemptNumber: 1,
+        })
+        return outcome
+      }
+
       this.completedSections.add(finished.sectionIndex)
       const isFinalSection = finished.sectionIndex >= this.chart.sections.length - 1
 
@@ -761,26 +977,24 @@ export class SectionTracker {
 
     // Track consecutive full-section failures and auto-isolate on threshold or heavy thrashing
     this.consecutiveFullFails += 1
+    this.consecutiveStepFails += 1
+    this.maybeStepTempoDown()
     const failThreshold = this.getIsolationFailThreshold()
     const thrashing = finished.shadowedHits >= THRASH_SHADOW_THRESHOLD
     const baseSection = this.chart.sections[finished.sectionIndex]
     const ladder =
       this.consecutiveFullFails >= failThreshold || thrashing
-        ? buildIsolationLadder(baseSection)
+        ? this.buildSectionEntryLadder(baseSection)
         : []
 
     if (ladder.length > 0) {
       this.isolationLadder = ladder
       this.isolationStepIndex = 0
       this.consecutiveFullFails = 0
+      this.consecutiveStepFails = 0
       this.backoffCount += 1
       const firstStep = ladder[0]
-      const nextIsolation: IsolationProgress = {
-        stepIndex: firstStep.stepIndex,
-        totalSteps: firstStep.totalSteps,
-        label: firstStep.label,
-        activeVoices: firstStep.activeVoices,
-      }
+      const nextIsolation = this.toIsolationProgress(firstStep)
       const outcome: SectionOutcome = {
         id: this.nextOutcomeId++,
         status: 'retrying',
@@ -795,6 +1009,8 @@ export class SectionTracker {
         triggeredAtBeat: rawBeat,
         isolationTransition: 'entered',
         nextIsolation,
+        tempoScale: this.tempoScale,
+        recommendedBpm: this.getRecommendedBpm(),
       }
       this.lastOutcome = outcome
       this.activeRun = this.createRun({
@@ -819,6 +1035,8 @@ export class SectionTracker {
       requiredPct,
       attemptNumber: finished.attemptNumber,
       triggeredAtBeat: rawBeat,
+      tempoScale: this.tempoScale,
+      recommendedBpm: this.getRecommendedBpm(),
     }
     this.lastOutcome = outcome
     this.activeRun = this.createRun({
