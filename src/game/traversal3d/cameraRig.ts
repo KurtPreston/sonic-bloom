@@ -3,6 +3,7 @@ import type { SongSection } from '../../music-core'
 import { computeTraversalCamera } from '../traversal/encounters'
 
 export type TraversalCameraPreset = 'side' | 'angled' | 'overhead'
+export type TraversalProjectionMode = 'perspective' | 'orthographic'
 
 export interface CameraRigPose {
   readonly position: THREE.Vector3
@@ -18,6 +19,7 @@ export interface StepCameraRigParams {
   readonly height: number
   readonly section: SongSection
   readonly preset: TraversalCameraPreset
+  readonly projection?: TraversalProjectionMode
   readonly dtSec: number
 }
 
@@ -79,24 +81,40 @@ export function computeCameraPresetPose({
   }
 }
 
-// Smoothly damped camera rig that interpolates between 2D side-scroller, 3/4, and overhead angles
+// Smoothly damped camera rig supporting perspective and orthographic (isometric) projection
 export class TraversalCameraRig {
   readonly camera: THREE.PerspectiveCamera
+  readonly orthoCamera: THREE.OrthographicCamera
+  private activeCamera: THREE.Camera
   private readonly currentPos = new THREE.Vector3()
   private readonly currentTarget = new THREE.Vector3()
   private currentFov = 22
   private initialized = false
   private lastAspect = 1
+  private lastOrthoHalfW = 0
   private currentBossLeadBeats = 4
   private currentVisibleBeatsWidth = 10
   private currentHeroOffsetX = 2.5
 
   constructor() {
     this.camera = new THREE.PerspectiveCamera(22, 16 / 9, 0.5, 220)
+    this.orthoCamera = new THREE.OrthographicCamera(-5, 5, 3, -3, -80, 240)
+    this.activeCamera = this.camera
+  }
+
+  getActiveCamera(): THREE.Camera {
+    return this.activeCamera
   }
 
   // Advance camera interpolation and update projection/view matrices
-  step({ width, height, section, preset, dtSec }: StepCameraRigParams): {
+  step({
+    width,
+    height,
+    section,
+    preset,
+    projection = 'perspective',
+    dtSec,
+  }: StepCameraRigParams): {
     readonly visibleBeatsWidth: number
     readonly heroOffsetX: number
     readonly bossLeadBeats: number
@@ -124,7 +142,7 @@ export class TraversalCameraRig {
       this.currentHeroOffsetX += (desired.heroOffsetX - this.currentHeroOffsetX) * blend
     }
 
-    // Update projection matrix only when aspect or FOV meaningfully changes
+    // Update perspective projection matrix only when aspect or FOV meaningfully changes
     if (
       Math.abs(aspect - this.lastAspect) > 0.0005 ||
       Math.abs(this.camera.fov - this.currentFov) > 0.01
@@ -132,11 +150,30 @@ export class TraversalCameraRig {
       this.camera.aspect = aspect
       this.camera.fov = this.currentFov
       this.camera.updateProjectionMatrix()
-      this.lastAspect = aspect
     }
+
+    // Keep orthographic frustum matched to the visible beat span so switching projections feels seamless
+    const orthoHalfW = this.currentVisibleBeatsWidth * 0.52
+    if (
+      Math.abs(aspect - this.lastAspect) > 0.0005 ||
+      Math.abs(orthoHalfW - this.lastOrthoHalfW) > 0.005
+    ) {
+      const orthoHalfH = orthoHalfW / aspect
+      this.orthoCamera.left = -orthoHalfW
+      this.orthoCamera.right = orthoHalfW
+      this.orthoCamera.top = orthoHalfH
+      this.orthoCamera.bottom = -orthoHalfH
+      this.orthoCamera.updateProjectionMatrix()
+      this.lastOrthoHalfW = orthoHalfW
+    }
+
+    this.lastAspect = aspect
 
     this.camera.position.copy(this.currentPos)
     this.camera.lookAt(this.currentTarget)
+    this.orthoCamera.position.copy(this.currentPos)
+    this.orthoCamera.lookAt(this.currentTarget)
+    this.activeCamera = projection === 'orthographic' ? this.orthoCamera : this.camera
 
     return {
       visibleBeatsWidth: this.currentVisibleBeatsWidth,

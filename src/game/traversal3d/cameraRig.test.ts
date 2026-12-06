@@ -61,4 +61,33 @@ describe('TraversalCameraRig', () => {
     expect(rig.camera.position.y).toBeGreaterThan(startY + 4)
     expect(rig.camera.position.distanceTo(expected.position)).toBeLessThan(0.25)
   })
+
+  it('switches cleanly between perspective and orthographic (isometric) projection', () => {
+    const rig = new TraversalCameraRig()
+    const cam = rig.step({
+      width: 1200,
+      height: 600,
+      section: sampleSection,
+      preset: 'angled',
+      projection: 'orthographic',
+      dtSec: 0.016,
+    })
+
+    expect(rig.getActiveCamera()).toBe(rig.orthoCamera)
+    expect(rig.orthoCamera.right - rig.orthoCamera.left).toBeCloseTo(
+      cam.visibleBeatsWidth * 1.04,
+      3,
+    )
+    expect(rig.orthoCamera.position.distanceTo(rig.camera.position)).toBeCloseTo(0, 5)
+
+    rig.step({
+      width: 1200,
+      height: 600,
+      section: sampleSection,
+      preset: 'angled',
+      projection: 'perspective',
+      dtSec: 0.016,
+    })
+    expect(rig.getActiveCamera()).toBe(rig.camera)
+  })
 })

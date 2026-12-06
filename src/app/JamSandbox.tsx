@@ -5,6 +5,7 @@ import {
   type ExperienceMode,
   type GameSessionSnapshot,
   type TraversalCameraPreset,
+  type TraversalProjectionMode,
 } from '../game'
 import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
@@ -48,10 +49,13 @@ export function JamSandbox() {
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const traversal3dRef = useRef<TraversalStage3D | null>(null)
   const cameraPresetRef = useRef<TraversalCameraPreset>('side')
+  const cameraProjectionRef = useRef<TraversalProjectionMode>('perspective')
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [webglFailed, setWebglFailed] = useState(false)
   const [cameraPreset, setCameraPreset] = useState<TraversalCameraPreset>('side')
+  const [cameraProjection, setCameraProjection] =
+    useState<TraversalProjectionMode>('perspective')
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -320,6 +324,7 @@ export function JamSandbox() {
       canvasRef,
       traversal3dRef,
       cameraPresetRef,
+      cameraProjectionRef,
       kitCanvasRef,
       previewCanvasRef,
       sizeTracker,
@@ -528,6 +533,13 @@ export function JamSandbox() {
         onCameraPresetChange={(preset) => {
           cameraPresetRef.current = preset
           setCameraPreset(preset)
+        }}
+        cameraProjection={cameraProjection}
+        onToggleCameraProjection={() => {
+          const next: TraversalProjectionMode =
+            cameraProjectionRef.current === 'perspective' ? 'orthographic' : 'perspective'
+          cameraProjectionRef.current = next
+          setCameraProjection(next)
         }}
         onPlayOrRestart={() => {
           void handleUnlockAudio().then(() => {

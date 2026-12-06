@@ -1,4 +1,8 @@
-import type { GameSessionSnapshot, TraversalCameraPreset } from '../game'
+import type {
+  GameSessionSnapshot,
+  TraversalCameraPreset,
+  TraversalProjectionMode,
+} from '../game'
 import {
   TRAVERSAL_SONGS,
   computeAccuracyPercent,
@@ -12,6 +16,8 @@ export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
   readonly cameraPreset: TraversalCameraPreset
   readonly onCameraPresetChange: (preset: TraversalCameraPreset) => void
+  readonly cameraProjection: TraversalProjectionMode
+  readonly onToggleCameraProjection: () => void
   readonly onPlayOrRestart: () => void
   readonly onPause: () => void
   readonly onResume: () => void
@@ -31,6 +37,8 @@ export function GameHud({
   snapshot,
   cameraPreset,
   onCameraPresetChange,
+  cameraProjection,
+  onToggleCameraProjection,
   onPlayOrRestart,
   onPause,
   onResume,
@@ -205,18 +213,28 @@ export function GameHud({
                 Click
               </ToggleButton>
               {snapshot.mode === 'traversal' && (
-                <select
-                  aria-label="Camera angle"
-                  className="hud-camera-select"
-                  value={cameraPreset}
-                  onChange={(e) => {
-                    onCameraPresetChange(e.target.value as TraversalCameraPreset)
-                  }}
-                >
-                  <option value="side">Cam: Side</option>
-                  <option value="angled">Cam: 3/4</option>
-                  <option value="overhead">Cam: Overhead</option>
-                </select>
+                <>
+                  <select
+                    aria-label="Camera angle"
+                    className="hud-camera-select"
+                    value={cameraPreset}
+                    onChange={(e) => {
+                      onCameraPresetChange(e.target.value as TraversalCameraPreset)
+                    }}
+                  >
+                    <option value="side">Cam: Side</option>
+                    <option value="angled">Cam: 3/4</option>
+                    <option value="overhead">Cam: Overhead</option>
+                  </select>
+                  <ToggleButton
+                    size="sm"
+                    active={cameraProjection === 'orthographic'}
+                    title="Toggle between isometric (orthographic) and natural perspective projection"
+                    onClick={onToggleCameraProjection}
+                  >
+                    {cameraProjection === 'orthographic' ? 'Iso' : 'Persp'}
+                  </ToggleButton>
+                </>
               )}
             </div>
           </div>
