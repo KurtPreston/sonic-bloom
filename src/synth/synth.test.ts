@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { WebAudioClock } from '../audio'
 import type { PerformanceEvent } from '../music-core'
 import {
   AvSynthVisualState,
   DEFAULT_AV_SYNTH_PRESETS,
+  WebAudioAvSynthEngine,
   clampAvSynthPatch,
   computeLfoFrequencyHz,
   evaluateEnvelope,
@@ -144,5 +146,152 @@ describe('AvSynthVisualState', () => {
     state.step({ dtSec: 0.1, patch })
     state.step({ dtSec: 0.1, patch })
     expect(state.notes).toHaveLength(0)
+  })
+})
+
+interface RecordedParamEvent {
+  readonly op: 'set' | 'linear' | 'exp' | 'target'
+  readonly value: number
+  readonly time: number
+}
+
+function createFakeAudioContext(currentTime = 1.0) {
+  const gainParams: { value: number; events: RecordedParamEvent[] }[] = []
+
+  const makeParam = (initialValue: number) => {
+    const record = { value: initialValue, events: [] as RecordedParamEvent[] }
+    const param = {
+      get value() {
+        return record.value
+      },
+      set value(v: number) {
+        record.value = v
+      },
+      setValueAtTime(value: number, time: number) {
+        record.events.push({ op: 'set', value, time })
+      },
+      linearRampToValueAtTime(value: number, time: number) {
+        record.events.push({ op: 'linear', value, time })
+      },
+      exponentialRampToValueAtTime(value: number, time: number) {
+        record.events.push({ op: 'exp', value, time })
+      },
+      setTargetAtTime(value: number, time: number) {
+        record.events.push({ op: 'target', value, time })
+      },
+      cancelScheduledValues(cancelTime: number) {
+        record.events = record.events.filter((e) => e.time < cancelTime)
+      },
+    }
+    return { param, record }
+  }
+
+  const context = {
+    state: 'running' as AudioContextState,
+    currentTime,
+    destination: {},
+    createGain() {
+      const { param, record } = makeParam(1.0)
+      gainParams.push(record)
+      return { gain: param, connect() {} }
+    },
+    createAnalyser() {
+      return { fftSize: 256, smoothingTimeConstant: 0.72, connect() {} }
+    },
+    createBiquadFilter() {
+      return {
+        type: 'lowpass',
+        Q: makeParam(1).param,
+        frequency: makeParam(1000).param,
+        connect() {},
+      }
+    },
+    createOscillator() {
+      return {
+        type: 'sine',
+        frequency: makeParam(440).param,
+        detune: makeParam(0).param,
+        connect() {},
+        start() {},
+        stop() {},
+        onended: null,
+      }
+    },
+  } as unknown as AudioContext
+
+  const clock = {
+    getContext: () => context,
+  } as unknown as WebAudioClock
+
+  return { clock, gainParams }
+}
+
+describe('WebAudioAvSynthEngine.scheduleNote', () => {
+  it('releases from sustain level instead of spiking to default GainNode value 1.0', () => {
+    const { clock, gainParams } = createFakeAudioContext(1.0)
+    const bassPatch = DEFAULT_AV_SYNTH_PRESETS.find((p) => p.id === 'saw-horizon-bass')!
+    const engine = new WebAudioAvSynthEngine({ clock, initialPatch: bassPatch })
+
+    // Schedule a note starting in the future (lookahead) whose duration reaches sustain
+    engine.scheduleNote({
+      midiNote: 45,
+      velocity: 0.88,
+      startTimeSec: 1.12,
+      durationSec: 0.98,
+    })
+
+    // masterGain is index 0; envGain is the first gain node created inside buildVoice (index 1)
+    const envEvents = gainParams[1].events
+    const peakGain = 0.88 * 0.55
+    const sustainGain = peakGain * bassPatch.env.sustain
+
+    // Every scheduled envelope value must stay at or below peakGain (never jumping to 1.0)
+    for (const ev of envEvents) {
+      expect(ev.value).toBeLessThanOrEqual(peakGain + 1e-6)
+    }
+
+    const releaseAnchor = envEvents.find((ev) => ev.op === 'set' && Math.abs(ev.time - 2.1) < 1e-6)
+    expect(releaseAnchor?.value).toBeCloseTo(sustainGain, 5)
+  })
+
+  it('smoothly truncates attack and decay ramps when note duration ends early', () => {
+    const { clock, gainParams } = createFakeAudioContext(1.0)
+    const padPatch = DEFAULT_AV_SYNTH_PRESETS.find((p) => p.id === 'warm-sine-pad')!
+    const engine = new WebAudioAvSynthEngine({ clock, initialPatch: padPatch })
+
+    // Duration shorter than attackSec (0.22s): should linearly ramp to partial attack then release
+    engine.scheduleNote({
+      midiNote: 48,
+      velocity: 0.8,
+      startTimeSec: 1.1,
+      durationSec: 0.11,
+    })
+
+    const attackEnvEvents = gainParams[1].events
+    const peakGain = 0.8 * 0.55
+    const attackEndRamp = attackEnvEvents.find(
+      (ev) => ev.op === 'linear' && Math.abs(ev.time - 1.21) < 1e-6,
+    )
+    expect(attackEndRamp).toBeDefined()
+    expect(attackEndRamp!.value).toBeGreaterThan(0.0008)
+    expect(attackEndRamp!.value).toBeLessThan(peakGain)
+
+    // Duration inside decay phase (0.22s < 0.4s < 0.67s): should decay to intermediate level
+    const prevCount = gainParams.length
+    engine.scheduleNote({
+      midiNote: 48,
+      velocity: 0.8,
+      startTimeSec: 2.0,
+      durationSec: 0.4,
+    })
+
+    const decayEnvEvents = gainParams[prevCount].events
+    const sustainGain = peakGain * padPatch.env.sustain
+    const decayEndRamp = decayEnvEvents.find(
+      (ev) => ev.op === 'exp' && Math.abs(ev.time - 2.4) < 1e-6,
+    )
+    expect(decayEndRamp).toBeDefined()
+    expect(decayEndRamp!.value).toBeLessThan(peakGain)
+    expect(decayEndRamp!.value).toBeGreaterThan(sustainGain)
   })
 })

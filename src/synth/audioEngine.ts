@@ -16,7 +16,47 @@ interface ActiveSynthVoice {
   readonly lfoPitchGain: GainNode
   readonly lfoFilterGain: GainNode
   readonly lfoAmpModGain: GainNode
+  readonly startTimeSec: number
+  readonly attackSec: number
+  readonly decaySec: number
+  readonly peakGain: number
+  readonly sustainGain: number
   keyHeld: boolean
+}
+
+const ENV_MIN_GAIN = 0.0008
+const ENV_RELEASE_END_GAIN = 0.0006
+
+// Compute the scheduled ADSR amp envelope level at any timestamp without reading live AudioParam.value
+function computeEnvelopeGainAtTime({
+  startTimeSec,
+  attackSec,
+  decaySec,
+  peakGain,
+  sustainGain,
+  timeSec,
+}: {
+  readonly startTimeSec: number
+  readonly attackSec: number
+  readonly decaySec: number
+  readonly peakGain: number
+  readonly sustainGain: number
+  readonly timeSec: number
+}): number {
+  if (timeSec <= startTimeSec) {
+    return ENV_MIN_GAIN
+  }
+  const attackEnd = startTimeSec + attackSec
+  if (timeSec <= attackEnd) {
+    const progress = (timeSec - startTimeSec) / attackSec
+    return Math.max(ENV_MIN_GAIN, ENV_MIN_GAIN + (peakGain - ENV_MIN_GAIN) * progress)
+  }
+  const decayEnd = attackEnd + decaySec
+  if (timeSec <= decayEnd) {
+    const progress = (timeSec - attackEnd) / decaySec
+    return Math.max(ENV_MIN_GAIN, peakGain * Math.pow(sustainGain / peakGain, progress))
+  }
+  return sustainGain
 }
 
 export interface AvSynthNoteOnParams {
@@ -256,6 +296,7 @@ export class WebAudioAvSynthEngine {
       voice,
       now: releaseStart,
       releaseSec: this.patch.env.releaseSec,
+      scheduledFuture: true,
     })
     for (const osc of voice.oscillators) {
       this.trackScheduledNode(osc)
@@ -302,8 +343,8 @@ export class WebAudioAvSynthEngine {
     // Amp ADSR envelope + LFO tremolo stage
     const envGain = context.createGain()
     const peakGain = velocity * 0.55
-    const sustainGain = Math.max(0.0008, peakGain * env.sustain)
-    envGain.gain.setValueAtTime(0.0008, startTimeSec)
+    const sustainGain = Math.max(ENV_MIN_GAIN, peakGain * env.sustain)
+    envGain.gain.setValueAtTime(ENV_MIN_GAIN, startTimeSec)
     envGain.gain.linearRampToValueAtTime(peakGain, startTimeSec + env.attackSec)
     envGain.gain.exponentialRampToValueAtTime(
       sustainGain,
@@ -377,6 +418,11 @@ export class WebAudioAvSynthEngine {
       lfoPitchGain,
       lfoFilterGain,
       lfoAmpModGain,
+      startTimeSec,
+      attackSec: env.attackSec,
+      decaySec: env.decaySec,
+      peakGain,
+      sustainGain,
       keyHeld: true,
     }
     this.applyLfoDepths({ voice, now: startTimeSec })
@@ -449,18 +495,41 @@ export class WebAudioAvSynthEngine {
     voice,
     now,
     releaseSec,
+    scheduledFuture = false,
   }: {
     readonly voice: ActiveSynthVoice
     readonly now: number
     readonly releaseSec: number
+    readonly scheduledFuture?: boolean
   }): void {
     const safeRelease = Math.max(0.02, releaseSec)
+    const releaseLevel = computeEnvelopeGainAtTime({
+      startTimeSec: voice.startTimeSec,
+      attackSec: voice.attackSec,
+      decaySec: voice.decaySec,
+      peakGain: voice.peakGain,
+      sustainGain: voice.sustainGain,
+      timeSec: now,
+    })
+
+    // Anchor or finish the active ADSR segment at release time so gain never jumps to 1.0
     voice.envGain.gain.cancelScheduledValues(now)
-    voice.envGain.gain.setValueAtTime(
-      Math.max(0.0008, voice.envGain.gain.value || 0.0008),
-      now,
-    )
-    voice.envGain.gain.exponentialRampToValueAtTime(0.0006, now + safeRelease)
+    if (scheduledFuture) {
+      const attackEnd = voice.startTimeSec + voice.attackSec
+      const decayEnd = attackEnd + voice.decaySec
+      if (now <= voice.startTimeSec) {
+        voice.envGain.gain.setValueAtTime(ENV_MIN_GAIN, now)
+      } else if (now <= attackEnd) {
+        voice.envGain.gain.linearRampToValueAtTime(releaseLevel, now)
+      } else if (now <= decayEnd) {
+        voice.envGain.gain.exponentialRampToValueAtTime(releaseLevel, now)
+      } else {
+        voice.envGain.gain.setValueAtTime(releaseLevel, now)
+      }
+    } else {
+      voice.envGain.gain.setValueAtTime(releaseLevel, now)
+    }
+    voice.envGain.gain.exponentialRampToValueAtTime(ENV_RELEASE_END_GAIN, now + safeRelease)
 
     const stopAt = now + safeRelease + 0.03
     for (const node of voice.oscillators) {
