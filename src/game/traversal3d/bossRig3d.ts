@@ -1,11 +1,29 @@
 import * as THREE from 'three'
 import type { BossIdentity, DrumVoice } from '../../music-core'
 import type { ActionPulse, GameSession } from '../gameSession'
-import { getBossVisualTheme } from '../traversal/bossCharacters'
 import type { CelMaterialCache } from './celMaterial'
 import { createCelMesh } from './celMaterial'
 import type { WorldCloudOrigin } from './obstacles3d'
 import type { SpriteLabelPool } from './spriteLabels'
+
+interface BossVisualTheme {
+  readonly kickBadgeText: string
+  readonly defeatSpeech: string
+}
+
+// Per-boss visual labels shared between the 3D drum kit and defeat callout
+function getBossVisualTheme(bossId: BossIdentity['id']): BossVisualTheme {
+  if (bossId === 'boots') {
+    return {
+      kickBadgeText: 'CATS',
+      defeatSpeech: 'MEOW! MY BOOTS!!',
+    }
+  }
+  return {
+    kickBadgeText: '4/4',
+    defeatSpeech: 'NOOO! MY 4/4!!',
+  }
+}
 
 const INK_COLOR = '#161326'
 const HIHAT_LOCAL_X = -0.74

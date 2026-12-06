@@ -47,11 +47,11 @@ export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const traversal3dRef = useRef<TraversalStage3D | null>(null)
+  const previewTraversal3dRef = useRef<TraversalStage3D | null>(null)
   const cameraPresetRef = useRef<TraversalCameraPreset>('side')
   const cameraPerspectiveRef = useRef<number>(0)
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [webglFailed, setWebglFailed] = useState(false)
   const [cameraPreset, setCameraPreset] = useState<TraversalCameraPreset>('side')
   const [cameraPerspective, setCameraPerspective] = useState<number>(0)
   const [runtime] = useState(() => {
@@ -321,10 +321,10 @@ export function JamSandbox() {
       runtime,
       canvasRef,
       traversal3dRef,
+      previewTraversal3dRef,
       cameraPresetRef,
       cameraPerspectiveRef,
       kitCanvasRef,
-      previewCanvasRef,
       sizeTracker,
       setStudioPlayheadMeasure,
       setGameSnapshot,
@@ -412,28 +412,40 @@ export function JamSandbox() {
   }, [runtime])
 
   // Mount and dispose the Three.js WebGL stage whenever Traversal mode is active
-  const useThreeTraversal = gameSnapshot.mode === 'traversal' && !webglFailed
+  const isTraversalMode = gameSnapshot.mode === 'traversal'
   useEffect(() => {
-    if (!useThreeTraversal) {
+    if (!isTraversalMode) {
       return
     }
     const canvas = webglCanvasRef.current
     if (!canvas) {
       return
     }
-    try {
-      const stage = new TraversalStage3D(canvas)
-      traversal3dRef.current = stage
-      return () => {
-        traversal3dRef.current = null
-        stage.dispose()
-      }
-    } catch {
+    const stage = new TraversalStage3D(canvas)
+    traversal3dRef.current = stage
+    return () => {
       traversal3dRef.current = null
-      setWebglFailed(true)
+      stage.dispose()
+    }
+  }, [isTraversalMode])
+
+  // Mount and dispose the Three.js preview stage whenever Studio mode is active
+  const isStudioMode = gameSnapshot.mode === 'studio'
+  useEffect(() => {
+    if (!isStudioMode) {
       return
     }
-  }, [useThreeTraversal])
+    const canvas = previewCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new TraversalStage3D(canvas)
+    previewTraversal3dRef.current = stage
+    return () => {
+      previewTraversal3dRef.current = null
+      stage.dispose()
+    }
+  }, [isStudioMode])
 
   const midiBadge =
     midiState.status === 'ready'
@@ -619,7 +631,7 @@ export function JamSandbox() {
       ) : (
         <>
           <div className="stage-viewport">
-            {useThreeTraversal ? (
+            {isTraversalMode ? (
               <>
                 <canvas
                   key="traversal-webgl"

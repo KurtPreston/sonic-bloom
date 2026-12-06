@@ -1,28 +1,16 @@
-import { createTraversalCamera, renderTraversalWorld } from '../game'
-import { renderSongSynthStage, type StudioAuditionState } from '../song'
-import { CanvasSizeTracker } from './canvasSizing'
+import type { TraversalStage3D } from '../game'
+import type { StudioAuditionState } from '../song'
 import type { JamRuntime } from './jamRuntime'
 
-// The preview canvas zooms independently of the main Traversal stage
-const previewCamera = createTraversalCamera()
-const previewSizeTracker = new CanvasSizeTracker()
-
-// Size a canvas to its cached CSS box at target DPR and return its 2D context and CSS size
-function prepareCanvas(canvas: HTMLCanvasElement) {
-  const { width, height, dpr } = previewSizeTracker.syncCanvas(canvas)
-  const ctx = canvas.getContext('2d')
-  return ctx ? { ctx, dpr, width, height } : null
-}
-
-// Keep the Studio level preview in step with audition playback and draw it to its panel canvas
+// Keep the Studio level preview in step with audition playback and render it via Three.js
 export function stepAndRenderStudioPreview({
   runtime,
-  canvas,
+  previewStage3d,
   audition,
   dtSec,
 }: {
   runtime: JamRuntime
-  canvas: HTMLCanvasElement | null
+  previewStage3d: TraversalStage3D | null
   audition: StudioAuditionState | null
   dtSec: number
 }): void {
@@ -32,7 +20,7 @@ export function stepAndRenderStudioPreview({
     return
   }
 
-  // Library clips aren't placed in the arrangement, so they only drive the synth stage
+  // Library clips aren't placed in the arrangement, so they only drive synth energy
   const playing = Boolean(audition?.playing && audition.kind !== 'library-clip')
   preview.sync({
     project,
@@ -42,40 +30,21 @@ export function stepAndRenderStudioPreview({
   })
   preview.step(dtSec)
 
-  if (!canvas) {
-    return
-  }
-  const prepared = prepareCanvas(canvas)
-  if (!prepared) {
+  if (!previewStage3d) {
     return
   }
 
-  // Draw the synth stage, with the autoplaying level on top while the arrangement plays
-  const { ctx, dpr, width, height } = prepared
   const timeSec = runtime.clock.now().audioTimeSec
-  const drawStage = (stageCtx: CanvasRenderingContext2D) =>
-    renderSongSynthStage({
-      ctx: stageCtx,
-      width,
-      height,
-      layers: runtime.songPlayback.visuals.getLayers(),
-      timeSec,
-      bpm: project.bpm,
-    })
-  ctx.save()
-  ctx.scale(dpr, dpr)
-  if (preview.isActive()) {
-    renderTraversalWorld({
-      ctx,
-      width,
-      height,
-      session: preview.session,
-      rawBeat: preview.session.transport.getRawBeat(timeSec),
-      backdrop: drawStage,
-      camera: previewCamera,
-    })
-  } else {
-    drawStage(ctx)
-  }
-  ctx.restore()
+  const rawBeat = preview.session.transport.getRawBeat(timeSec)
+  const synthLayers = runtime.songPlayback.visuals.getLayers()
+  const customSynthEnergy = synthLayers.reduce((sum, layer) => sum + layer.state.energy, 0)
+
+  previewStage3d.render({
+    session: preview.session,
+    rawBeat,
+    dtSec,
+    cameraPreset: 'side',
+    cameraPerspective: 0,
+    customSynthEnergy,
+  })
 }

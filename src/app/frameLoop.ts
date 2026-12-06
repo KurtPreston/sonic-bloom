@@ -1,13 +1,11 @@
 import type { RefObject } from 'react'
 import {
   renderSpatialKitCues,
-  renderTraversalWorld,
   type GameSessionSnapshot,
   type TraversalCameraPreset,
   type TraversalStage3D,
 } from '../game'
 import { renderAvSynthStage } from '../synth'
-import { renderSongSynthStage } from '../song'
 import { CanvasSizeTracker } from './canvasSizing'
 import { stepAndRenderStudioPreview } from './studioPreviewFrame'
 import { renderStage } from '../visual'
@@ -18,10 +16,10 @@ export interface FrameContext {
   readonly runtime: JamRuntime
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly traversal3dRef: RefObject<TraversalStage3D | null>
+  readonly previewTraversal3dRef: RefObject<TraversalStage3D | null>
   readonly cameraPresetRef: RefObject<TraversalCameraPreset>
   readonly cameraPerspectiveRef: RefObject<number>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
-  readonly previewCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly sizeTracker: CanvasSizeTracker
   readonly setStudioPlayheadMeasure: (measure: number | null) => void
   readonly setGameSnapshot: (snapshot: GameSessionSnapshot) => void
@@ -53,7 +51,12 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       frame.hudSyncAccumulator = 0
       setStudioPlayheadMeasure(audition.currentMeasure)
     }
-    stepAndRenderStudioPreview({ runtime, canvas: frame.previewCanvasRef.current, audition, dtSec })
+    stepAndRenderStudioPreview({
+      runtime,
+      previewStage3d: frame.previewTraversal3dRef.current,
+      audition,
+      dtSec,
+    })
   }
 
   // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
@@ -82,21 +85,23 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
 
   // Render Traversal through the cel-shaded Three.js WebGL stage when active
   const traversal3d = frame.traversal3dRef.current
-  if (activeMode === 'traversal' && traversal3d) {
-    const rawBeat = runtime.game.transport.getRawBeat(runtime.clock.now().audioTimeSec)
-    const synthLayers = runtime.game.isCustomSongActive()
-      ? runtime.songPlayback.visuals.getLayers()
-      : []
-    const customSynthEnergy = synthLayers.reduce((sum, layer) => sum + layer.state.energy, 0)
-    traversal3d.render({
-      session: runtime.game,
-      rawBeat,
-      dtSec,
-      cameraPreset: frame.cameraPresetRef.current,
-      cameraPerspective: frame.cameraPerspectiveRef.current,
-      customSynthEnergy,
-    })
-  } else {
+  if (activeMode === 'traversal') {
+    if (traversal3d) {
+      const rawBeat = runtime.game.transport.getRawBeat(runtime.clock.now().audioTimeSec)
+      const synthLayers = runtime.game.isCustomSongActive()
+        ? runtime.songPlayback.visuals.getLayers()
+        : []
+      const customSynthEnergy = synthLayers.reduce((sum, layer) => sum + layer.state.energy, 0)
+      traversal3d.render({
+        session: runtime.game,
+        rawBeat,
+        dtSec,
+        cameraPreset: frame.cameraPresetRef.current,
+        cameraPerspective: frame.cameraPerspectiveRef.current,
+        customSynthEnergy,
+      })
+    }
+  } else if (activeMode === 'jam' || activeMode === 'synth') {
     const canvas = canvasRef.current
     if (canvas) {
       const { width, height, dpr } = frame.sizeTracker.syncCanvas(canvas)
@@ -111,7 +116,7 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
             height,
             state: runtime.stage,
           })
-        } else if (activeMode === 'synth') {
+        } else {
           const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
           renderAvSynthStage({
             ctx,
@@ -122,28 +127,6 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
             timeSec: runtime.clock.now().audioTimeSec,
             bpm: runtime.avSynth.getBpm(),
             waveformSamples: hasScope ? scopeBuffer : undefined,
-          })
-        } else if (activeMode === 'traversal') {
-          const rawBeat = runtime.game.transport.getRawBeat(
-            runtime.clock.now().audioTimeSec,
-          )
-          renderTraversalWorld({
-            ctx,
-            width,
-            height,
-            session: runtime.game,
-            rawBeat,
-            backdrop: runtime.game.isCustomSongActive()
-              ? (backdropCtx) =>
-                  renderSongSynthStage({
-                    ctx: backdropCtx,
-                    width,
-                    height,
-                    layers: runtime.songPlayback.visuals.getLayers(),
-                    timeSec: audioNowSec,
-                    bpm: runtime.game.transport.getBpm(),
-                  })
-              : undefined,
           })
         }
         ctx.restore()
