@@ -6,6 +6,7 @@
 
 **Status:** Working title / pre-prototype design brief  
 **Audience:** Developer and coding agents  
+**Related:** [`docs/arrangement-gameplay-roadmap.md`](arrangement-gameplay-roadmap.md) — multi-instrument gameplay modes, 3-axis adaptive mastery, and phased roadmap  
 **Purpose:** Preserve the product vision, design hypotheses, technical direction, and proposed development DAG. This is a living brief, not a frozen implementation specification.
 
 ## 1. Product vision
