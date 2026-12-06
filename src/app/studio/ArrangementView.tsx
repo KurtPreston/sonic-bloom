@@ -5,9 +5,7 @@ import {
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { BOOTS_THE_CAT, type CrescendoIntensity } from '../../music-core'
 import {
-  CHORD_PALETTE,
   createChordBlock,
   type AuditionClipTarget,
   type ChordBlock,
@@ -17,13 +15,25 @@ import {
   type SongClip,
   type SongProject,
 } from '../../song'
-import { Badge, Button, Input, Select } from '../../ui'
+import { Button } from '../../ui'
+import {
+  ArrangementInspectorBar,
+  type ActivePlacementInfo,
+} from './ArrangementInspectorBar'
 import {
   InstrumentLaneRow,
-  MEASURE_PX,
   type DragPreview,
   type PlacementGesture,
 } from './InstrumentLaneRow'
+
+const ZOOM_LEVELS = [48, 64, 84, 108] as const
+
+function getInitialZoomIndex(): number {
+  if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
+    return 2
+  }
+  return 1
+}
 
 type BlockGesture =
   | (PlacementGesture & { readonly kind: 'placement' })
@@ -47,6 +57,7 @@ interface ArrangementViewProps {
   readonly clearSelectionTick: number
   readonly playheadMeasure: number | null
   readonly onSelectClipTarget: (target: AuditionClipTarget | null) => void
+  readonly onClearArmedClip: () => void
   readonly onSeekMeasure: (measure: number) => void
   readonly onChangeProject: (next: SongProject) => void
 }
@@ -61,9 +72,12 @@ export function ArrangementView({
   clearSelectionTick,
   playheadMeasure,
   onSelectClipTarget,
+  onClearArmedClip,
   onSeekMeasure,
   onChangeProject,
 }: ArrangementViewProps) {
+  const [zoomIndex, setZoomIndex] = useState<number>(getInitialZoomIndex)
+  const measurePx = ZOOM_LEVELS[zoomIndex]
   const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null)
   const [selectedChordId, setSelectedChordId] = useState<string | null>(null)
   const [selectedPlacement, setSelectedPlacement] = useState<{
@@ -108,7 +122,7 @@ export function ArrangementView({
   }
 
   const clipById = new Map<string, SongClip>(project.clips.map((c) => [c.id, c]))
-  const timelineWidth = project.totalMeasures * MEASURE_PX
+  const timelineWidth = project.totalMeasures * measurePx
 
   // Check whether a clip kind can be placed onto a given instrument lane
   const isClipCompatible = ({
@@ -187,7 +201,7 @@ export function ArrangementView({
       if (!current) {
         return
       }
-      const deltaMeasures = Math.round((event.clientX - current.originClientX) / MEASURE_PX)
+      const deltaMeasures = Math.round((event.clientX - current.originClientX) / measurePx)
       let nextStart = current.origStart
       let nextLength = current.origLength
 
@@ -255,11 +269,17 @@ export function ArrangementView({
       }
     }
 
+    const handlePointerCancel = () => {
+      setActiveGesture(null)
+    }
+
     window.addEventListener('pointermove', handlePointerMove)
     window.addEventListener('pointerup', handlePointerUp)
+    window.addEventListener('pointercancel', handlePointerCancel)
     return () => {
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerCancel)
     }
   })
 
@@ -285,6 +305,7 @@ export function ArrangementView({
     if (readOnly) {
       return
     }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
     setSelectedPhaseId(null)
     setSelectedChordId(null)
     setSelectedPlacement({ instrumentId, lane, placementId: placement.id })
@@ -322,6 +343,7 @@ export function ArrangementView({
     if (readOnly) {
       return
     }
+    event.currentTarget.setPointerCapture?.(event.pointerId)
     if (kind === 'phase') {
       setSelectedPhaseId(block.id)
       setSelectedChordId(null)
@@ -541,7 +563,7 @@ export function ArrangementView({
     const rect = event.currentTarget.getBoundingClientRect()
     const startMeasure = Math.max(
       0,
-      Math.min(project.totalMeasures - 1, Math.floor((event.clientX - rect.left) / MEASURE_PX)),
+      Math.min(project.totalMeasures - 1, Math.floor((event.clientX - rect.left) / measurePx)),
     )
     const lengthMeasures = Math.min(
       Math.max(1, clip.lengthMeasures),
@@ -575,196 +597,95 @@ export function ArrangementView({
       return
     }
     const rect = event.currentTarget.getBoundingClientRect()
-    const measure = Math.floor((event.clientX - rect.left) / MEASURE_PX)
+    const measure = Math.floor((event.clientX - rect.left) / measurePx)
     placeClipAt({ instrumentId, lane, clipId, startMeasure: measure })
   }
 
   const activePhase = project.phaseLane.find((p) => p.id === selectedPhaseId) ?? null
   const activeChord = project.chordLane.find((c) => c.id === selectedChordId) ?? null
+  const armedClip = armedClipId ? (clipById.get(armedClipId) ?? null) : null
+
+  // Resolve the currently selected clip placement for the inspector bar
+  let activePlacement: ActivePlacementInfo | null = null
+  if (selectedPlacement) {
+    const track = project.tracks.find((t) => t.instrumentId === selectedPlacement.instrumentId)
+    const list =
+      selectedPlacement.lane === 'controller'
+        ? track?.controllerClips
+        : track?.sequencerClips
+    const found = list?.find((p) => p.id === selectedPlacement.placementId)
+    const clip = found ? clipById.get(found.clipId) : undefined
+    if (found && clip) {
+      activePlacement = {
+        instrumentId: selectedPlacement.instrumentId,
+        lane: selectedPlacement.lane,
+        placementId: found.id,
+        clip,
+        startMeasure: found.startMeasure,
+        lengthMeasures: found.lengthMeasures,
+      }
+    }
+  }
 
   return (
     <div className="studio-arrangement">
-      {/* Always-mounted inspector bar prevents layout shift when selecting Phases or Chords */}
+      {/* Always-mounted inspector bar for Phases, Chords, Clips, armed placement, and zoom */}
       {!readOnly && (
-        <div className="studio-inspector-bar">
-          {!activePhase && !activeChord && (
-            <span className="studio-inspector-hint">
-              Click a Phase or Chord to edit · Drag blocks to move or edges to resize
-            </span>
-          )}
-          {activePhase && (
-            <>
-              <Badge tone="info">PHASE</Badge>
-              <Input
-                type="text"
-                size="sm"
-                value={activePhase.title}
-                onChange={(e) => updatePhase(activePhase.id, { title: e.target.value })}
-              />
-              <Select
-                size="sm"
-                value={activePhase.kind}
-                onChange={(e) => {
-                  const kind =
-                    e.target.value === 'call-response' ? 'call-response' : 'platformer'
-                  updatePhase(activePhase.id, {
-                    kind,
-                    boss: kind === 'call-response' ? BOOTS_THE_CAT : undefined,
-                  })
-                }}
-              >
-                <option value="platformer">Platformer</option>
-                <option value="call-response">Call &amp; Response (Boss)</option>
-              </Select>
-              <Select
-                size="sm"
-                value={activePhase.intensity}
-                onChange={(e) =>
-                  updatePhase(activePhase.id, {
-                    intensity: Number(e.target.value) as CrescendoIntensity,
-                  })
-                }
-              >
-                <option value={0}>Intensity 0</option>
-                <option value={1}>Intensity 1</option>
-                <option value={2}>Intensity 2</option>
-                <option value={3}>Intensity 3</option>
-              </Select>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updatePhase(activePhase.id, {
-                    startMeasure: Math.max(0, activePhase.startMeasure - 1),
-                  })
-                }
-              >
-                ← Bar
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updatePhase(activePhase.id, {
-                    startMeasure: Math.min(
-                      project.totalMeasures - 1,
-                      activePhase.startMeasure + 1,
-                    ),
-                  })
-                }
-              >
-                Bar →
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updatePhase(activePhase.id, {
-                    lengthMeasures: Math.max(1, activePhase.lengthMeasures - 1),
-                  })
-                }
-              >
-                -1m
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updatePhase(activePhase.id, {
-                    lengthMeasures: Math.min(
-                      project.totalMeasures - activePhase.startMeasure,
-                      activePhase.lengthMeasures + 1,
-                    ),
-                  })
-                }
-              >
-                +1m
-              </Button>
-              <Button
-                size="xs"
-                variant="danger"
-                onClick={() => deletePhase(activePhase.id)}
-              >
-                Delete
-              </Button>
-            </>
-          )}
-
-          {!activePhase && activeChord && (
-            <>
-              <Badge tone="info">CHORD</Badge>
-              <Select
-                size="sm"
-                value={activeChord.symbol}
-                onChange={(e) => {
-                  const template = createChordBlock({
-                    id: activeChord.id,
-                    symbol: e.target.value,
-                    startMeasure: activeChord.startMeasure,
-                    lengthMeasures: activeChord.lengthMeasures,
-                  })
-                  updateChord(activeChord.id, () => template)
-                }}
-              >
-                {CHORD_PALETTE.map((ch) => (
-                  <option key={ch.symbol} value={ch.symbol}>
-                    {ch.symbol}
-                  </option>
-                ))}
-              </Select>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updateChord(activeChord.id, (c) => ({
-                    ...c,
-                    startMeasure: Math.max(0, c.startMeasure - 1),
-                  }))
-                }
-              >
-                ← Bar
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updateChord(activeChord.id, (c) => ({
-                    ...c,
-                    startMeasure: Math.min(project.totalMeasures - 1, c.startMeasure + 1),
-                  }))
-                }
-              >
-                Bar →
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updateChord(activeChord.id, (c) => ({
-                    ...c,
-                    lengthMeasures: Math.max(1, c.lengthMeasures - 1),
-                  }))
-                }
-              >
-                -1m
-              </Button>
-              <Button
-                size="xs"
-                onClick={() =>
-                  updateChord(activeChord.id, (c) => ({
-                    ...c,
-                    lengthMeasures: Math.min(
-                      project.totalMeasures - c.startMeasure,
-                      c.lengthMeasures + 1,
-                    ),
-                  }))
-                }
-              >
-                +1m
-              </Button>
-              <Button
-                size="xs"
-                variant="danger"
-                onClick={() => deleteChord(activeChord.id)}
-              >
-                Delete
-              </Button>
-            </>
-          )}
-        </div>
+        <ArrangementInspectorBar
+          totalMeasures={project.totalMeasures}
+          measurePx={measurePx}
+          canZoomOut={zoomIndex > 0}
+          canZoomIn={zoomIndex < ZOOM_LEVELS.length - 1}
+          activePhase={activePhase}
+          activeChord={activeChord}
+          activePlacement={activePlacement}
+          armedClip={armedClip}
+          onZoomOut={() => setZoomIndex((idx) => Math.max(0, idx - 1))}
+          onZoomIn={() => setZoomIndex((idx) => Math.min(ZOOM_LEVELS.length - 1, idx + 1))}
+          onClearArmedClip={onClearArmedClip}
+          onUpdatePhase={updatePhase}
+          onDeletePhase={deletePhase}
+          onUpdateChord={updateChord}
+          onDeleteChord={deleteChord}
+          onMoveResizePlacement={({ startMeasure, lengthMeasures }) => {
+            if (!activePlacement) {
+              return
+            }
+            commitPlacementRange({
+              instrumentId: activePlacement.instrumentId,
+              lane: activePlacement.lane,
+              placementId: activePlacement.placementId,
+              clipId: activePlacement.clip.id,
+              startMeasure,
+              lengthMeasures,
+            })
+          }}
+          onDuplicatePlacement={() => {
+            if (!activePlacement) {
+              return
+            }
+            const nextStart = activePlacement.startMeasure + activePlacement.lengthMeasures
+            if (nextStart >= project.totalMeasures) {
+              return
+            }
+            placeClipAt({
+              instrumentId: activePlacement.instrumentId,
+              lane: activePlacement.lane,
+              clipId: activePlacement.clip.id,
+              startMeasure: nextStart,
+            })
+          }}
+          onDeletePlacement={() => {
+            if (!activePlacement) {
+              return
+            }
+            removePlacement({
+              instrumentId: activePlacement.instrumentId,
+              lane: activePlacement.lane,
+              placementId: activePlacement.placementId,
+            })
+          }}
+        />
       )}
 
       <div
@@ -791,7 +712,7 @@ export function ArrangementView({
             </div>
             <div
               className="studio-lane-grid studio-ruler-grid"
-              style={{ width: timelineWidth }}
+              style={{ width: timelineWidth, backgroundSize: `${measurePx}px 100%` }}
               onClick={(e) => {
                 clearSelection()
                 const rect = e.currentTarget.getBoundingClientRect()
@@ -799,7 +720,7 @@ export function ArrangementView({
                   0,
                   Math.min(
                     project.totalMeasures - 1,
-                    Math.floor((e.clientX - rect.left) / MEASURE_PX),
+                    Math.floor((e.clientX - rect.left) / measurePx),
                   ),
                 )
                 onSeekMeasure(m)
@@ -809,7 +730,7 @@ export function ArrangementView({
                 <div
                   key={m}
                   className="studio-ruler-cell"
-                  style={{ left: m * MEASURE_PX, width: MEASURE_PX }}
+                  style={{ left: m * measurePx, width: measurePx }}
                   title={`Jump playhead to measure ${m + 1}`}
                 >
                   {m + 1}
@@ -818,7 +739,7 @@ export function ArrangementView({
               {playheadMeasure !== null && (
                 <div
                   className="studio-playhead"
-                  style={{ left: playheadMeasure * MEASURE_PX }}
+                  style={{ left: playheadMeasure * measurePx }}
                 />
               )}
             </div>
@@ -836,7 +757,7 @@ export function ArrangementView({
             </div>
             <div
               className="studio-lane-grid"
-              style={{ width: timelineWidth }}
+              style={{ width: timelineWidth, backgroundSize: `${measurePx}px 100%` }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
                   handleBackgroundClick()
@@ -862,8 +783,8 @@ export function ArrangementView({
                       isGesturing ? 'gesturing' : ''
                     }`}
                     style={{
-                      left: startMeasure * MEASURE_PX + 1,
-                      width: lengthMeasures * MEASURE_PX - 2,
+                      left: startMeasure * measurePx + 1,
+                      width: lengthMeasures * measurePx - 2,
                     }}
                     onPointerDown={(e) => {
                       if (readOnly || e.button !== 0) {
@@ -955,7 +876,7 @@ export function ArrangementView({
             </div>
             <div
               className="studio-lane-grid"
-              style={{ width: timelineWidth }}
+              style={{ width: timelineWidth, backgroundSize: `${measurePx}px 100%` }}
               onClick={(e) => {
                 if (e.target === e.currentTarget) {
                   handleBackgroundClick()
@@ -966,7 +887,7 @@ export function ArrangementView({
                   return
                 }
                 const rect = e.currentTarget.getBoundingClientRect()
-                const m = Math.floor((e.clientX - rect.left) / MEASURE_PX)
+                const m = Math.floor((e.clientX - rect.left) / measurePx)
                 addChordAt(Math.max(0, Math.min(project.totalMeasures - 1, m)))
               }}
             >
@@ -987,8 +908,8 @@ export function ArrangementView({
                       selectedChordId === chord.id ? 'selected' : ''
                     } ${isGesturing ? 'gesturing' : ''}`}
                     style={{
-                      left: startMeasure * MEASURE_PX + 1,
-                      width: lengthMeasures * MEASURE_PX - 2,
+                      left: startMeasure * measurePx + 1,
+                      width: lengthMeasures * measurePx - 2,
                       background: `${chord.color}33`,
                       borderColor: chord.color,
                     }}
@@ -1060,6 +981,26 @@ export function ArrangementView({
           {/* Per-Instrument Sequencer + Controller Lanes */}
           {project.instruments.map((inst) => {
             const track = project.tracks.find((t) => t.instrumentId === inst.id)
+            const canPlaceSequencer =
+              !readOnly &&
+              Boolean(
+                armedClipId &&
+                  isClipCompatible({
+                    instrumentId: inst.id,
+                    lane: 'sequencer',
+                    clipId: armedClipId,
+                  }),
+              )
+            const canPlaceController =
+              !readOnly &&
+              Boolean(
+                armedClipId &&
+                  isClipCompatible({
+                    instrumentId: inst.id,
+                    lane: 'controller',
+                    clipId: armedClipId,
+                  }),
+              )
             return (
               <InstrumentLaneRow
                 key={inst.id}
@@ -1068,8 +1009,11 @@ export function ArrangementView({
                 controllerClips={track?.controllerClips ?? []}
                 clipById={clipById}
                 totalMeasures={project.totalMeasures}
+                measurePx={measurePx}
                 readOnly={readOnly}
                 armedClipId={armedClipId}
+                canPlaceSequencer={canPlaceSequencer}
+                canPlaceController={canPlaceController}
                 selectedPlacementId={selectedPlacement?.placementId ?? null}
                 selectedClipTarget={selectedClipTarget}
                 playheadMeasure={playheadMeasure}

@@ -7,13 +7,18 @@ import {
   type SongProject,
   type StudioSongEntry,
 } from '../../song'
-import { Button, Input, Select } from '../../ui'
+import { Button, Input, Select, ToggleButton } from '../../ui'
 import { ArrangementView } from './ArrangementView'
 import { ClipEditor } from './ClipEditor'
 import { ClipLibraryPanel } from './ClipLibraryPanel'
 import { createCustomClip, type CustomClipKind } from './customClips'
 import { RackView } from './RackView'
 import { StudioDock, applyDefaultStudioLayout } from './StudioDock'
+import {
+  StudioTabletWorkspace,
+  type TabletStudioTab,
+} from './StudioTabletWorkspace'
+import { useStudioLayoutMode } from './useStudioLayoutMode'
 import { useStudioShortcuts } from './useStudioShortcuts'
 
 interface StudioViewProps {
@@ -61,18 +66,22 @@ export function StudioView({
   onPlayAsLevel,
   previewPanel,
 }: StudioViewProps) {
-  const [armedClipId, setArmedClipId] = useState<string | null>(
-    project.clips[0]?.id ?? null,
-  )
+  const [armedClipId, setArmedClipId] = useState<string | null>(null)
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
   const [selectedClipTarget, setSelectedClipTarget] =
     useState<AuditionClipTarget | null>(null)
   const [clearSelectionTick, setClearSelectionTick] = useState(0)
+  const [tabletTab, setTabletTab] = useState<TabletStudioTab>('arrangement')
+  const [tabletLibraryOpen, setTabletLibraryOpen] = useState(false)
+  const [tabletEditorOpen, setTabletEditorOpen] = useState(false)
+  const { isTabletLayout, toggleLayoutMode } = useStudioLayoutMode()
   const dockApiRef = useRef<DockviewApi | null>(null)
 
   // Drop the selected clip and tell the arrangement to clear its highlight
   const clearSelection = useCallback(() => {
     setSelectedClipTarget(null)
+    setArmedClipId(null)
+    setTabletEditorOpen(false)
     setClearSelectionTick((n) => n + 1)
   }, [])
 
@@ -135,10 +144,81 @@ export function StudioView({
     safeChangeProject({ ...project, clips: [...project.clips, nextClip] })
     setArmedClipId(nextClip.id)
     setSelectedClipTarget({ clipId: nextClip.id })
+    if (isTabletLayout) {
+      setTabletLibraryOpen(false)
+      setTabletEditorOpen(true)
+    }
+  }
+
+  const armedClipName =
+    armedClipId ? (project.clips.find((clip) => clip.id === armedClipId)?.name ?? null) : null
+
+  const panels = {
+    library: (
+      <ClipLibraryPanel
+        project={project}
+        readOnly={readOnly}
+        armedClipId={armedClipId}
+        onArmClip={(clipId) => {
+          const nextArmed = armedClipId === clipId ? null : clipId
+          setArmedClipId(nextArmed)
+          setSelectedClipTarget({ clipId })
+          if (isTabletLayout && nextArmed) {
+            setTabletLibraryOpen(false)
+            setTabletTab('arrangement')
+          }
+        }}
+        onDragClip={setDraggingClipId}
+        onAddCustomClip={addCustomClip}
+      />
+    ),
+    arrangement: (
+      <ArrangementView
+        project={project}
+        readOnly={readOnly}
+        armedClipId={armedClipId}
+        draggingClipId={draggingClipId}
+        selectedClipTarget={selectedClipTarget}
+        clearSelectionTick={clearSelectionTick}
+        playheadMeasure={playheadMeasure}
+        onSelectClipTarget={(target) => setSelectedClipTarget(target)}
+        onClearArmedClip={() => setArmedClipId(null)}
+        onSeekMeasure={onSeekMeasure}
+        onChangeProject={safeChangeProject}
+      />
+    ),
+    rack: (
+      <RackView
+        project={project}
+        readOnly={readOnly}
+        onChangeProject={safeChangeProject}
+      />
+    ),
+    editor: selectedClip ? (
+      <ClipEditor
+        clip={selectedClip}
+        readOnly={readOnly}
+        progress={clipProgress}
+        onUpdateClip={updateClip}
+        onClose={
+          isTabletLayout
+            ? () => setTabletEditorOpen(false)
+            : clearSelection
+        }
+      />
+    ) : (
+      <div className="studio-dock-empty">
+        Select a clip in the arrangement or library to edit it.
+      </div>
+    ),
+    preview: previewPanel ?? <div className="studio-dock-empty">Game preview</div>,
   }
 
   return (
-    <div className="studio-shell">
+    <div
+      className="studio-shell"
+      data-touch-ui={isTabletLayout ? 'true' : undefined}
+    >
       {/* Studio Song Library, Transport & View Toolbar */}
       <div className="studio-toolbar">
         <div className="studio-toolbar-group">
@@ -292,18 +372,28 @@ export function StudioView({
           <Button size="sm" variant="success" onClick={onPlayAsLevel}>
             ▶ Play as Level
           </Button>
-          <Button
+          <ToggleButton
             size="sm"
-            variant="ghost"
-            title="Restore the default panel layout"
-            onClick={() => {
-              if (dockApiRef.current) {
-                applyDefaultStudioLayout(dockApiRef.current)
-              }
-            }}
+            active={isTabletLayout}
+            title="Switch between touch-friendly Tablet layout and multi-pane Dock layout"
+            onClick={toggleLayoutMode}
           >
-            Reset layout
-          </Button>
+            {isTabletLayout ? 'Tablet UI' : 'Dock UI'}
+          </ToggleButton>
+          {!isTabletLayout && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Restore the default panel layout"
+              onClick={() => {
+                if (dockApiRef.current) {
+                  applyDefaultStudioLayout(dockApiRef.current)
+                }
+              }}
+            >
+              Reset layout
+            </Button>
+          )}
         </div>
       </div>
 
@@ -319,55 +409,35 @@ export function StudioView({
         </div>
       )}
 
-      {/* Dockable workspace: library, arrangement, rack, editor, and game preview */}
-      <StudioDock
-        onReady={(api) => {
-          dockApiRef.current = api
-        }}
-        titles={{ rack: `Rack (${project.instruments.length})` }}
-        panels={{
-          library: (
-            <ClipLibraryPanel
-              project={project}
-              readOnly={readOnly}
-              armedClipId={armedClipId}
-              onArmClip={(clipId) => {
-                setArmedClipId(clipId)
-                setSelectedClipTarget({ clipId })
-              }}
-              onDragClip={setDraggingClipId}
-              onAddCustomClip={addCustomClip}
-            />
-          ),
-          arrangement: (
-            <ArrangementView
-              project={project}
-              readOnly={readOnly}
-              armedClipId={armedClipId}
-              draggingClipId={draggingClipId}
-              selectedClipTarget={selectedClipTarget}
-              clearSelectionTick={clearSelectionTick}
-              playheadMeasure={playheadMeasure}
-              onSelectClipTarget={(target) => setSelectedClipTarget(target)}
-              onSeekMeasure={onSeekMeasure}
-              onChangeProject={safeChangeProject}
-            />
-          ),
-          rack: <RackView project={project} readOnly={readOnly} onChangeProject={safeChangeProject} />,
-          editor: selectedClip ? (
-            <ClipEditor
-              clip={selectedClip}
-              readOnly={readOnly}
-              progress={clipProgress}
-              onUpdateClip={updateClip}
-              onClose={clearSelection}
-            />
-          ) : (
-            <div className="studio-dock-empty">Select a clip in the arrangement or library to edit it.</div>
-          ),
-          preview: previewPanel ?? <div className="studio-dock-empty">Game preview</div>,
-        }}
-      />
+      {/* Workspace: responsive Tablet layout or desktop Dockview layout */}
+      {isTabletLayout ? (
+        <StudioTabletWorkspace
+          activeTab={tabletTab}
+          instrumentCount={project.instruments.length}
+          armedClipName={armedClipName}
+          hasSelectedClip={Boolean(selectedClip)}
+          libraryOpen={tabletLibraryOpen}
+          editorOpen={tabletEditorOpen}
+          onChangeTab={setTabletTab}
+          onOpenLibrary={() => setTabletLibraryOpen(true)}
+          onCloseLibrary={() => setTabletLibraryOpen(false)}
+          onToggleEditor={() => setTabletEditorOpen((v) => !v)}
+          onCloseEditor={() => setTabletEditorOpen(false)}
+          library={panels.library}
+          arrangement={panels.arrangement}
+          rack={panels.rack}
+          editor={panels.editor}
+          preview={panels.preview}
+        />
+      ) : (
+        <StudioDock
+          onReady={(api) => {
+            dockApiRef.current = api
+          }}
+          titles={{ rack: `Rack (${project.instruments.length})` }}
+          panels={panels}
+        />
+      )}
     </div>
   )
 }

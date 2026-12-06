@@ -9,7 +9,7 @@ import {
   type ClockSnapshot,
   type DrumVoice,
 } from '../music-core'
-import { Button, Drawer, Select } from '../ui'
+import { Button, Drawer, Select, Slider } from '../ui'
 
 export interface ControlDrawerProps {
   readonly open: boolean
@@ -98,8 +98,7 @@ export function ControlDrawer({
           <span>
             Calibration offset: <strong>{clockSnapshot.calibrationOffsetMs} ms</strong>
           </span>
-          <input
-            type="range"
+          <Slider
             min={-100}
             max={100}
             step={1}

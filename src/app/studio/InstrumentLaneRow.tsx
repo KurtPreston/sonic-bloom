@@ -36,8 +36,11 @@ interface InstrumentLaneRowProps {
   readonly controllerClips: readonly ControllerPlacement[]
   readonly clipById: ReadonlyMap<string, SongClip>
   readonly totalMeasures: number
+  readonly measurePx: number
   readonly readOnly: boolean
   readonly armedClipId: string | null
+  readonly canPlaceSequencer: boolean
+  readonly canPlaceController: boolean
   readonly selectedPlacementId: string | null
   readonly selectedClipTarget: AuditionClipTarget | null
   readonly playheadMeasure: number | null
@@ -91,8 +94,11 @@ export function InstrumentLaneRow({
   controllerClips,
   clipById,
   totalMeasures,
+  measurePx,
   readOnly,
   armedClipId,
+  canPlaceSequencer,
+  canPlaceController,
   selectedPlacementId,
   selectedClipTarget,
   playheadMeasure,
@@ -106,7 +112,7 @@ export function InstrumentLaneRow({
   onStartGesture,
   onRemovePlacement,
 }: InstrumentLaneRowProps) {
-  const timelineWidth = totalMeasures * MEASURE_PX
+  const timelineWidth = totalMeasures * measurePx
 
   // Render a single placed clip block with move drag and left/right loop-resize handles
   const renderPlacementBlock = ({
@@ -137,13 +143,13 @@ export function InstrumentLaneRow({
     const blockStyle =
       lane === 'controller'
         ? {
-            left: startMeasure * MEASURE_PX + 1,
-            width: lengthMeasures * MEASURE_PX - 2,
+            left: startMeasure * measurePx + 1,
+            width: lengthMeasures * measurePx - 2,
             borderColor: clip?.color ?? '#facc15',
           }
         : {
-            left: startMeasure * MEASURE_PX + 1,
-            width: lengthMeasures * MEASURE_PX - 2,
+            left: startMeasure * measurePx + 1,
+            width: lengthMeasures * measurePx - 2,
             background: `${clip?.color ?? instrument.color}33`,
             borderColor: clip?.color ?? instrument.color,
           }
@@ -277,8 +283,8 @@ export function InstrumentLaneRow({
           lane === 'controller' ? 'studio-ctrl-block' : 'studio-clip-block'
         }`}
         style={{
-          left: dragPreview.startMeasure * MEASURE_PX + 1,
-          width: dragPreview.lengthMeasures * MEASURE_PX - 2,
+          left: dragPreview.startMeasure * measurePx + 1,
+          width: dragPreview.lengthMeasures * measurePx - 2,
           background: `${clip.color}44`,
           borderColor: clip.color,
         }}
@@ -308,8 +314,8 @@ export function InstrumentLaneRow({
           </div>
         </div>
         <div
-          className="studio-lane-grid"
-          style={{ width: timelineWidth }}
+          className={`studio-lane-grid ${canPlaceSequencer ? 'place-ready' : ''}`}
+          style={{ width: timelineWidth, backgroundSize: `${measurePx}px 100%` }}
           onDragOver={(e) =>
             onLaneDragOver({ event: e, instrumentId: instrument.id, lane: 'sequencer' })
           }
@@ -317,21 +323,20 @@ export function InstrumentLaneRow({
             onLaneDrop({ event: e, instrumentId: instrument.id, lane: 'sequencer' })
           }
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              onClearSelection()
-            }
-          }}
-          onDoubleClick={(e) => {
-            if (e.target !== e.currentTarget || !armedClipId) {
+            if (e.target !== e.currentTarget) {
               return
             }
-            const rect = e.currentTarget.getBoundingClientRect()
-            const m = Math.floor((e.clientX - rect.left) / MEASURE_PX)
-            onPlaceArmedClip({
-              instrumentId: instrument.id,
-              lane: 'sequencer',
-              startMeasure: m,
-            })
+            if (!readOnly && canPlaceSequencer && armedClipId) {
+              const rect = e.currentTarget.getBoundingClientRect()
+              const m = Math.floor((e.clientX - rect.left) / measurePx)
+              onPlaceArmedClip({
+                instrumentId: instrument.id,
+                lane: 'sequencer',
+                startMeasure: m,
+              })
+              return
+            }
+            onClearSelection()
           }}
         >
           {sequencerClips.map((placement) =>
@@ -341,7 +346,7 @@ export function InstrumentLaneRow({
           {playheadMeasure !== null && (
             <div
               className="studio-playhead"
-              style={{ left: playheadMeasure * MEASURE_PX }}
+              style={{ left: playheadMeasure * measurePx }}
             />
           )}
         </div>
@@ -357,8 +362,8 @@ export function InstrumentLaneRow({
             <span className="studio-lane-role">↳ Controller</span>
           </div>
           <div
-            className="studio-lane-grid studio-controller-grid"
-            style={{ width: timelineWidth }}
+            className={`studio-lane-grid studio-controller-grid ${canPlaceController ? 'place-ready' : ''}`}
+            style={{ width: timelineWidth, backgroundSize: `${measurePx}px 100%` }}
             onDragOver={(e) =>
               onLaneDragOver({ event: e, instrumentId: instrument.id, lane: 'controller' })
             }
@@ -366,21 +371,20 @@ export function InstrumentLaneRow({
               onLaneDrop({ event: e, instrumentId: instrument.id, lane: 'controller' })
             }
             onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                onClearSelection()
-              }
-            }}
-            onDoubleClick={(e) => {
-              if (e.target !== e.currentTarget || !armedClipId) {
+              if (e.target !== e.currentTarget) {
                 return
               }
-              const rect = e.currentTarget.getBoundingClientRect()
-              const m = Math.floor((e.clientX - rect.left) / MEASURE_PX)
-              onPlaceArmedClip({
-                instrumentId: instrument.id,
-                lane: 'controller',
-                startMeasure: m,
-              })
+              if (!readOnly && canPlaceController && armedClipId) {
+                const rect = e.currentTarget.getBoundingClientRect()
+                const m = Math.floor((e.clientX - rect.left) / measurePx)
+                onPlaceArmedClip({
+                  instrumentId: instrument.id,
+                  lane: 'controller',
+                  startMeasure: m,
+                })
+                return
+              }
+              onClearSelection()
             }}
           >
             {controllerClips.map((placement) =>
