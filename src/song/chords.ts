@@ -1,4 +1,5 @@
 import type { HarmonyChord } from '../music-core'
+import { parseChordSymbol } from './keys'
 import type { ChordBlock } from './types'
 
 export interface ChordTemplate {
@@ -24,10 +25,11 @@ export const CHORD_PALETTE: readonly ChordTemplate[] = [
 
 export const DEFAULT_CHORD_TEMPLATE: ChordTemplate = CHORD_PALETTE[0]
 
-// Find the ChordTemplate matching a chord symbol, falling back to Am
+// Find the ChordTemplate matching a chord symbol, parsing arbitrary symbols before falling back to Am
 export function findChordTemplate(symbol: string): ChordTemplate {
   return (
     CHORD_PALETTE.find((chord) => chord.symbol === symbol) ??
+    parseChordSymbol(symbol) ??
     DEFAULT_CHORD_TEMPLATE
   )
 }

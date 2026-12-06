@@ -306,6 +306,7 @@ export function createStarterStudioSong(): SongProject {
     title: 'Horizon Sketch',
     description: 'Four-phase studio arrangement with player drums, chord-driven arps, and a filter sweep',
     bpm: 92,
+    key: { tonic: 'A', mode: 'minor' },
     beatsPerMeasure: 4,
     totalMeasures: 14,
     instruments: [

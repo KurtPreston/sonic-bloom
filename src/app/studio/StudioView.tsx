@@ -1,8 +1,12 @@
 import type { DockviewApi } from 'dockview-react'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import {
+  KEY_TONICS,
+  MUSICAL_MODES,
   isRepoSong,
   type AuditionClipTarget,
+  type KeyTonic,
+  type MusicalMode,
   type SongClip,
   type SongProject,
   type StudioSongEntry,
@@ -324,6 +328,61 @@ export function StudioView({
                 })
               }
             />
+          </label>
+          <label className="studio-inline-label">
+            Key
+            <Select
+              size="sm"
+              className="studio-key-tonic-select"
+              aria-label="Key tonic"
+              disabled={readOnly}
+              value={project.key?.tonic ?? ''}
+              onChange={(e) => {
+                const value = e.target.value
+                if (!value) {
+                  safeChangeProject({ ...project, key: undefined })
+                } else {
+                  safeChangeProject({
+                    ...project,
+                    key: {
+                      tonic: value as KeyTonic,
+                      mode: project.key?.mode ?? 'major',
+                    },
+                  })
+                }
+              }}
+            >
+              <option value="">None</option>
+              {KEY_TONICS.map((tonic) => (
+                <option key={tonic} value={tonic}>
+                  {tonic}
+                </option>
+              ))}
+            </Select>
+            {project.key && (
+              <Select
+                size="sm"
+                className="studio-key-mode-select"
+                aria-label="Key mode"
+                disabled={readOnly}
+                value={project.key.mode}
+                onChange={(e) =>
+                  safeChangeProject({
+                    ...project,
+                    key: {
+                      tonic: project.key!.tonic,
+                      mode: e.target.value as MusicalMode,
+                    },
+                  })
+                }
+              >
+                {MUSICAL_MODES.map((mode) => (
+                  <option key={mode.id} value={mode.id}>
+                    {mode.label}
+                  </option>
+                ))}
+              </Select>
+            )}
           </label>
           <label className="studio-inline-label">
             Bars

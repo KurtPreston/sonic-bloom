@@ -1060,6 +1060,14 @@ body,
   width: 60px;
 }
 
+.studio-key-tonic-select {
+  width: 68px;
+}
+
+.studio-key-mode-select {
+  width: 132px;
+}
+
 .studio-inline-label {
   display: inline-flex;
   align-items: center;
