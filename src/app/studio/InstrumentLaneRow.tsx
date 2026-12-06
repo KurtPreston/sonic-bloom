@@ -182,6 +182,7 @@ export function InstrumentLaneRow({
             placementId: placement.id,
             target: clip
               ? {
+                  kind: 'clip',
                   clipId: clip.id,
                   placementId: placement.id,
                   instrumentId: instrument.id,

@@ -19,6 +19,7 @@ import { SongVisualFeed } from './visualFeed'
 const LOOKAHEAD_SEC = 0.14
 
 export interface AuditionClipTarget {
+  readonly kind: 'clip'
   readonly clipId: string
   readonly placementId?: string
   readonly instrumentId?: string
@@ -26,14 +27,28 @@ export interface AuditionClipTarget {
   readonly lengthMeasures?: number
 }
 
-export type StudioAuditionKind = 'arrangement' | 'placed-clip' | 'library-clip'
+export interface AuditionRegionTarget {
+  readonly kind: 'phase' | 'chord'
+  readonly id: string
+  readonly startMeasure: number
+  readonly lengthMeasures: number
+}
+
+export type AuditionTarget = AuditionClipTarget | AuditionRegionTarget
+
+export type StudioAuditionKind =
+  | 'arrangement'
+  | 'placed-clip'
+  | 'library-clip'
+  | 'phase'
+  | 'chord'
 
 export interface StudioAuditionState {
   readonly playing: boolean
   readonly currentBeat: number
   readonly currentMeasure: number
   readonly kind: StudioAuditionKind
-  // Looped arrangement measures for a placed clip; null otherwise
+  // Looped arrangement measures for a placed clip, phase, or chord; null otherwise
   readonly region: { readonly startMeasure: number; readonly lengthMeasures: number } | null
 }
 
@@ -65,7 +80,7 @@ export class SongPlaybackEngine {
   private auditionLoopStartBeat = 0
   private auditionLoopLengthBeats = 16
   private auditionStartOffsetBeats = 0
-  private auditionClipTarget: AuditionClipTarget | null = null
+  private auditionTarget: AuditionTarget | null = null
   private scheduledAuditionKeys = new Set<string>()
   private scheduledTraversalKeys = new Set<string>()
 
@@ -144,14 +159,14 @@ export class SongPlaybackEngine {
     )
   }
 
-  // Start looping audition playback in /studio (full arrangement or selected clip)
-  startAudition(target: AuditionClipTarget | null = null, fromMeasure = 0): void {
+  // Start looping audition playback in /studio (full arrangement or selected clip, phase, or chord)
+  startAudition(target: AuditionTarget | null = null, fromMeasure = 0): void {
     if (!this.compiled || !this.project) {
       return
     }
     this.stopAll()
     const beatsPerMeasure = this.compiled.beatsPerMeasure
-    this.auditionClipTarget = target
+    this.auditionTarget = target
 
     if (
       target &&
@@ -164,7 +179,7 @@ export class SongPlaybackEngine {
         target.lengthMeasures * beatsPerMeasure,
       )
       this.auditionStartOffsetBeats = 0
-    } else if (target) {
+    } else if (target && target.kind === 'clip') {
       const clip = this.project.clips.find((c) => c.id === target.clipId)
       this.auditionLoopStartBeat = 0
       this.auditionLoopLengthBeats =
@@ -192,7 +207,7 @@ export class SongPlaybackEngine {
     }
     const beatsPerMeasure = this.compiled.beatsPerMeasure
     const totalBeats = Math.max(beatsPerMeasure, this.compiled.totalBeats)
-    this.auditionClipTarget = null
+    this.auditionTarget = null
     this.auditionLoopStartBeat = 0
     this.auditionLoopLengthBeats = totalBeats
     this.auditionStartOffsetBeats =
@@ -204,14 +219,14 @@ export class SongPlaybackEngine {
 
   stopAudition(): void {
     this.auditioning = false
-    this.auditionClipTarget = null
+    this.auditionTarget = null
     this.scheduledAuditionKeys.clear()
     this.releaseAllSynths()
   }
 
   stopAll(): void {
     this.auditioning = false
-    this.auditionClipTarget = null
+    this.auditionTarget = null
     this.scheduledAuditionKeys.clear()
     this.scheduledTraversalKeys.clear()
     this.releaseAllSynths()
@@ -303,27 +318,32 @@ export class SongPlaybackEngine {
     const elapsedSec = Math.max(0, audioNow - this.auditionStartAudioSec)
     const rawElapsedBeats = this.auditionStartOffsetBeats + (elapsedSec * bpm) / 60
 
-    // Resolve loop window and event sources (arrangement vs placed clip vs standalone library clip)
-    const target = this.auditionClipTarget
-    const targetClip = target
-      ? this.project.clips.find((c) => c.id === target.clipId) ?? null
-      : null
+    // Resolve loop window and event sources (arrangement vs region/placed clip vs standalone library clip)
+    const target = this.auditionTarget
+    const targetClip =
+      target?.kind === 'clip'
+        ? this.project.clips.find((c) => c.id === target.clipId) ?? null
+        : null
     const isStandaloneClip = Boolean(
-      target &&
+      target?.kind === 'clip' &&
         targetClip &&
         targetClip.kind !== 'controller' &&
         target.startMeasure === undefined,
     )
     const isPlacedClip = Boolean(
-      target &&
+      target?.kind === 'clip' &&
         target.startMeasure !== undefined &&
         target.lengthMeasures !== undefined,
     )
+    const isRegionTarget = Boolean(
+      target && (target.kind === 'phase' || target.kind === 'chord'),
+    )
+    const isArrangementRegion = isPlacedClip || isRegionTarget
 
-    const loopStartBeat = isPlacedClip ? this.auditionLoopStartBeat : 0
+    const loopStartBeat = isArrangementRegion ? this.auditionLoopStartBeat : 0
     const loopLengthBeats = isStandaloneClip && targetClip
       ? Math.max(beatsPerMeasure, targetClip.lengthMeasures * beatsPerMeasure)
-      : isPlacedClip
+      : isArrangementRegion
         ? Math.max(beatsPerMeasure, this.auditionLoopLengthBeats)
         : Math.max(beatsPerMeasure, this.compiled.totalBeats)
 
@@ -333,7 +353,10 @@ export class SongPlaybackEngine {
     const horizonRawBeat = rawElapsedBeats + (LOOKAHEAD_SEC * bpm) / 60
 
     const audibleIds =
-      isPlacedClip && target?.instrumentId && targetClip?.kind !== 'controller'
+      isPlacedClip &&
+      target?.kind === 'clip' &&
+      target.instrumentId &&
+      targetClip?.kind !== 'controller'
         ? new Set([target.instrumentId])
         : this.computeAudibleInstrumentIds(this.project.instruments)
     const instById = new Map(this.project.instruments.map((i) => [i.id, i]))
@@ -409,12 +432,20 @@ export class SongPlaybackEngine {
       }
     }
 
+    const kind: StudioAuditionKind = isStandaloneClip
+      ? 'library-clip'
+      : isPlacedClip
+        ? 'placed-clip'
+        : isRegionTarget && target && target.kind !== 'clip'
+          ? target.kind
+          : 'arrangement'
+
     return {
       playing: true,
       currentBeat,
       currentMeasure: currentBeat / beatsPerMeasure,
-      kind: isStandaloneClip ? 'library-clip' : isPlacedClip ? 'placed-clip' : 'arrangement',
-      region: isPlacedClip
+      kind,
+      region: isArrangementRegion
         ? { startMeasure: loopStartBeat / beatsPerMeasure, lengthMeasures: loopLengthBeats / beatsPerMeasure }
         : null,
     }

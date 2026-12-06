@@ -4,7 +4,7 @@ import {
   KEY_TONICS,
   MUSICAL_MODES,
   isRepoSong,
-  type AuditionClipTarget,
+  type AuditionTarget,
   type KeyTonic,
   type MusicalMode,
   type SongClip,
@@ -41,11 +41,60 @@ interface StudioViewProps {
   readonly onNewSong: () => void
   readonly onCopySong: () => void
   readonly onDeleteSong: () => void
-  readonly onToggleAudition: (target: AuditionClipTarget | null) => void
+  readonly onToggleAudition: (target: AuditionTarget | null) => void
   readonly onSeekMeasure: (measure: number) => void
   readonly onPlayAsLevel: () => void
   // Rendered inside the Game Preview panel
   readonly previewPanel?: ReactNode
+}
+
+// Resolve the selected audition target against live project state so edits and undo/redo stay in sync
+function resolveAuditionTarget(
+  project: SongProject,
+  target: AuditionTarget | null,
+): AuditionTarget | null {
+  if (!target) {
+    return null
+  }
+  if (target.kind === 'phase') {
+    const phase = project.phaseLane.find((p) => p.id === target.id)
+    return phase
+      ? {
+          kind: 'phase',
+          id: phase.id,
+          startMeasure: phase.startMeasure,
+          lengthMeasures: phase.lengthMeasures,
+        }
+      : null
+  } else if (target.kind === 'chord') {
+    const chord = project.chordLane.find((c) => c.id === target.id)
+    return chord
+      ? {
+          kind: 'chord',
+          id: chord.id,
+          startMeasure: chord.startMeasure,
+          lengthMeasures: chord.lengthMeasures,
+        }
+      : null
+  } else if (target.kind === 'clip' && target.placementId && target.instrumentId) {
+    const track = project.tracks.find((t) => t.instrumentId === target.instrumentId)
+    const placement =
+      track?.sequencerClips.find((p) => p.id === target.placementId) ??
+      track?.controllerClips.find((p) => p.id === target.placementId)
+    return placement
+      ? {
+          kind: 'clip',
+          clipId: placement.clipId,
+          placementId: placement.id,
+          instrumentId: target.instrumentId,
+          startMeasure: placement.startMeasure,
+          lengthMeasures: placement.lengthMeasures,
+        }
+      : null
+  } else if (target.kind === 'clip') {
+    return project.clips.some((c) => c.id === target.clipId) ? target : null
+  }
+  return null
 }
 
 // Minimal /studio DAW combining Song Library, Preset Clip Browser, Arrangement, Rack, and Clip Editor
@@ -72,8 +121,8 @@ export function StudioView({
 }: StudioViewProps) {
   const [armedClipId, setArmedClipId] = useState<string | null>(null)
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null)
-  const [selectedClipTarget, setSelectedClipTarget] =
-    useState<AuditionClipTarget | null>(null)
+  const [selectedAuditionTarget, setSelectedAuditionTarget] =
+    useState<AuditionTarget | null>(null)
   const [clearSelectionTick, setClearSelectionTick] = useState(0)
   const [tabletTab, setTabletTab] = useState<TabletStudioTab>('arrangement')
   const [tabletLibraryOpen, setTabletLibraryOpen] = useState(false)
@@ -81,9 +130,9 @@ export function StudioView({
   const { isTabletLayout, toggleLayoutMode } = useStudioLayoutMode()
   const dockApiRef = useRef<DockviewApi | null>(null)
 
-  // Drop the selected clip and tell the arrangement to clear its highlight
+  // Drop the selected target and tell the arrangement to clear its highlight
   const clearSelection = useCallback(() => {
-    setSelectedClipTarget(null)
+    setSelectedAuditionTarget(null)
     setArmedClipId(null)
     setTabletEditorOpen(false)
     setClearSelectionTick((n) => n + 1)
@@ -93,6 +142,12 @@ export function StudioView({
   const repoEntries = entries.filter((entry) => entry.readOnly)
   const userEntries = entries.filter((entry) => !entry.readOnly)
 
+  const resolvedAuditionTarget = resolveAuditionTarget(
+    project,
+    selectedAuditionTarget,
+  )
+  const selectedClipTarget =
+    resolvedAuditionTarget?.kind === 'clip' ? resolvedAuditionTarget : null
   const selectedClipId = selectedClipTarget?.clipId ?? null
   const selectedClip =
     project.clips.find((clip) => clip.id === selectedClipId) ?? null
@@ -118,7 +173,7 @@ export function StudioView({
   useStudioShortcuts({
     project,
     readOnly,
-    selectedClipTarget,
+    selectedAuditionTarget: resolvedAuditionTarget,
     onChangeProject,
     onUndo,
     onRedo,
@@ -147,7 +202,7 @@ export function StudioView({
     const nextClip = createCustomClip(kind)
     safeChangeProject({ ...project, clips: [...project.clips, nextClip] })
     setArmedClipId(nextClip.id)
-    setSelectedClipTarget({ clipId: nextClip.id })
+    setSelectedAuditionTarget({ kind: 'clip', clipId: nextClip.id })
     if (isTabletLayout) {
       setTabletLibraryOpen(false)
       setTabletEditorOpen(true)
@@ -166,7 +221,7 @@ export function StudioView({
         onArmClip={(clipId) => {
           const nextArmed = armedClipId === clipId ? null : clipId
           setArmedClipId(nextArmed)
-          setSelectedClipTarget({ clipId })
+          setSelectedAuditionTarget({ kind: 'clip', clipId })
           if (isTabletLayout && nextArmed) {
             setTabletLibraryOpen(false)
             setTabletTab('arrangement')
@@ -185,7 +240,7 @@ export function StudioView({
         selectedClipTarget={selectedClipTarget}
         clearSelectionTick={clearSelectionTick}
         playheadMeasure={playheadMeasure}
-        onSelectClipTarget={(target) => setSelectedClipTarget(target)}
+        onSelectAuditionTarget={(target) => setSelectedAuditionTarget(target)}
         onClearArmedClip={() => setArmedClipId(null)}
         onSeekMeasure={onSeekMeasure}
         onChangeProject={safeChangeProject}
@@ -232,7 +287,7 @@ export function StudioView({
             aria-label="Select song"
             value={project.id}
             onChange={(e) => {
-              setSelectedClipTarget(null)
+              setSelectedAuditionTarget(null)
               setClearSelectionTick((n) => n + 1)
               onSelectSong(e.target.value)
             }}
@@ -293,7 +348,7 @@ export function StudioView({
                 size="sm"
                 variant="danger"
                 onClick={() => {
-                  setSelectedClipTarget(null)
+                  setSelectedAuditionTarget(null)
                   setClearSelectionTick((n) => n + 1)
                   onDeleteSong()
                 }}
@@ -420,13 +475,17 @@ export function StudioView({
           <Button
             size="sm"
             variant={auditioning ? 'active' : 'primary'}
-            onClick={() => onToggleAudition(selectedClipTarget)}
+            onClick={() => onToggleAudition(resolvedAuditionTarget)}
           >
             {auditioning
               ? '■ Pause (Space)'
-              : selectedClipTarget
-                ? '▶ Loop Clip (Space)'
-                : '▶ Play Song (Space)'}
+              : resolvedAuditionTarget?.kind === 'phase'
+                ? '▶ Loop Phase (Space)'
+                : resolvedAuditionTarget?.kind === 'chord'
+                  ? '▶ Loop Chord (Space)'
+                  : resolvedAuditionTarget?.kind === 'clip'
+                    ? '▶ Loop Clip (Space)'
+                    : '▶ Play Song (Space)'}
           </Button>
           <Button size="sm" variant="success" onClick={onPlayAsLevel}>
             ▶ Play as Level

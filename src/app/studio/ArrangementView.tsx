@@ -9,6 +9,7 @@ import {
   createChordBlock,
   getDefaultChordSymbolForKey,
   type AuditionClipTarget,
+  type AuditionTarget,
   type ChordBlock,
   type ClipPlacement,
   type ControllerPlacement,
@@ -57,7 +58,7 @@ interface ArrangementViewProps {
   readonly selectedClipTarget: AuditionClipTarget | null
   readonly clearSelectionTick: number
   readonly playheadMeasure: number | null
-  readonly onSelectClipTarget: (target: AuditionClipTarget | null) => void
+  readonly onSelectAuditionTarget: (target: AuditionTarget | null) => void
   readonly onClearArmedClip: () => void
   readonly onSeekMeasure: (measure: number) => void
   readonly onChangeProject: (next: SongProject) => void
@@ -72,7 +73,7 @@ export function ArrangementView({
   selectedClipTarget,
   clearSelectionTick,
   playheadMeasure,
-  onSelectClipTarget,
+  onSelectAuditionTarget,
   onClearArmedClip,
   onSeekMeasure,
   onChangeProject,
@@ -110,7 +111,7 @@ export function ArrangementView({
     setSelectedPhaseId(null)
     setSelectedChordId(null)
     setSelectedPlacement(null)
-    onSelectClipTarget(null)
+    onSelectAuditionTarget(null)
   }
 
   // Ignore synthetic background clicks immediately following a block pointer gesture
@@ -183,7 +184,8 @@ export function ArrangementView({
           : { ...track, sequencerClips: updateList(track.sequencerClips) }
       }),
     })
-    onSelectClipTarget({
+    onSelectAuditionTarget({
+      kind: 'clip',
       clipId,
       placementId,
       instrumentId,
@@ -353,7 +355,12 @@ export function ArrangementView({
       setSelectedPhaseId(null)
     }
     setSelectedPlacement(null)
-    onSelectClipTarget(null)
+    onSelectAuditionTarget({
+      kind,
+      id: block.id,
+      startMeasure: block.startMeasure,
+      lengthMeasures: block.lengthMeasures,
+    })
     setActiveGesture({
       kind,
       id: block.id,
@@ -428,7 +435,8 @@ export function ArrangementView({
       }),
     })
     setSelectedPlacement({ instrumentId, lane, placementId })
-    onSelectClipTarget({
+    onSelectAuditionTarget({
+      kind: 'clip',
       clipId: clip.id,
       placementId,
       instrumentId,
@@ -465,7 +473,7 @@ export function ArrangementView({
       }),
     })
     setSelectedPlacement(null)
-    onSelectClipTarget(null)
+    onSelectAuditionTarget(null)
   }
 
   // Phase lane helpers
@@ -490,6 +498,14 @@ export function ArrangementView({
       phaseLane: [...project.phaseLane, nextPhase],
     })
     setSelectedPhaseId(nextPhase.id)
+    setSelectedChordId(null)
+    setSelectedPlacement(null)
+    onSelectAuditionTarget({
+      kind: 'phase',
+      id: nextPhase.id,
+      startMeasure: nextPhase.startMeasure,
+      lengthMeasures: nextPhase.lengthMeasures,
+    })
   }
 
   const updatePhase = (phaseId: string, patch: Partial<PhaseBlock>) => {
@@ -507,6 +523,7 @@ export function ArrangementView({
       phaseLane: project.phaseLane.filter((phase) => phase.id !== phaseId),
     })
     setSelectedPhaseId(null)
+    onSelectAuditionTarget(null)
   }
 
   // Chord lane helpers
@@ -522,6 +539,14 @@ export function ArrangementView({
       chordLane: [...project.chordLane, nextChord],
     })
     setSelectedChordId(nextChord.id)
+    setSelectedPhaseId(null)
+    setSelectedPlacement(null)
+    onSelectAuditionTarget({
+      kind: 'chord',
+      id: nextChord.id,
+      startMeasure: nextChord.startMeasure,
+      lengthMeasures: nextChord.lengthMeasures,
+    })
   }
 
   const updateChord = (chordId: string, updater: (c: ChordBlock) => ChordBlock) => {
@@ -537,6 +562,7 @@ export function ArrangementView({
       chordLane: project.chordLane.filter((c) => c.id !== chordId),
     })
     setSelectedChordId(null)
+    onSelectAuditionTarget(null)
   }
 
   const handleLaneDragOver = ({
@@ -805,7 +831,12 @@ export function ArrangementView({
                       setSelectedPhaseId(phase.id)
                       setSelectedChordId(null)
                       setSelectedPlacement(null)
-                      onSelectClipTarget(null)
+                      onSelectAuditionTarget({
+                        kind: 'phase',
+                        id: phase.id,
+                        startMeasure: phase.startMeasure,
+                        lengthMeasures: phase.lengthMeasures,
+                      })
                     }}
                   >
                     {!readOnly && (
@@ -932,7 +963,12 @@ export function ArrangementView({
                       setSelectedChordId(chord.id)
                       setSelectedPhaseId(null)
                       setSelectedPlacement(null)
-                      onSelectClipTarget(null)
+                      onSelectAuditionTarget({
+                        kind: 'chord',
+                        id: chord.id,
+                        startMeasure: chord.startMeasure,
+                        lengthMeasures: chord.lengthMeasures,
+                      })
                     }}
                   >
                     {!readOnly && (
@@ -1029,7 +1065,7 @@ export function ArrangementView({
                   setSelectedChordId(null)
                   setSelectedPlacement({ instrumentId, lane, placementId })
                   if (target) {
-                    onSelectClipTarget(target)
+                    onSelectAuditionTarget(target)
                   }
                 }}
                 onLaneDragOver={handleLaneDragOver}

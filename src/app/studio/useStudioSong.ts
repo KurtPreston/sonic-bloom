@@ -9,7 +9,7 @@ import {
   loadUserSongs,
   saveActiveStudioSongId,
   saveUserSong,
-  type AuditionClipTarget,
+  type AuditionTarget,
   type SongProject,
 } from '../../song'
 import type { JamRuntime } from '../jamRuntime'
@@ -153,7 +153,7 @@ export function useStudioSong({
     resetStudioHistory()
   }
 
-  const handleToggleStudioAudition = (target: AuditionClipTarget | null) => {
+  const handleToggleStudioAudition = (target: AuditionTarget | null) => {
     if (runtime.songPlayback.isAuditioning()) {
       runtime.songPlayback.stopAudition()
       setStudioAuditioning(false)

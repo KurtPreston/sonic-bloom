@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { WebAudioClock, WebAudioDrumEngine } from '../audio'
 import { DEFAULT_AV_SYNTH_PRESETS } from '../synth'
 import {
   REPO_STUDIO_SONGS,
+  SongPlaybackEngine,
   compileSongProject,
   compileSongToChart,
   createBlankUserSong,
@@ -234,5 +236,130 @@ describe('song keys & diatonic chord filtering', () => {
     expect(getDefaultChordSymbolForKey()).toBe('Am')
     expect(getDefaultChordSymbolForKey({ tonic: 'F#', mode: 'major' })).toBe('F#')
     expect(getDefaultChordSymbolForKey({ tonic: 'B', mode: 'locrian' })).toBe('Bdim')
+  })
+})
+
+describe('SongPlaybackEngine region looping', () => {
+  function createStubEngine() {
+    let nowSec = 0
+    const clock = {
+      now: () => ({
+        audioTimeSec: nowSec,
+        realTimeMs: nowSec * 1000,
+        baseLatencySec: 0,
+        outputLatencySec: 0,
+        calibrationOffsetMs: 0,
+      }),
+    } as unknown as WebAudioClock
+    const trigger = vi.fn()
+    const drums = {
+      unlock: vi.fn(async () => {}),
+      trigger,
+    } as unknown as WebAudioDrumEngine
+    const engine = new SongPlaybackEngine({ clock, drums })
+    return { engine, trigger, setTime: (sec: number) => { nowSec = sec } }
+  }
+
+  function createLoopTestSong(): SongProject {
+    return {
+      id: 'loop-test',
+      title: 'Loop Test',
+      description: '',
+      bpm: 120,
+      beatsPerMeasure: 4,
+      totalMeasures: 8,
+      instruments: [
+        {
+          id: 'drums-1',
+          name: 'Drums',
+          kind: 'drums',
+          role: 'player',
+          muted: false,
+          solo: false,
+          color: '#f97316',
+        },
+      ],
+      clips: [
+        {
+          id: 'kick-bar',
+          name: 'Kick Bar',
+          kind: 'drum-grid',
+          lengthMeasures: 1,
+          color: '#f97316',
+          notes: [{ id: 'k1', beat: 0, voice: 'kick', velocity: 0.9 }],
+        },
+      ],
+      phaseLane: [
+        {
+          id: 'phase-2',
+          startMeasure: 2,
+          lengthMeasures: 2,
+          title: 'Phase 2',
+          kind: 'platformer',
+          intensity: 1,
+          passThreshold: 0.7,
+        },
+      ],
+      chordLane: [
+        createChordBlock({ id: 'ch-2', symbol: 'F', startMeasure: 4, lengthMeasures: 2 }),
+      ],
+      tracks: [
+        {
+          instrumentId: 'drums-1',
+          sequencerClips: [
+            { id: 'pl-1', clipId: 'kick-bar', startMeasure: 0, lengthMeasures: 8 },
+          ],
+          controllerClips: [],
+        },
+      ],
+    }
+  }
+
+  it('loops a phase target over its measure range and wraps cleanly', () => {
+    const { engine, trigger, setTime } = createStubEngine()
+    engine.setProject(createLoopTestSong())
+    engine.startAudition({
+      kind: 'phase',
+      id: 'phase-2',
+      startMeasure: 2,
+      lengthMeasures: 2,
+    })
+
+    // At t=0.05 (start of loop), playhead is at measure 2 (beat 8)
+    setTime(0.05)
+    const startState = engine.stepAudition()
+    expect(startState.kind).toBe('phase')
+    expect(startState.region).toEqual({ startMeasure: 2, lengthMeasures: 2 })
+    expect(startState.currentMeasure).toBeCloseTo(2)
+    expect(trigger).toHaveBeenCalledTimes(1)
+
+    // At 120 BPM, 2 measures = 8 beats = 4s; at t=4.05, loop wraps back to measure 2
+    setTime(4.05)
+    const wrappedState = engine.stepAudition()
+    expect(wrappedState.currentMeasure).toBeCloseTo(2)
+    expect(trigger).toHaveBeenCalledTimes(2)
+  })
+
+  it('loops a chord target over its measure range and reports chord audition kind', () => {
+    const { engine, setTime } = createStubEngine()
+    engine.setProject(createLoopTestSong())
+    engine.startAudition({
+      kind: 'chord',
+      id: 'ch-2',
+      startMeasure: 4,
+      lengthMeasures: 2,
+    })
+
+    // Halfway through the 2-measure chord (4 beats = 2s at 120 BPM) -> measure 5
+    setTime(2.05)
+    const midState = engine.stepAudition()
+    expect(midState.kind).toBe('chord')
+    expect(midState.region).toEqual({ startMeasure: 4, lengthMeasures: 2 })
+    expect(midState.currentMeasure).toBeCloseTo(5)
+
+    // Past the 2-measure chord (9 beats = 4.5s) -> wraps to measure 4.25
+    setTime(4.55)
+    const wrappedState = engine.stepAudition()
+    expect(wrappedState.currentMeasure).toBeCloseTo(4.25)
   })
 })
