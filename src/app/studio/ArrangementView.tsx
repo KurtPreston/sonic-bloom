@@ -7,6 +7,7 @@ import {
 } from 'react'
 import {
   createChordBlock,
+  getDefaultChordSymbolForKey,
   type AuditionClipTarget,
   type ChordBlock,
   type ClipPlacement,
@@ -512,7 +513,7 @@ export function ArrangementView({
   const addChordAt = (startMeasure: number) => {
     const nextChord = createChordBlock({
       id: `ch-${Date.now().toString(36)}`,
-      symbol: 'Am',
+      symbol: getDefaultChordSymbolForKey(project.key),
       startMeasure,
       lengthMeasures: Math.min(2, project.totalMeasures - startMeasure),
     })
@@ -633,6 +634,7 @@ export function ArrangementView({
       {!readOnly && (
         <ArrangementInspectorBar
           totalMeasures={project.totalMeasures}
+          songKey={project.key}
           measurePx={measurePx}
           canZoomOut={zoomIndex > 0}
           canZoomIn={zoomIndex < ZOOM_LEVELS.length - 1}

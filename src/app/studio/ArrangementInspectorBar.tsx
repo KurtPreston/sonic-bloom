@@ -1,12 +1,17 @@
+import { useMemo, useState } from 'react'
 import { BOOTS_THE_CAT, type CrescendoIntensity } from '../../music-core'
 import {
-  CHORD_PALETTE,
+  KEY_TONICS,
   createChordBlock,
+  formatSongKey,
+  getAllChordTemplates,
+  getDiatonicChordsForKey,
   type ChordBlock,
   type PhaseBlock,
   type SongClip,
+  type SongKey,
 } from '../../song'
-import { Badge, Button, Input, Select } from '../../ui'
+import { Badge, Button, Input, Select, ToggleButton } from '../../ui'
 
 export interface ActivePlacementInfo {
   readonly instrumentId: string
@@ -19,6 +24,7 @@ export interface ActivePlacementInfo {
 
 interface ArrangementInspectorBarProps {
   readonly totalMeasures: number
+  readonly songKey?: SongKey
   readonly measurePx: number
   readonly canZoomOut: boolean
   readonly canZoomIn: boolean
@@ -44,6 +50,7 @@ interface ArrangementInspectorBarProps {
 // Contextual inspector bar for Phases, Chords, and selected Clip placements, plus timeline zoom
 export function ArrangementInspectorBar({
   totalMeasures,
+  songKey,
   measurePx,
   canZoomOut,
   canZoomIn,
@@ -62,6 +69,31 @@ export function ArrangementInspectorBar({
   onDuplicatePlacement,
   onDeletePlacement,
 }: ArrangementInspectorBarProps) {
+  const [showAllChords, setShowAllChords] = useState(false)
+
+  // Compute key-filtered diatonic chords and full chromatic catalog
+  const keyChords = useMemo(
+    () => (songKey ? getDiatonicChordsForKey(songKey) : []),
+    [songKey],
+  )
+  const keyTriads = useMemo(
+    () => keyChords.filter((item) => item.category === 'triad'),
+    [keyChords],
+  )
+  const keySevenths = useMemo(
+    () => keyChords.filter((item) => item.category === 'seventh'),
+    [keyChords],
+  )
+  const allChords = useMemo(() => getAllChordTemplates(), [])
+
+  const isFilteredByKey = Boolean(songKey) && !showAllChords
+  const activeChordInFilteredList =
+    !activeChord ||
+    !isFilteredByKey ||
+    keyChords.some((item) => item.template.symbol === activeChord.symbol)
+  const activeChordInAllList =
+    !activeChord ||
+    allChords.some((item) => item.symbol === activeChord.symbol)
   return (
     <div className="studio-inspector-bar">
       <div className="studio-inspector-main">
@@ -261,6 +293,7 @@ export function ArrangementInspectorBar({
             <Badge tone="info">CHORD</Badge>
             <Select
               size="sm"
+              aria-label="Chord symbol"
               value={activeChord.symbol}
               onChange={(e) => {
                 const template = createChordBlock({
@@ -272,12 +305,63 @@ export function ArrangementInspectorBar({
                 onUpdateChord(activeChord.id, () => template)
               }}
             >
-              {CHORD_PALETTE.map((ch) => (
-                <option key={ch.symbol} value={ch.symbol}>
-                  {ch.symbol}
-                </option>
-              ))}
+              {isFilteredByKey && songKey ? (
+                <>
+                  {!activeChordInFilteredList && (
+                    <optgroup label="Current (out of key)">
+                      <option value={activeChord.symbol}>{activeChord.symbol}</option>
+                    </optgroup>
+                  )}
+                  <optgroup label={`Triads in ${formatSongKey(songKey)}`}>
+                    {keyTriads.map((item) => (
+                      <option key={item.template.symbol} value={item.template.symbol}>
+                        {item.template.symbol} ({item.roman})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`7ths in ${formatSongKey(songKey)}`}>
+                    {keySevenths.map((item) => (
+                      <option key={item.template.symbol} value={item.template.symbol}>
+                        {item.template.symbol} ({item.roman})
+                      </option>
+                    ))}
+                  </optgroup>
+                </>
+              ) : (
+                <>
+                  {!activeChordInAllList && (
+                    <optgroup label="Current">
+                      <option value={activeChord.symbol}>{activeChord.symbol}</option>
+                    </optgroup>
+                  )}
+                  {KEY_TONICS.map((tonic) => (
+                    <optgroup key={tonic} label={tonic}>
+                      {allChords
+                        .filter((ch) => ch.symbol.startsWith(tonic) && (tonic.length === 2 || !/[#b]/.test(ch.symbol[1] ?? '')))
+                        .map((ch) => (
+                          <option key={ch.symbol} value={ch.symbol}>
+                            {ch.symbol}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </>
+              )}
             </Select>
+            {songKey && (
+              <ToggleButton
+                size="xs"
+                active={showAllChords}
+                title={
+                  showAllChords
+                    ? `Filter chords to ${formatSongKey(songKey)}`
+                    : 'Show all chords (outside song key)'
+                }
+                onClick={() => setShowAllChords((prev) => !prev)}
+              >
+                {showAllChords ? 'All Chords' : formatSongKey(songKey)}
+              </ToggleButton>
+            )}
             <Button
               size="xs"
               onClick={() =>

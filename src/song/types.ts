@@ -177,11 +177,42 @@ export interface InstrumentTrack {
   readonly controllerClips: readonly ControllerPlacement[]
 }
 
+export type KeyTonic =
+  | 'C'
+  | 'Db'
+  | 'D'
+  | 'Eb'
+  | 'E'
+  | 'F'
+  | 'F#'
+  | 'G'
+  | 'Ab'
+  | 'A'
+  | 'Bb'
+  | 'B'
+
+export type MusicalMode =
+  | 'major'
+  | 'minor'
+  | 'dorian'
+  | 'phrygian'
+  | 'lydian'
+  | 'mixolydian'
+  | 'locrian'
+  | 'harmonic-minor'
+  | 'melodic-minor'
+
+export interface SongKey {
+  readonly tonic: KeyTonic
+  readonly mode: MusicalMode
+}
+
 export interface SongProject {
   readonly id: string
   readonly title: string
   readonly description: string
   readonly bpm: number
+  readonly key?: SongKey
   readonly beatsPerMeasure: number
   readonly totalMeasures: number
   readonly instruments: readonly SongInstrument[]

@@ -1,4 +1,5 @@
 export * from './types'
+export * from './keys'
 export * from './chords'
 export * from './compiler'
 export * from './presets'

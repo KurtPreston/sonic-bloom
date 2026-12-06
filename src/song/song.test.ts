@@ -10,6 +10,9 @@ import {
   deleteUserSong,
   duplicateSongAsUserCopy,
   evaluatePatchAtBeat,
+  findChordTemplate,
+  getDefaultChordSymbolForKey,
+  getDiatonicChordsForKey,
   isRepoSong,
   listStudioSongEntries,
   resolveChordDegreeToMidi,
@@ -189,5 +192,47 @@ describe('studio song library (read-only repo songs & editable user copies)', ()
     const chart = compileSongToChart(blank)
     expect(chart.sections.length).toBeGreaterThan(0)
     expect(chart.sections[0].expectedDrums.length).toBeGreaterThan(0)
+  })
+})
+
+describe('song keys & diatonic chord filtering', () => {
+  it('generates accurate diatonic triads and 7ths across major, minor, and modal keys', () => {
+    const cMajor = getDiatonicChordsForKey({ tonic: 'C', mode: 'major' })
+    const cMajorTriads = cMajor.filter((c) => c.category === 'triad').map((c) => c.template.symbol)
+    expect(cMajorTriads).toEqual(['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'])
+
+    const dDorian = getDiatonicChordsForKey({ tonic: 'D', mode: 'dorian' })
+    const dDorianTriads = dDorian.filter((c) => c.category === 'triad').map((c) => c.template.symbol)
+    expect(dDorianTriads).toEqual(['Dm', 'Em', 'F', 'G', 'Am', 'Bdim', 'C'])
+
+    const dMajor = getDiatonicChordsForKey({ tonic: 'D', mode: 'major' })
+    const dMajorTriads = dMajor.filter((c) => c.category === 'triad').map((c) => c.template.symbol)
+    expect(dMajorTriads).toEqual(['D', 'Em', 'F#m', 'G', 'A', 'Bm', 'C#dim'])
+
+    const aHarmonicMinor = getDiatonicChordsForKey({ tonic: 'A', mode: 'harmonic-minor' })
+    const aHarmTriads = aHarmonicMinor
+      .filter((c) => c.category === 'triad')
+      .map((c) => c.template.symbol)
+    expect(aHarmTriads).toEqual(['Am', 'Bdim', 'Caug', 'Dm', 'E', 'F', 'G#dim'])
+  })
+
+  it('resolves generated chord symbols via findChordTemplate and defaults new chords to tonic', () => {
+    const fSharpMin7 = findChordTemplate('F#m7')
+    expect(fSharpMin7.symbol).toBe('F#m7')
+    expect(fSharpMin7.rootMidi).toBe(54) // F#3
+    expect(fSharpMin7.intervals).toEqual([0, 3, 7, 10])
+
+    const bbMaj7 = createChordBlock({
+      id: 'bb-1',
+      symbol: 'Bbmaj7',
+      startMeasure: 0,
+      lengthMeasures: 2,
+    })
+    expect(bbMaj7.rootMidi).toBe(58) // Bb3
+    expect(bbMaj7.intervals).toEqual([0, 4, 7, 11])
+
+    expect(getDefaultChordSymbolForKey()).toBe('Am')
+    expect(getDefaultChordSymbolForKey({ tonic: 'F#', mode: 'major' })).toBe('F#')
+    expect(getDefaultChordSymbolForKey({ tonic: 'B', mode: 'locrian' })).toBe('Bdim')
   })
 })
