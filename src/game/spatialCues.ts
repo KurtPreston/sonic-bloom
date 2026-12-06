@@ -13,6 +13,91 @@ export interface RenderSpatialCuesParams {
   readonly session: GameSession
   readonly rawBeat: number
   readonly showCues?: boolean
+  readonly dpr?: number
+}
+
+// Offscreen cache for the static kit frame, pads, and labels so we skip 18+ text draws per frame
+interface StaticKitCache {
+  canvas: HTMLCanvasElement
+  key: string
+}
+
+let staticKitCache: StaticKitCache | null = null
+
+function getOrBuildStaticKitLayer({
+  width,
+  height,
+  dpr,
+  usedVoices,
+  cacheKey,
+}: {
+  width: number
+  height: number
+  dpr: number
+  usedVoices: ReadonlySet<DrumVoice>
+  cacheKey: string
+}): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') {
+    return null
+  }
+  if (staticKitCache && staticKitCache.key === cacheKey) {
+    return staticKitCache.canvas
+  }
+  const offscreen = staticKitCache?.canvas ?? document.createElement('canvas')
+  offscreen.width = Math.max(1, Math.round(width * dpr))
+  offscreen.height = Math.max(1, Math.round(height * dpr))
+  const octx = offscreen.getContext('2d')
+  if (!octx) {
+    return null
+  }
+
+  octx.save()
+  octx.scale(dpr, dpr)
+  octx.clearRect(0, 0, width, height)
+
+  // Subtle kit stage frame
+  octx.fillStyle = 'rgba(8, 13, 26, 0.72)'
+  octx.strokeStyle = 'rgba(148, 178, 224, 0.18)'
+  octx.lineWidth = 1
+  octx.beginPath()
+  octx.roundRect(1, 1, Math.max(1, width - 2), Math.max(1, height - 2), 12)
+  octx.fill()
+  octx.stroke()
+
+  // Draw every drum in the kit: active voices in full color, inactive voices faded gray
+  octx.textAlign = 'center'
+  octx.textBaseline = 'middle'
+  for (const info of DRUM_VOICES) {
+    const isActive = usedVoices.has(info.voice)
+    const pt = KIT_COORDS[info.voice]
+    const cx = pt.x * width
+    const cy = pt.y * height
+    const r = padRadius(info.voice)
+    const keyHint = formatShortKey(info.defaultKeyCodes[0] ?? '')
+
+    octx.fillStyle = isActive ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 23, 42, 0.38)'
+    octx.strokeStyle = isActive ? info.color : '#64748b'
+    octx.globalAlpha = isActive ? 0.92 : 0.28
+    octx.lineWidth = isActive ? 2 : 1.2
+    octx.beginPath()
+    octx.arc(cx, cy, r, 0, Math.PI * 2)
+    octx.fill()
+    octx.stroke()
+
+    octx.fillStyle = isActive ? info.color : '#94a3b8'
+    octx.globalAlpha = isActive ? 0.95 : 0.38
+    octx.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
+    octx.fillText(info.shortLabel, cx, cy - 5)
+
+    octx.fillStyle = isActive ? '#f8fafc' : '#94a3b8'
+    octx.globalAlpha = isActive ? 0.9 : 0.34
+    octx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace'
+    octx.fillText(keyHint, cx, cy + 7)
+  }
+  octx.restore()
+
+  staticKitCache = { canvas: offscreen, key: cacheKey }
+  return offscreen
 }
 
 // Anatomical top-down drum kit layout inside the docked kit viewport (0..1 normalized)
@@ -79,62 +164,37 @@ export function renderSpatialKitCues({
   session,
   rawBeat,
   showCues = true,
+  dpr = 1,
 }: RenderSpatialCuesParams): void {
   ctx.save()
   ctx.clearRect(0, 0, width, height)
 
-  // Subtle kit stage frame
-  ctx.fillStyle = 'rgba(8, 13, 26, 0.72)'
-  ctx.strokeStyle = 'rgba(148, 178, 224, 0.18)'
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.roundRect(1, 1, Math.max(1, width - 2), Math.max(1, height - 2), 12)
-  ctx.fill()
-  ctx.stroke()
-
   const mode = session.getMode()
   const activeRun = session.getActiveRun()
   const songCompleted = session.tracker.isSongCompleted()
-  const usedVoices =
-    mode === 'jam' || songCompleted
-      ? new Set<DrumVoice>(DRUM_VOICES.map((v) => v.voice))
-      : new Set<DrumVoice>(
-          activeRun.section.expectedDrums
-            .filter((note) => note.role !== 'boss')
-            .map((note) => note.voice),
-        )
+  const allActive = mode === 'jam' || songCompleted
+  const usedVoices = allActive
+    ? new Set<DrumVoice>(DRUM_VOICES.map((v) => v.voice))
+    : new Set<DrumVoice>(
+        activeRun.section.expectedDrums
+          .filter((note) => note.role !== 'boss')
+          .map((note) => note.voice),
+      )
 
-  // Draw every drum in the kit: active voices in full color, inactive voices faded gray for spatial orientation
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-
-  for (const info of DRUM_VOICES) {
-    const isActive = usedVoices.has(info.voice)
-    const pt = KIT_COORDS[info.voice]
-    const cx = pt.x * width
-    const cy = pt.y * height
-    const r = padRadius(info.voice)
-    const keyHint = formatShortKey(info.defaultKeyCodes[0] ?? '')
-
-    ctx.fillStyle = isActive ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 23, 42, 0.38)'
-    ctx.strokeStyle = isActive ? info.color : '#64748b'
-    ctx.globalAlpha = isActive ? 0.92 : 0.28
-    ctx.lineWidth = isActive ? 2 : 1.2
-    ctx.beginPath()
-    ctx.arc(cx, cy, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.stroke()
-
-    // Drum name + keyboard shortcut right on the drum pad
-    ctx.fillStyle = isActive ? info.color : '#94a3b8'
-    ctx.globalAlpha = isActive ? 0.95 : 0.38
-    ctx.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace'
-    ctx.fillText(info.shortLabel, cx, cy - 5)
-
-    ctx.fillStyle = isActive ? '#f8fafc' : '#94a3b8'
-    ctx.globalAlpha = isActive ? 0.9 : 0.34
-    ctx.font = '800 9px ui-monospace, SFMono-Regular, Menlo, monospace'
-    ctx.fillText(keyHint, cx, cy + 7)
+  // Blit cached static pad layer instead of re-rasterizing 9 circles + 18 labels every frame
+  const voiceMask = allActive
+    ? 'all'
+    : DRUM_VOICES.map((v) => (usedVoices.has(v.voice) ? '1' : '0')).join('')
+  const cacheKey = `${Math.round(width)}x${Math.round(height)}@${dpr.toFixed(2)}:${voiceMask}`
+  const staticLayer = getOrBuildStaticKitLayer({
+    width,
+    height,
+    dpr,
+    usedVoices,
+    cacheKey,
+  })
+  if (staticLayer) {
+    ctx.drawImage(staticLayer, 0, 0, width, height)
   }
 
   // Render upcoming converging timing rings and chord links during Traversal/Boss when cues are enabled

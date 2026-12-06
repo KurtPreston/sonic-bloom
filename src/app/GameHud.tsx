@@ -1,4 +1,4 @@
-import type { GameSessionSnapshot } from '../game'
+import type { GameSessionSnapshot, TraversalCameraPreset } from '../game'
 import {
   TRAVERSAL_SONGS,
   computeAccuracyPercent,
@@ -10,6 +10,10 @@ import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
+  readonly cameraPreset: TraversalCameraPreset
+  readonly onCameraPresetChange: (preset: TraversalCameraPreset) => void
+  readonly cameraPerspective: number
+  readonly onCameraPerspectiveChange: (perspective: number) => void
   readonly onPlayOrRestart: () => void
   readonly onPause: () => void
   readonly onResume: () => void
@@ -27,6 +31,10 @@ export interface GameHudProps {
 // Floating gameplay HUD with song progress bar, Pass/Retry status, and live tuning controls
 export function GameHud({
   snapshot,
+  cameraPreset,
+  onCameraPresetChange,
+  cameraPerspective,
+  onCameraPerspectiveChange,
   onPlayOrRestart,
   onPause,
   onResume,
@@ -200,6 +208,40 @@ export function GameHud({
               >
                 Click
               </ToggleButton>
+              {snapshot.mode === 'traversal' && (
+                <>
+                  <select
+                    aria-label="Camera angle"
+                    className="hud-camera-select"
+                    value={cameraPreset}
+                    onChange={(e) => {
+                      onCameraPresetChange(e.target.value as TraversalCameraPreset)
+                    }}
+                  >
+                    <option value="side">Cam: Side</option>
+                    <option value="angled">Cam: 3/4</option>
+                    <option value="overhead">Cam: Overhead</option>
+                  </select>
+                  <label
+                    className="hud-field"
+                    title="0% = orthographic (isometric), 100% = full natural perspective"
+                  >
+                    <span className="hud-persp-label">
+                      Persp {Math.round(cameraPerspective * 100)}%
+                    </span>
+                    <Slider
+                      aria-label="Camera perspective"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(cameraPerspective * 100)}
+                      onChange={(e) => {
+                        onCameraPerspectiveChange(Number(e.target.value) / 100)
+                      }}
+                    />
+                  </label>
+                </>
+              )}
             </div>
           </div>
 

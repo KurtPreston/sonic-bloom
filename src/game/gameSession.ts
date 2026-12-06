@@ -2,7 +2,6 @@ import type { BackingScheduler } from '../audio'
 import type { RawHitRecord, SectionAttemptRecord } from '../telemetry/playtestTelemetry'
 import {
   BeatTransport,
-  ECHO_SENTINEL_SONG,
   SectionTracker,
   TIMING_WINDOW_PRESETS,
   TRAVERSAL_SONGS,
@@ -23,8 +22,9 @@ import {
   type TransportPosition,
 } from '../music-core'
 import { HeroState } from './traversal/heroState'
+import { getBossCallResponsePhase, type BossCallPhase } from './traversal/encounters'
 
-export type ExperienceMode = 'jam' | 'traversal' | 'boss' | 'synth' | 'studio'
+export type ExperienceMode = 'jam' | 'traversal' | 'synth' | 'studio'
 
 export interface CustomBackingScheduler {
   scheduleTraversalWindow(params: {
@@ -64,6 +64,13 @@ export interface OutcomeBannerState {
   readonly durationSec: number
 }
 
+export interface BossPhaseSnapshot {
+  readonly bossName: string
+  readonly phase: BossCallPhase
+  readonly barInPhase: number
+  readonly phaseBars: number
+}
+
 export interface GameSessionSnapshot {
   readonly mode: ExperienceMode
   readonly songId: string
@@ -75,6 +82,8 @@ export interface GameSessionSnapshot {
   readonly position: TransportPosition
   readonly stats: PerformanceStats
   readonly progress: SectionProgressSnapshot
+  readonly outcomeBanner: OutcomeBannerState | null
+  readonly bossPhase: BossPhaseSnapshot | null
   readonly showSpatialCues: boolean
   readonly chordsEnabled: boolean
   readonly clickEnabled: boolean
@@ -109,8 +118,6 @@ export class GameSession {
   bossDefeatedAgeSec: number | null = null
   readonly hero = new HeroState()
   bossPulse = 0
-  bossDamageFlash = 0
-  bossBloomProgress = 0
   lastBossCallVoice: DrumVoice | null = null
 
   private scheduledClicks = new Set<number>()
@@ -199,10 +206,7 @@ export class GameSession {
     this.stop()
     this.mode = mode
 
-    if (mode === 'boss') {
-      this.customSongActive = false
-      this.applySong(ECHO_SENTINEL_SONG)
-    } else if (mode === 'traversal' && this.song.mode !== 'traversal') {
+    if (mode === 'traversal' && this.song.mode !== 'traversal') {
       this.customSongActive = false
       this.applySong(TRAVERSAL_SONGS[0])
     }
@@ -319,6 +323,31 @@ export class GameSession {
 
   getSnapshot(): GameSessionSnapshot {
     const audioNow = this.clock.now().audioTimeSec
+    const position = this.transport.getPosition(audioNow)
+    const activeRun = this.tracker.getActiveRun()
+    const boss = activeRun.section.boss
+    let bossPhase: BossPhaseSnapshot | null = null
+    if (
+      boss &&
+      position.rawBeat >= activeRun.startBeat &&
+      this.bossDefeatedAgeSec === null &&
+      !this.tracker.isSongCompleted()
+    ) {
+      const info = getBossCallResponsePhase({
+        section: activeRun.section,
+        startBeat: activeRun.startBeat,
+        rawBeat: position.rawBeat,
+      })
+      if (info) {
+        bossPhase = {
+          bossName: boss.name,
+          phase: info.phase,
+          barInPhase: info.barInPhase,
+          phaseBars: info.phaseBars,
+        }
+      }
+    }
+
     return {
       mode: this.mode,
       songId: this.song.id,
@@ -327,9 +356,11 @@ export class GameSession {
       policy: this.policy,
       running: this.transport.isRunning(),
       paused: this.transport.isPaused(),
-      position: this.transport.getPosition(audioNow),
+      position,
       stats: this.stats,
       progress: this.tracker.getSnapshot(),
+      outcomeBanner: this.outcomeBanner ? { ...this.outcomeBanner } : null,
+      bossPhase,
       showSpatialCues: this.showSpatialCues,
       chordsEnabled: this.backing.isChordsEnabled(),
       clickEnabled: this.backing.isClickEnabled(),
@@ -383,7 +414,6 @@ export class GameSession {
 
     this.hero.step(dt)
     this.bossPulse = Math.max(0, this.bossPulse - dt * 3.2)
-    this.bossDamageFlash = Math.max(0, this.bossDamageFlash - dt * 3.5)
     if (this.bossDefeatedAgeSec !== null) {
       this.bossDefeatedAgeSec += dt
     }
@@ -435,7 +465,7 @@ export class GameSession {
 
     if (outcome) {
       const finishedRun = this.tracker.getPreviousRun()
-      if (this.telemetryListener && finishedRun && (this.mode === 'traversal' || this.mode === 'boss')) {
+      if (this.telemetryListener && finishedRun && this.mode === 'traversal') {
         this.telemetryListener({
           songId: this.song.id,
           songVersion: this.song.version ?? '1.0.0',
@@ -471,16 +501,9 @@ export class GameSession {
         durationSec: outcome.status === 'song-complete' ? 3.5 : 2.3,
       }
       this.backing.playPhraseOutcomeStinger(outcome.status)
-      if (this.mode === 'boss') {
-        const snap = this.tracker.getSnapshot()
-        this.bossBloomProgress = Math.max(
-          this.bossBloomProgress,
-          snap.completedSections.length / Math.max(1, snap.totalSections),
-        )
-      }
     }
 
-    // Schedule upcoming clicks, intensity-layered chords, and Boss Echo telegraph cues
+    // Schedule upcoming clicks, intensity-layered chords, and Traversal boss call cues
     this.scheduleUpcomingAudio(currentBeat, horizonBeat, bpm)
   }
 
@@ -507,8 +530,6 @@ export class GameSession {
     this.bossDefeatedAgeSec = null
     this.hero.reset()
     this.bossPulse = 0
-    this.bossDamageFlash = 0
-    this.bossBloomProgress = 0
     this.lastBossCallVoice = null
   }
 
@@ -529,15 +550,6 @@ export class GameSession {
         if (result.voice === 'snare') {
           this.shatteredNoteKeys.add(key)
         }
-      }
-    }
-
-    if (this.mode === 'boss') {
-      if (result.grade === 'perfect' || result.grade === 'good') {
-        this.bossDamageFlash = 1
-        this.bossBloomProgress = Math.min(1, this.bossBloomProgress + 0.055)
-      } else if (result.grade === 'miss') {
-        this.bossPulse = 1
       }
     }
 
@@ -706,7 +718,8 @@ export class GameSession {
     if (
       this.bossDefeatedAgeSec === null &&
       !this.tracker.isSongCompleted() &&
-      (this.mode === 'boss' || (this.mode === 'traversal' && run.section.boss))
+      this.mode === 'traversal' &&
+      run.section.boss
     ) {
       for (const note of run.section.expectedDrums) {
         if (note.role !== 'boss') {

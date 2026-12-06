@@ -197,7 +197,6 @@
   color: var(--ui-text);
   cursor: pointer;
   touch-action: manipulation;
-  backdrop-filter: blur(8px);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -278,7 +277,6 @@
   color: var(--ui-text);
   cursor: pointer;
   touch-action: manipulation;
-  backdrop-filter: blur(8px);
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -485,7 +483,6 @@
   border-left: 1px solid rgba(148, 178, 224, 0.22);
   padding: 16px;
   overflow-y: auto;
-  backdrop-filter: blur(12px);
   display: flex;
   flex-direction: column;
   gap: 16px;

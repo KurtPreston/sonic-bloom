@@ -24,8 +24,6 @@ export function parseRoute(pathname: string): AppRoute {
         ? requestedSong
         : DEFAULT_TRAVERSAL_SONG_ID
     return { mode: 'traversal', songId }
-  } else if (head === 'boss') {
-    return { mode: 'boss' }
   } else if (head === 'synth') {
     return { mode: 'synth' }
   } else if (head === 'studio') {
@@ -43,8 +41,6 @@ export function formatRoutePath(route: AppRoute): string {
         ? route.songId
         : DEFAULT_TRAVERSAL_SONG_ID
     return `/traversal/${songId}`
-  } else if (route.mode === 'boss') {
-    return '/boss'
   } else if (route.mode === 'synth') {
     return '/synth'
   } else if (route.mode === 'studio') {
@@ -58,8 +54,6 @@ export function formatRouteTitle(route: AppRoute): string {
   if (route.mode === 'traversal') {
     const song = TRAVERSAL_SONGS.find((s) => s.id === route.songId)
     return song ? `Sonic Bloom — ${song.title}` : 'Sonic Bloom — Traversal'
-  } else if (route.mode === 'boss') {
-    return 'Sonic Bloom — Boss Echo'
   } else if (route.mode === 'synth') {
     return 'Sonic Bloom — Synth Lab'
   } else if (route.mode === 'studio') {

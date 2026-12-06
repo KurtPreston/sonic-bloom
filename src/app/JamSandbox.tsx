@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  TraversalStage3D,
   hitTestSpatialKit,
   type ExperienceMode,
   type GameSessionSnapshot,
+  type TraversalCameraPreset,
 } from '../game'
-import { formatMidiNote, type MidiAdapterState } from '../input'
-import {
-  type ClockSnapshot,
-  type PerformanceEvent,
-} from '../music-core'
-import { type AvSynthPatch } from '../synth'
+import { type MidiAdapterState } from '../input'
+import { type ClockSnapshot } from '../music-core'
+import { SynthStage3D, type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { SegmentedControl, ToggleButton } from '../ui'
+import { CanvasSizeTracker } from './canvasSizing'
 import { ControlDrawer } from './ControlDrawer'
+import { DiagnosticsBar } from './DiagnosticsBar'
 import { stepAndRenderFrame, type FrameContext } from './frameLoop'
 import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
@@ -22,6 +23,7 @@ import { StudioView } from './studio/StudioView'
 import { useStudioSong } from './studio/useStudioSong'
 import { SynthLabPanel } from './SynthLabPanel'
 import { TelemetryDrawer } from './TelemetryDrawer'
+import { TraversalBanners } from './TraversalBanners'
 
 // One-octave C4-C5 on-screen piano keys for quick playtesting without hardware
 const ONSCREEN_PIANO_KEYS = [
@@ -43,8 +45,17 @@ const ONSCREEN_PIANO_KEYS = [
 // Main Wave 1 Jam Sandbox integrating Canvas 2D visuals, Web Audio, Web MIDI, and diagnostics
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const synthCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const traversal3dRef = useRef<TraversalStage3D | null>(null)
+  const previewTraversal3dRef = useRef<TraversalStage3D | null>(null)
+  const synth3dRef = useRef<SynthStage3D | null>(null)
+  const cameraPresetRef = useRef<TraversalCameraPreset>('side')
+  const cameraPerspectiveRef = useRef<number>(0)
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [cameraPreset, setCameraPreset] = useState<TraversalCameraPreset>('side')
+  const [cameraPerspective, setCameraPerspective] = useState<number>(0)
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -82,8 +93,8 @@ export function JamSandbox() {
   const [gameSnapshot, setGameSnapshot] = useState<GameSessionSnapshot>(
     runtime.game.getSnapshot(),
   )
-  const [lastEvent, setLastEvent] = useState<PerformanceEvent | null>(null)
-  const [hitCount, setHitCount] = useState(0)
+  const [hasFirstHit, setHasFirstHit] = useState(false)
+  const [fps, setFps] = useState<number | null>(null)
   const {
     studioProject,
     studioEntries,
@@ -284,8 +295,7 @@ export function JamSandbox() {
 
     const unsubBus = runtime.bus.subscribe((event) => {
       if (event.kind === 'note-on') {
-        setLastEvent(event)
-        setHitCount((count) => count + 1)
+        setHasFirstHit(true)
       }
     })
 
@@ -308,15 +318,24 @@ export function JamSandbox() {
     let rafId = 0
     let lastFrameMs = performance.now()
     let loopActive = true
+    const sizeTracker = new CanvasSizeTracker()
     const frame: FrameContext = {
       runtime,
       canvasRef,
+      traversal3dRef,
+      previewTraversal3dRef,
+      synth3dRef,
+      cameraPresetRef,
+      cameraPerspectiveRef,
       kitCanvasRef,
-      previewCanvasRef,
+      sizeTracker,
       setStudioPlayheadMeasure,
       setGameSnapshot,
+      onFpsSample: setFps,
       scopeBuffer: new Float32Array(256),
       hudSyncAccumulator: 0,
+      fpsAccumulatorSec: 0,
+      fpsFrameCount: 0,
     }
 
     const renderLoop = (nowMs: number) => {
@@ -383,6 +402,7 @@ export function JamSandbox() {
     return () => {
       loopActive = false
       window.cancelAnimationFrame(rafId)
+      sizeTracker.disconnect()
       window.removeEventListener('blur', handleUnfocus)
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
@@ -393,6 +413,60 @@ export function JamSandbox() {
       runtime.stop()
     }
   }, [runtime])
+
+  // Mount and dispose the Three.js WebGL stage whenever Traversal mode is active
+  const isTraversalMode = gameSnapshot.mode === 'traversal'
+  useEffect(() => {
+    if (!isTraversalMode) {
+      return
+    }
+    const canvas = webglCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new TraversalStage3D(canvas)
+    traversal3dRef.current = stage
+    return () => {
+      traversal3dRef.current = null
+      stage.dispose()
+    }
+  }, [isTraversalMode])
+
+  // Mount and dispose the Three.js preview stage whenever Studio mode is active
+  const isStudioMode = gameSnapshot.mode === 'studio'
+  useEffect(() => {
+    if (!isStudioMode) {
+      return
+    }
+    const canvas = previewCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new TraversalStage3D(canvas)
+    previewTraversal3dRef.current = stage
+    return () => {
+      previewTraversal3dRef.current = null
+      stage.dispose()
+    }
+  }, [isStudioMode])
+
+  // Mount and dispose the Three.js Synth Lab stage whenever Synth Lab mode is active
+  const isSynthMode = gameSnapshot.mode === 'synth'
+  useEffect(() => {
+    if (!isSynthMode) {
+      return
+    }
+    const canvas = synthCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new SynthStage3D(canvas)
+    synth3dRef.current = stage
+    return () => {
+      synth3dRef.current = null
+      stage.dispose()
+    }
+  }, [isSynthMode])
 
   const midiBadge =
     midiState.status === 'ready'
@@ -406,10 +480,6 @@ export function JamSandbox() {
             : midiState.status === 'unsupported'
               ? 'MIDI: Unavailable'
               : 'MIDI: Connect'
-
-  const dispatchDeltaMs = lastEvent
-    ? Math.max(0, lastEvent.receivedAtMs - lastEvent.realTimeMs).toFixed(1)
-    : null
 
   return (
     <div className="sandbox-shell">
@@ -427,7 +497,6 @@ export function JamSandbox() {
               { value: 'synth', label: 'Synth Lab' },
               { value: 'studio', label: 'Studio' },
               { value: 'traversal', label: 'Traversal' },
-              { value: 'boss', label: 'Boss Echo' },
             ]}
           />
         </div>
@@ -490,6 +559,16 @@ export function JamSandbox() {
       {/* Gameplay HUD for Traversal and Boss Echo */}
       <GameHud
         snapshot={gameSnapshot}
+        cameraPreset={cameraPreset}
+        onCameraPresetChange={(preset) => {
+          cameraPresetRef.current = preset
+          setCameraPreset(preset)
+        }}
+        cameraPerspective={cameraPerspective}
+        onCameraPerspectiveChange={(perspective) => {
+          cameraPerspectiveRef.current = perspective
+          setCameraPerspective(perspective)
+        }}
         onPlayOrRestart={() => {
           void handleUnlockAudio().then(() => {
             runtime.game.restart()
@@ -573,7 +652,28 @@ export function JamSandbox() {
       ) : (
         <>
           <div className="stage-viewport">
-            <canvas ref={canvasRef} className="stage-canvas" />
+            {isTraversalMode ? (
+              <>
+                <canvas
+                  key="traversal-webgl"
+                  ref={webglCanvasRef}
+                  className="stage-canvas"
+                />
+                <TraversalBanners snapshot={gameSnapshot} />
+              </>
+            ) : isSynthMode ? (
+              <canvas
+                key="synth-webgl"
+                ref={synthCanvasRef}
+                className="stage-canvas"
+              />
+            ) : (
+              <canvas
+                key="stage-2d"
+                ref={canvasRef}
+                className="stage-canvas"
+              />
+            )}
 
             {/* Floating interactive Synth Rack in Synth Lab mode */}
             {gameSnapshot.mode === 'synth' && (
@@ -592,7 +692,7 @@ export function JamSandbox() {
             )}
 
             {/* Initial quiet prompt before first hit in Jam mode */}
-            {gameSnapshot.mode === 'jam' && hitCount === 0 && (
+            {gameSnapshot.mode === 'jam' && !hasFirstHit && (
               <div className="dormant-prompt" aria-live="polite">
                 <h1>Play to awaken the world</h1>
                 <p>
@@ -607,34 +707,7 @@ export function JamSandbox() {
           {/* Bottom pad/key strip and live latency/event diagnostics */}
           <footer className="bottom-dock">
         <div className="dock-header">
-          <div className="diagnostics-bar">
-            {lastEvent ? (
-              <>
-                <span>
-                  Last:{' '}
-                  <strong>
-                    {lastEvent.instrument === 'piano'
-                      ? 'piano'
-                      : (lastEvent.voice ?? 'UNMAPPED')}
-                  </strong>
-                  {lastEvent.midiNote !== undefined
-                    ? ` · MIDI ${formatMidiNote(lastEvent.midiNote)}`
-                    : ''}
-                  {lastEvent.midiChannel !== undefined
-                    ? ` (Ch ${lastEvent.midiChannel})`
-                    : ''}
-                </span>
-                <span>Vel: {Math.round(lastEvent.velocity * 100)}%</span>
-                <span>Source: {lastEvent.source}</span>
-                {dispatchDeltaMs !== null && (
-                  <span>Input Δ: {dispatchDeltaMs} ms</span>
-                )}
-                <span>Hits: {hitCount}</span>
-              </>
-            ) : (
-              <span>Waiting for first hit · Drums &amp; Piano MIDI ready</span>
-            )}
-          </div>
+          <DiagnosticsBar bus={runtime.bus} fps={fps} />
 
           <SegmentedControl
             role="tablist"
