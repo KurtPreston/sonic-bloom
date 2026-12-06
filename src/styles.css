@@ -334,6 +334,15 @@ body,
   white-space: nowrap;
 }
 
+.hud-field > span {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-persp-label {
+  display: inline-block;
+  min-width: 8.5ch;
+}
+
 .hud-field input[type='range'] {
   width: 78px;
 }

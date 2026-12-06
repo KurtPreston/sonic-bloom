@@ -226,7 +226,9 @@ export function GameHud({
                     className="hud-field"
                     title="0% = orthographic (isometric), 100% = full natural perspective"
                   >
-                    <span>Persp {Math.round(cameraPerspective * 100)}%</span>
+                    <span className="hud-persp-label">
+                      Persp {Math.round(cameraPerspective * 100)}%
+                    </span>
                     <Slider
                       aria-label="Camera perspective"
                       min={0}
