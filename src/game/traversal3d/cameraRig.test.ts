@@ -62,30 +62,44 @@ describe('TraversalCameraRig', () => {
     expect(rig.camera.position.distanceTo(expected.position)).toBeLessThan(0.25)
   })
 
-  it('switches cleanly between perspective and orthographic (isometric) projection', () => {
+  it('sweeps smoothly from orthographic (0) through telephoto to wide perspective (1)', () => {
     const rig = new TraversalCameraRig()
     const cam = rig.step({
       width: 1200,
       height: 600,
       section: sampleSection,
-      preset: 'angled',
-      projection: 'orthographic',
+      preset: 'side',
+      perspective: 0,
       dtSec: 0.016,
     })
 
     expect(rig.getActiveCamera()).toBe(rig.orthoCamera)
-    expect(rig.orthoCamera.right - rig.orthoCamera.left).toBeCloseTo(
-      cam.visibleBeatsWidth * 1.04,
-      3,
-    )
-    expect(rig.orthoCamera.position.distanceTo(rig.camera.position)).toBeCloseTo(0, 5)
+    expect(rig.orthoCamera.right - rig.orthoCamera.left).toBeCloseTo(cam.visibleBeatsWidth, 3)
+
+    const telePose = computeCameraPresetPose({
+      width: 1200,
+      height: 600,
+      section: sampleSection,
+      preset: 'side',
+      perspective: 0.1,
+    })
+    const widePose = computeCameraPresetPose({
+      width: 1200,
+      height: 600,
+      section: sampleSection,
+      preset: 'side',
+      perspective: 1,
+    })
+
+    expect(telePose.fov).toBeLessThan(widePose.fov)
+    expect(telePose.position.z).toBeGreaterThan(widePose.position.z)
 
     rig.step({
       width: 1200,
       height: 600,
       section: sampleSection,
-      preset: 'angled',
-      projection: 'perspective',
+      preset: 'side',
+      perspective: 0.5,
       dtSec: 0.016,
     })
     expect(rig.getActiveCamera()).toBe(rig.camera)

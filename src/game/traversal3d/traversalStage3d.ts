@@ -1,11 +1,7 @@
 import * as THREE from 'three'
 import type { GameSession } from '../gameSession'
 import { BossRig3D } from './bossRig3d'
-import {
-  TraversalCameraRig,
-  type TraversalCameraPreset,
-  type TraversalProjectionMode,
-} from './cameraRig'
+import { TraversalCameraRig, type TraversalCameraPreset } from './cameraRig'
 import { CelMaterialCache } from './celMaterial'
 import { WebGLStageEngine } from './engine'
 import { Hero3D } from './hero3d'
@@ -18,7 +14,7 @@ export interface RenderTraversal3DParams {
   readonly rawBeat: number
   readonly dtSec: number
   readonly cameraPreset: TraversalCameraPreset
-  readonly projection?: TraversalProjectionMode
+  readonly cameraPerspective?: number
   readonly customSynthEnergy?: number
 }
 
@@ -62,7 +58,7 @@ export class TraversalStage3D {
     rawBeat,
     dtSec,
     cameraPreset,
-    projection = 'perspective',
+    cameraPerspective = 0,
     customSynthEnergy = 0,
   }: RenderTraversal3DParams): void {
     const { width, height } = this.engine.getSize()
@@ -100,7 +96,7 @@ export class TraversalStage3D {
       height,
       section: activeRun.section,
       preset: effectivePreset,
-      projection,
+      perspective: cameraPerspective,
       dtSec,
     })
 

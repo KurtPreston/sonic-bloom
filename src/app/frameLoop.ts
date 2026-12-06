@@ -5,7 +5,6 @@ import {
   renderTraversalWorld,
   type GameSessionSnapshot,
   type TraversalCameraPreset,
-  type TraversalProjectionMode,
   type TraversalStage3D,
 } from '../game'
 import { renderAvSynthStage } from '../synth'
@@ -21,7 +20,7 @@ export interface FrameContext {
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly traversal3dRef: RefObject<TraversalStage3D | null>
   readonly cameraPresetRef: RefObject<TraversalCameraPreset>
-  readonly cameraProjectionRef: RefObject<TraversalProjectionMode>
+  readonly cameraPerspectiveRef: RefObject<number>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly previewCanvasRef: RefObject<HTMLCanvasElement | null>
   readonly sizeTracker: CanvasSizeTracker
@@ -95,7 +94,7 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       rawBeat,
       dtSec,
       cameraPreset: frame.cameraPresetRef.current,
-      projection: frame.cameraProjectionRef.current,
+      cameraPerspective: frame.cameraPerspectiveRef.current,
       customSynthEnergy,
     })
   } else {

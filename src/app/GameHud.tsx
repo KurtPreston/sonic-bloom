@@ -1,8 +1,4 @@
-import type {
-  GameSessionSnapshot,
-  TraversalCameraPreset,
-  TraversalProjectionMode,
-} from '../game'
+import type { GameSessionSnapshot, TraversalCameraPreset } from '../game'
 import {
   TRAVERSAL_SONGS,
   computeAccuracyPercent,
@@ -16,8 +12,8 @@ export interface GameHudProps {
   readonly snapshot: GameSessionSnapshot
   readonly cameraPreset: TraversalCameraPreset
   readonly onCameraPresetChange: (preset: TraversalCameraPreset) => void
-  readonly cameraProjection: TraversalProjectionMode
-  readonly onToggleCameraProjection: () => void
+  readonly cameraPerspective: number
+  readonly onCameraPerspectiveChange: (perspective: number) => void
   readonly onPlayOrRestart: () => void
   readonly onPause: () => void
   readonly onResume: () => void
@@ -37,8 +33,8 @@ export function GameHud({
   snapshot,
   cameraPreset,
   onCameraPresetChange,
-  cameraProjection,
-  onToggleCameraProjection,
+  cameraPerspective,
+  onCameraPerspectiveChange,
   onPlayOrRestart,
   onPause,
   onResume,
@@ -226,14 +222,22 @@ export function GameHud({
                     <option value="angled">Cam: 3/4</option>
                     <option value="overhead">Cam: Overhead</option>
                   </select>
-                  <ToggleButton
-                    size="sm"
-                    active={cameraProjection === 'orthographic'}
-                    title="Toggle between isometric (orthographic) and natural perspective projection"
-                    onClick={onToggleCameraProjection}
+                  <label
+                    className="hud-field"
+                    title="0% = orthographic (isometric), 100% = full natural perspective"
                   >
-                    {cameraProjection === 'orthographic' ? 'Iso' : 'Persp'}
-                  </ToggleButton>
+                    <span>Persp {Math.round(cameraPerspective * 100)}%</span>
+                    <Slider
+                      aria-label="Camera perspective"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(cameraPerspective * 100)}
+                      onChange={(e) => {
+                        onCameraPerspectiveChange(Number(e.target.value) / 100)
+                      }}
+                    />
+                  </label>
                 </>
               )}
             </div>
