@@ -12,7 +12,7 @@ import type { GameSession } from '../gameSession'
 import type { CelMaterialCache } from './celMaterial'
 import { createCelMesh } from './celMaterial'
 import type { SpriteLabelPool } from './spriteLabels'
-import { TRACK_DEPTH } from './world3d'
+import { GROUND_THICKNESS, TRACK_DEPTH } from './world3d'
 
 const MISS_COLOR = '#ef4444'
 const INK_COLOR = '#1e1b2e'
@@ -39,7 +39,10 @@ export interface WorldCloudOrigin {
 
 interface ChasmEntry {
   readonly group: THREE.Group
-  readonly pit: THREE.Mesh
+  readonly pitBackdrop: THREE.Mesh
+  readonly pitDepthShadow: THREE.Mesh
+  readonly leftWall: THREE.Mesh
+  readonly rightWall: THREE.Mesh
   readonly leftLip: THREE.Mesh
   readonly rightLip: THREE.Mesh
   readonly leftHalo: THREE.Mesh
@@ -138,40 +141,75 @@ export class TraversalObstacles3D {
   }
 
   private buildChasmPool(): void {
-    const pitGeo = this.trackGeo(new THREE.BoxGeometry(1, 0.24, TRACK_DEPTH * 0.98))
-    const lipGeo = this.trackGeo(new THREE.BoxGeometry(0.06, 0.12, TRACK_DEPTH * 1.01))
-    const haloGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.18, TRACK_DEPTH * 1.03))
-    const pitMat = this.materials.getBasic({ color: '#05060c' })
+    const pitDepth = GROUND_THICKNESS + 0.1
+    const backdropGeo = this.trackGeo(new THREE.PlaneGeometry(1, pitDepth))
+    const depthShadowGeo = this.trackGeo(new THREE.PlaneGeometry(1, pitDepth * 0.72))
+    const wallGeo = this.trackGeo(new THREE.BoxGeometry(0.08, pitDepth, TRACK_DEPTH * 1.005))
+    const lipGeo = this.trackGeo(new THREE.BoxGeometry(0.11, 0.11, TRACK_DEPTH * 1.02))
+    const haloGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.16, TRACK_DEPTH * 1.04))
+
+    const backdropMat = this.materials.getBasic({ color: '#03040a' })
+    const shadowMat = this.materials.getBasic({
+      color: '#000000',
+      transparent: true,
+      opacity: 0.75,
+    })
+    const wallMat = this.materials.getToon({ color: '#1e2b4d' })
 
     for (let i = 0; i < MAX_CHASM_POOL; i += 1) {
       const group = new THREE.Group()
       group.visible = false
-      const pit = new THREE.Mesh(pitGeo, pitMat)
-      pit.position.set(0.5, -0.09, 0)
-      group.add(pit)
 
+      // Deep dark void back-wall inside the cutout so the chasm drops visibly below the ground
+      const pitBackdrop = new THREE.Mesh(backdropGeo, backdropMat)
+      pitBackdrop.position.set(0.5, -pitDepth * 0.5 - 0.02, -TRACK_DEPTH * 0.48)
+      group.add(pitBackdrop)
+
+      // Darker abyss layer deeper in the pit for vertical depth cue
+      const pitDepthShadow = new THREE.Mesh(depthShadowGeo, shadowMat)
+      pitDepthShadow.position.set(0.5, -pitDepth * 0.64, -TRACK_DEPTH * 0.44)
+      group.add(pitDepthShadow)
+
+      // Crisp left & right vertical cliff walls descending into the pit
+      const leftWall = new THREE.Mesh(wallGeo, wallMat)
+      leftWall.position.set(-0.04, -pitDepth * 0.5 - 0.02, 0)
+      const rightWall = new THREE.Mesh(wallGeo, wallMat)
+      rightWall.position.set(1.04, -pitDepth * 0.5 - 0.02, 0)
+      group.add(leftWall, rightWall)
+
+      // Glowing kick-colored takeoff & landing rim lips at the top cliff edges
       const kickMat = this.materials.getToon({
         color: DRUM_VOICE_BY_ID.kick.color,
         emissive: DRUM_VOICE_BY_ID.kick.color,
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.55,
       })
       const haloMat = this.materials.getBasic({
         color: DRUM_VOICE_BY_ID.kick.color,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.3,
       })
       const leftLip = new THREE.Mesh(lipGeo, kickMat)
       const rightLip = new THREE.Mesh(lipGeo, kickMat)
       const leftHalo = new THREE.Mesh(haloGeo, haloMat)
       const rightHalo = new THREE.Mesh(haloGeo, haloMat)
-      leftLip.position.set(0, 0.01, 0)
-      rightLip.position.set(1, 0.01, 0)
-      leftHalo.position.set(0, 0.02, 0)
-      rightHalo.position.set(1, 0.02, 0)
+      leftLip.position.set(-0.03, -0.02, 0)
+      rightLip.position.set(1.03, -0.02, 0)
+      leftHalo.position.set(-0.03, -0.02, 0)
+      rightHalo.position.set(1.03, -0.02, 0)
       group.add(leftHalo, rightHalo, leftLip, rightLip)
 
       this.group.add(group)
-      this.chasms.push({ group, pit, leftLip, rightLip, leftHalo, rightHalo })
+      this.chasms.push({
+        group,
+        pitBackdrop,
+        pitDepthShadow,
+        leftWall,
+        rightWall,
+        leftLip,
+        rightLip,
+        leftHalo,
+        rightHalo,
+      })
     }
   }
 
@@ -591,16 +629,19 @@ export class TraversalObstacles3D {
   }): void {
     entry.group.visible = true
     entry.group.position.set(beatsUntil, 0, 0)
-    entry.pit.scale.x = chasmWidthBeats
-    entry.pit.position.x = chasmWidthBeats * 0.5
-    entry.rightLip.position.x = chasmWidthBeats
-    entry.rightHalo.position.x = chasmWidthBeats
+    entry.pitBackdrop.scale.x = chasmWidthBeats
+    entry.pitBackdrop.position.x = chasmWidthBeats * 0.5
+    entry.pitDepthShadow.scale.x = chasmWidthBeats
+    entry.pitDepthShadow.position.x = chasmWidthBeats * 0.5
+    entry.rightWall.position.x = chasmWidthBeats + 0.04
+    entry.rightLip.position.x = chasmWidthBeats + 0.03
+    entry.rightHalo.position.x = chasmWidthBeats + 0.03
 
     const edgeColor = state === 'missed' ? MISS_COLOR : DRUM_VOICE_BY_ID.kick.color
     const lipMat = this.materials.getToon({
       color: edgeColor,
       emissive: edgeColor,
-      emissiveIntensity: state === 'hit' ? 0.75 : 0.4,
+      emissiveIntensity: state === 'hit' ? 0.8 : 0.45,
     })
     const haloMat = this.materials.getBasic({
       color: edgeColor,
