@@ -104,4 +104,21 @@ describe('TraversalCameraRig', () => {
     })
     expect(rig.getActiveCamera()).toBe(rig.camera)
   })
+
+  it('keeps ample Y-axis headroom above clouds even on wide short viewports', () => {
+    const pose = computeCameraPresetPose({
+      width: 1600,
+      height: 520,
+      section: sampleSection,
+      preset: 'side',
+      perspective: 0,
+    })
+
+    const visibleTopY = pose.target.y + pose.orthoHalfHeight
+    const visibleBottomY = pose.target.y - pose.orthoHalfHeight
+    // Clouds sit around y = 2.6..2.94; ensure clear space above them for top HUD / retry banner
+    expect(visibleTopY).toBeGreaterThanOrEqual(4.0)
+    // Ground (y = 0) still shows pit depth and beat ruler below it
+    expect(visibleBottomY).toBeLessThanOrEqual(-1.1)
+  })
 })

@@ -24,6 +24,9 @@ export interface StepCameraRigParams {
   readonly dtSec: number
 }
 
+const CAMERA_ZOOM_OUT = 1.22
+const MIN_VISIBLE_HEIGHT = 5.4
+
 // Compute the ideal 3D camera pose for a given viewport, song section zoom, preset, and perspective amount
 export function computeCameraPresetPose({
   width,
@@ -38,11 +41,14 @@ export function computeCameraPresetPose({
   const layout = computeTraversalCamera({ width: safeW, section })
   const clampedPersp = THREE.MathUtils.clamp(perspective, 0, 1)
 
-  // World units = beats along X; place hero at x=0 and look ahead so hero sits at runnerX
-  const visibleBeatsWidth = Math.max(6, safeW / Math.max(1, layout.pixelsPerBeat))
-  const heroOffsetX = (safeW * 0.5 - layout.runnerX) / Math.max(1, layout.pixelsPerBeat)
-  const visibleBeatsHeight = visibleBeatsWidth / aspect
-  const targetY = visibleBeatsHeight * 0.22
+  // Zoom out slightly and guarantee enough vertical headroom so clouds stay well below the top HUD
+  const baseVisibleWidth =
+    Math.max(6, safeW / Math.max(1, layout.pixelsPerBeat)) * CAMERA_ZOOM_OUT
+  const visibleBeatsHeight = Math.max(MIN_VISIBLE_HEIGHT, baseVisibleWidth / aspect)
+  const visibleBeatsWidth = visibleBeatsHeight * aspect
+  const runnerFrac = layout.runnerX / safeW
+  const heroOffsetX = (0.5 - runnerFrac) * visibleBeatsWidth
+  const targetY = visibleBeatsHeight * 0.27
 
   // Map 0..1 perspective onto a telephoto-to-wide FOV range; at 0, use reference distance for orthographic view direction
   const minFov = 4
