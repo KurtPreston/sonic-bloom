@@ -9,12 +9,41 @@ import {
 
 export type SongSectionKind = 'groove' | 'call-response'
 
+export type InstrumentPerformanceClass = 'drums' | 'monophonic' | 'polyphonic'
+
+export type PhaseGameplayMode =
+  | 'platformer'
+  | 'call-response'
+  | 'sheet-music'
+  | 'beat-em-up'
+  | 'missile-defense'
+
 export type CrescendoIntensity = 0 | 1 | 2 | 3
 
 export interface BossIdentity {
   readonly id: 'boots' | 'claus'
   readonly name: string
   readonly subtitle: string
+}
+
+export interface ExpectedPitchedNote {
+  readonly id: string
+  readonly beat: number
+  readonly durationBeats: number
+  readonly midiNote: number
+  readonly velocity?: number
+  readonly part?: string
+  readonly role?: 'player' | 'boss'
+}
+
+export interface SectionInstrumentStream {
+  readonly instrumentId: string
+  readonly instrumentName: string
+  readonly performanceClass: InstrumentPerformanceClass
+  readonly role: 'player' | 'ambient'
+  readonly modeRole?: string
+  readonly drums?: readonly ExpectedDrumNote[]
+  readonly pitched?: readonly ExpectedPitchedNote[]
 }
 
 export interface SongSection {
@@ -25,6 +54,7 @@ export interface SongSection {
   readonly group?: string
   readonly boss?: BossIdentity
   readonly kind: SongSectionKind
+  readonly mode?: PhaseGameplayMode
   readonly measures: number
   readonly phraseMeasures: number
   readonly totalBeats: number
@@ -32,6 +62,8 @@ export interface SongSection {
   readonly intensity: CrescendoIntensity
   readonly expectedDrums: readonly ExpectedDrumNote[]
   readonly chords: readonly HarmonyChord[]
+  // Lossless per-instrument compiled note streams for multi-instrument and ambient projections
+  readonly instrumentStreams?: readonly SectionInstrumentStream[]
 }
 
 export interface SongChart {
