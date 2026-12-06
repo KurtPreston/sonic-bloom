@@ -15,7 +15,7 @@ Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built 
 
 Before adding or modifying any React UI components or styles, read [`docs/ui-guidelines.md`](docs/ui-guidelines.md).
 
-- Use the shared UI primitives in `src/ui/` (`Button`, `ToggleButton`, `SegmentedControl`, `Select`, `Input`, `Badge`, `Drawer`) instead of creating ad-hoc button, input, select, badge, or drawer styles.
+- Use the shared UI primitives in `src/ui/` (`Button`, `ToggleButton`, `SegmentedControl`, `Select`, `Input`, `Slider`, `Badge`, `Drawer`) instead of creating ad-hoc button, input, select, slider, badge, or drawer styles.
 - When introducing a new reusable UI pattern or variant, add it to `src/ui/` and update `docs/ui-guidelines.md`.
 
 ## Code Conventions

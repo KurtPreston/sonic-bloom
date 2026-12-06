@@ -5,7 +5,7 @@ import {
   type ConsequencePolicyId,
   type TimingPresetId,
 } from '../music-core'
-import { Badge, Button, Select, ToggleButton, type BadgeTone } from '../ui'
+import { Badge, Button, Select, Slider, ToggleButton, type BadgeTone } from '../ui'
 import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
@@ -122,8 +122,7 @@ export function GameHud({
           <div className="hud-tuning-inline">
             <label className="hud-field">
               <span>BPM {snapshot.bpm}</span>
-              <input
-                type="range"
+              <Slider
                 min={60}
                 max={120}
                 step={2}

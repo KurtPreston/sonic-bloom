@@ -41,6 +41,12 @@
   --ui-radius-sm: 6px;
   --ui-radius-md: 8px;
   --ui-radius-pill: 999px;
+
+  --ui-target-md: 30px;
+  --ui-target-sm: 26px;
+  --ui-target-xs: 24px;
+  --ui-slider-height: 26px;
+  --ui-slider-thumb: 16px;
 }
 
 /* Shared focus-visible ring across all interactive UI primitives */
@@ -48,7 +54,8 @@
 .ui-toggle:focus-visible,
 .ui-segment:focus-visible,
 .ui-select:focus-visible,
-.ui-input:focus-visible {
+.ui-input:focus-visible,
+.ui-slider:focus-visible {
   outline: 2px solid var(--ui-border-focus);
   outline-offset: 1px;
 }
@@ -68,6 +75,7 @@
   background: var(--ui-surface);
   color: var(--ui-text);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -88,31 +96,31 @@
 .ui-btn-md {
   font-size: 0.8rem;
   padding: 6px 12px;
-  min-height: 30px;
+  min-height: var(--ui-target-md);
 }
 
 .ui-btn-sm {
   font-size: 0.75rem;
   padding: 4px 10px;
-  min-height: 26px;
+  min-height: var(--ui-target-sm);
   border-radius: var(--ui-radius-sm);
 }
 
 .ui-btn-xs {
   font-size: 0.72rem;
   padding: 3px 8px;
-  min-height: 24px;
+  min-height: var(--ui-target-xs);
   border-radius: var(--ui-radius-sm);
 }
 
 .ui-btn-icon {
   padding-left: 6px;
   padding-right: 6px;
-  min-width: 26px;
+  min-width: var(--ui-target-sm);
 }
 
 .ui-btn-xs.ui-btn-icon {
-  min-width: 24px;
+  min-width: var(--ui-target-xs);
 }
 
 .ui-btn-primary {
@@ -188,6 +196,7 @@
   background: var(--ui-surface);
   color: var(--ui-text);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -208,16 +217,19 @@
 .ui-toggle-md {
   font-size: 0.8rem;
   padding: 6px 12px;
+  min-height: var(--ui-target-md);
 }
 
 .ui-toggle-sm {
   font-size: 0.74rem;
   padding: 4px 10px;
+  min-height: var(--ui-target-sm);
 }
 
 .ui-toggle-xs {
   font-size: 0.72rem;
   padding: 3px 8px;
+  min-height: var(--ui-target-xs);
 }
 
 .ui-toggle-ok,
@@ -264,6 +276,7 @@
   background: var(--ui-surface);
   color: var(--ui-text);
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
@@ -284,11 +297,13 @@
 .ui-segment-md {
   font-size: 0.8rem;
   padding: 6px 12px;
+  min-height: var(--ui-target-md);
 }
 
 .ui-segment-sm {
   font-size: 0.72rem;
   padding: 3px 9px;
+  min-height: var(--ui-target-sm);
 }
 
 /* Select & Input (rounded-rect form controls matching Button scale) */
@@ -300,6 +315,7 @@
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-md);
   line-height: 1.2;
+  touch-action: manipulation;
   transition: border-color 120ms ease;
 }
 
@@ -318,15 +334,75 @@
 .ui-input-md {
   font-size: 0.8rem;
   padding: 5px 10px;
-  min-height: 30px;
+  min-height: var(--ui-target-md);
 }
 
 .ui-select-sm,
 .ui-input-sm {
   font-size: 0.75rem;
   padding: 4px 8px;
-  min-height: 26px;
+  min-height: var(--ui-target-sm);
   border-radius: var(--ui-radius-sm);
+}
+
+/* Slider (range input with custom track and touch-friendly thumb) */
+.ui-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: var(--ui-slider-height);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.ui-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(148, 178, 224, 0.24);
+  border: 1px solid rgba(148, 178, 224, 0.2);
+}
+
+.ui-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--ui-slider-thumb);
+  height: var(--ui-slider-thumb);
+  margin-top: calc((6px - var(--ui-slider-thumb)) / 2 - 1px);
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2px solid #e0f2fe;
+  box-shadow: 0 1px 6px rgba(2, 6, 23, 0.55);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.ui-slider:hover:not(:disabled)::-webkit-slider-thumb,
+.ui-slider:active:not(:disabled)::-webkit-slider-thumb {
+  background: #7dd3fc;
+  transform: scale(1.08);
+}
+
+.ui-slider::-moz-range-track {
+  height: 6px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(148, 178, 224, 0.24);
+  border: 1px solid rgba(148, 178, 224, 0.2);
+}
+
+.ui-slider::-moz-range-thumb {
+  width: var(--ui-slider-thumb);
+  height: var(--ui-slider-thumb);
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2px solid #e0f2fe;
+  box-shadow: 0 1px 6px rgba(2, 6, 23, 0.55);
+  transition: transform 120ms ease, background-color 120ms ease;
 }
 
 /* Badge (non-interactive pill labels and status indicators) */
@@ -416,6 +492,25 @@
   width: min(440px, 94vw);
 }
 
+.ui-drawer-left {
+  right: auto;
+  left: 0;
+  border-left: none;
+  border-right: 1px solid rgba(148, 178, 224, 0.22);
+}
+
+.ui-drawer-bottom {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-height: min(65vh, 520px);
+  border-left: none;
+  border-top: 1px solid rgba(148, 178, 224, 0.28);
+  border-radius: 14px 14px 0 0;
+}
+
 .ui-drawer-header {
   display: flex;
   align-items: center;
@@ -442,4 +537,23 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #8ba3c7;
+}
+
+/* Touch & tablet target scaling for coarse pointers or explicit touch mode */
+@media (pointer: coarse) {
+  :root {
+    --ui-target-md: 42px;
+    --ui-target-sm: 38px;
+    --ui-target-xs: 36px;
+    --ui-slider-height: 44px;
+    --ui-slider-thumb: 26px;
+  }
+}
+
+[data-touch-ui='true'] {
+  --ui-target-md: 42px;
+  --ui-target-sm: 38px;
+  --ui-target-xs: 36px;
+  --ui-slider-height: 44px;
+  --ui-slider-thumb: 26px;
 }
