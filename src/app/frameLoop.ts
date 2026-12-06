@@ -5,7 +5,7 @@ import {
   type TraversalCameraPreset,
   type TraversalStage3D,
 } from '../game'
-import { renderAvSynthStage } from '../synth'
+import type { SynthStage3D } from '../synth'
 import { CanvasSizeTracker } from './canvasSizing'
 import { stepAndRenderStudioPreview } from './studioPreviewFrame'
 import { renderStage } from '../visual'
@@ -17,6 +17,7 @@ export interface FrameContext {
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly traversal3dRef: RefObject<TraversalStage3D | null>
   readonly previewTraversal3dRef: RefObject<TraversalStage3D | null>
+  readonly synth3dRef: RefObject<SynthStage3D | null>
   readonly cameraPresetRef: RefObject<TraversalCameraPreset>
   readonly cameraPerspectiveRef: RefObject<number>
   readonly kitCanvasRef: RefObject<HTMLCanvasElement | null>
@@ -83,9 +84,9 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
     }
   }
 
-  // Render Traversal through the cel-shaded Three.js WebGL stage when active
-  const traversal3d = frame.traversal3dRef.current
+  // Render active stage: Traversal and Synth Lab use Three.js; Jam uses lightweight Canvas 2D
   if (activeMode === 'traversal') {
+    const traversal3d = frame.traversal3dRef.current
     if (traversal3d) {
       const rawBeat = runtime.game.transport.getRawBeat(runtime.clock.now().audioTimeSec)
       const synthLayers = runtime.game.isCustomSongActive()
@@ -101,7 +102,19 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
         customSynthEnergy,
       })
     }
-  } else if (activeMode === 'jam' || activeMode === 'synth') {
+  } else if (activeMode === 'synth') {
+    const synth3d = frame.synth3dRef.current
+    if (synth3d) {
+      const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
+      synth3d.render({
+        state: runtime.avSynthVisual,
+        patch: runtime.avSynth.getPatch(),
+        timeSec: runtime.clock.now().audioTimeSec,
+        bpm: runtime.avSynth.getBpm(),
+        waveformSamples: hasScope ? scopeBuffer : undefined,
+      })
+    }
+  } else if (activeMode === 'jam') {
     const canvas = canvasRef.current
     if (canvas) {
       const { width, height, dpr } = frame.sizeTracker.syncCanvas(canvas)
@@ -109,26 +122,12 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
       if (ctx) {
         ctx.save()
         ctx.scale(dpr, dpr)
-        if (activeMode === 'jam') {
-          renderStage({
-            ctx,
-            width,
-            height,
-            state: runtime.stage,
-          })
-        } else {
-          const hasScope = runtime.avSynth.getWaveformSamples(scopeBuffer)
-          renderAvSynthStage({
-            ctx,
-            width,
-            height,
-            state: runtime.avSynthVisual,
-            patch: runtime.avSynth.getPatch(),
-            timeSec: runtime.clock.now().audioTimeSec,
-            bpm: runtime.avSynth.getBpm(),
-            waveformSamples: hasScope ? scopeBuffer : undefined,
-          })
-        }
+        renderStage({
+          ctx,
+          width,
+          height,
+          state: runtime.stage,
+        })
         ctx.restore()
       }
     }

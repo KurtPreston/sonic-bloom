@@ -8,7 +8,7 @@ import {
 } from '../game'
 import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
-import { type AvSynthPatch } from '../synth'
+import { SynthStage3D, type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { SegmentedControl, ToggleButton } from '../ui'
 import { CanvasSizeTracker } from './canvasSizing'
@@ -46,8 +46,10 @@ const ONSCREEN_PIANO_KEYS = [
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const synthCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const traversal3dRef = useRef<TraversalStage3D | null>(null)
   const previewTraversal3dRef = useRef<TraversalStage3D | null>(null)
+  const synth3dRef = useRef<SynthStage3D | null>(null)
   const cameraPresetRef = useRef<TraversalCameraPreset>('side')
   const cameraPerspectiveRef = useRef<number>(0)
   const kitCanvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -322,6 +324,7 @@ export function JamSandbox() {
       canvasRef,
       traversal3dRef,
       previewTraversal3dRef,
+      synth3dRef,
       cameraPresetRef,
       cameraPerspectiveRef,
       kitCanvasRef,
@@ -446,6 +449,24 @@ export function JamSandbox() {
       stage.dispose()
     }
   }, [isStudioMode])
+
+  // Mount and dispose the Three.js Synth Lab stage whenever Synth Lab mode is active
+  const isSynthMode = gameSnapshot.mode === 'synth'
+  useEffect(() => {
+    if (!isSynthMode) {
+      return
+    }
+    const canvas = synthCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new SynthStage3D(canvas)
+    synth3dRef.current = stage
+    return () => {
+      synth3dRef.current = null
+      stage.dispose()
+    }
+  }, [isSynthMode])
 
   const midiBadge =
     midiState.status === 'ready'
@@ -640,6 +661,12 @@ export function JamSandbox() {
                 />
                 <TraversalBanners snapshot={gameSnapshot} />
               </>
+            ) : isSynthMode ? (
+              <canvas
+                key="synth-webgl"
+                ref={synthCanvasRef}
+                className="stage-canvas"
+              />
             ) : (
               <canvas
                 key="stage-2d"
