@@ -1,6 +1,5 @@
 import type { RefObject } from 'react'
 import {
-  renderBossArena,
   renderSpatialKitCues,
   renderTraversalWorld,
   type GameSessionSnapshot,
@@ -124,38 +123,28 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
             bpm: runtime.avSynth.getBpm(),
             waveformSamples: hasScope ? scopeBuffer : undefined,
           })
-        } else {
+        } else if (activeMode === 'traversal') {
           const rawBeat = runtime.game.transport.getRawBeat(
             runtime.clock.now().audioTimeSec,
           )
-          if (activeMode === 'traversal') {
-            renderTraversalWorld({
-              ctx,
-              width,
-              height,
-              session: runtime.game,
-              rawBeat,
-              backdrop: runtime.game.isCustomSongActive()
-                ? (backdropCtx) =>
-                    renderSongSynthStage({
-                      ctx: backdropCtx,
-                      width,
-                      height,
-                      layers: runtime.songPlayback.visuals.getLayers(),
-                      timeSec: audioNowSec,
-                      bpm: runtime.game.transport.getBpm(),
-                    })
-                : undefined,
-            })
-          } else {
-            renderBossArena({
-              ctx,
-              width,
-              height,
-              session: runtime.game,
-              rawBeat,
-            })
-          }
+          renderTraversalWorld({
+            ctx,
+            width,
+            height,
+            session: runtime.game,
+            rawBeat,
+            backdrop: runtime.game.isCustomSongActive()
+              ? (backdropCtx) =>
+                  renderSongSynthStage({
+                    ctx: backdropCtx,
+                    width,
+                    height,
+                    layers: runtime.songPlayback.visuals.getLayers(),
+                    timeSec: audioNowSec,
+                    bpm: runtime.game.transport.getBpm(),
+                  })
+              : undefined,
+          })
         }
         ctx.restore()
       }

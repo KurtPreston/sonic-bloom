@@ -464,7 +464,6 @@ export function JamSandbox() {
               { value: 'synth', label: 'Synth Lab' },
               { value: 'studio', label: 'Studio' },
               { value: 'traversal', label: 'Traversal' },
-              { value: 'boss', label: 'Boss Echo' },
             ]}
           />
         </div>
