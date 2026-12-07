@@ -54,29 +54,29 @@ const HEAD_BIND_Y = 0.76
 const HEAD_BIND_Z = 0.055
 const BODY_TOTAL_HEIGHT = 1.06
 
-// Shared cross-section profile for a leaner feline seated torso, distinct neck, and cheeky cat head
+// Shared cross-section profile for a chonky-yet-feline seated torso, distinct neck, and cheeky cat head
 function computeBodyCrossSection(t: number, uzSign: number): {
   readonly rx: number
   readonly rz: number
   readonly backSlopeZ: number
 } {
-  // Slimmer feline ribcage/waist base (avoids a round snowman silhouette)
-  const baseWidth = 0.215
-  const baseDepth = 0.205
+  // Plush feline ribcage/belly base — cozy chonk without turning into stacked spheres
+  const baseWidth = 0.244
+  const baseDepth = 0.232
 
   // Seated feline haunch/pelvis fullness low at the base (deeper back-to-front than side-to-side)
-  const haunchBulge = Math.exp(-Math.pow((t - 0.18) / 0.20, 2))
-  // Defined cat waist taper through the mid-torso
-  const waistTaper = Math.exp(-Math.pow((t - 0.42) / 0.14, 2)) * 0.028
+  const haunchBulge = Math.exp(-Math.pow((t - 0.18) / 0.21, 2))
+  // Gentle cat waist taper through the mid-torso
+  const waistTaper = Math.exp(-Math.pow((t - 0.43) / 0.14, 2)) * 0.015
   // Clear neck indentation separating shoulders from the hooded cat head
-  const neckPinch = Math.exp(-Math.pow((t - 0.56) / 0.085, 2)) * (uzSign < 0 ? 0.058 : 0.036)
+  const neckPinch = Math.exp(-Math.pow((t - 0.56) / 0.088, 2)) * (uzSign < 0 ? 0.044 : 0.026)
   // Wider, cheeky feline head (broader side-to-side at the cheeks than front-to-back)
   const headRegion = Math.exp(-Math.pow((t - 0.78) / 0.19, 2))
   const cheekFlare = Math.exp(-Math.pow((t - 0.74) / 0.15, 2)) * 0.022
 
   // S-curved feline seated posture: haunch back, chest gently forward, head poised forward
   const backSlopeZ =
-    -Math.exp(-Math.pow((t - 0.18) / 0.22, 2)) * 0.085 +
+    -Math.exp(-Math.pow((t - 0.18) / 0.22, 2)) * 0.088 +
     Math.exp(-Math.pow((t - 0.78) / 0.22, 2)) * 0.055
 
   // Subtle forward feline muzzle/cheek plane on the front of the head
@@ -85,11 +85,11 @@ function computeBodyCrossSection(t: number, uzSign: number): {
 
   const rx = Math.max(
     0.05,
-    baseWidth + haunchBulge * 0.095 - waistTaper - neckPinch + headRegion * 0.135 + cheekFlare,
+    baseWidth + haunchBulge * 0.112 - waistTaper - neckPinch + headRegion * 0.125 + cheekFlare,
   )
   const rz = Math.max(
     0.05,
-    (baseDepth + haunchBulge * 0.125 - waistTaper * 0.8 - neckPinch + headRegion * 0.095) * frontFactor,
+    (baseDepth + haunchBulge * 0.140 - waistTaper * 0.8 - neckPinch + headRegion * 0.088) * frontFactor,
   )
   return { rx, rz, backSlopeZ }
 }
@@ -403,24 +403,24 @@ export function buildCatEarGeometry(): THREE.BufferGeometry {
   return geo
 }
 
-// Build a bold, sharp-angled trapezoid eye shape (wider slanted top edge, narrower bottom edge)
+// Build a steeply slanted trapezoid cat-eye matching the reference sketches (parallel diagonal top & bottom edges)
 export function buildTrapezoidEyeGeometry(width: number, height: number): THREE.ShapeGeometry {
   const shape = new THREE.Shape()
-  // Inner nose side is on -X, outer cheek wing is on +X (mirrored per eye via scale.x)
-  shape.moveTo(-width * 0.46, height * 0.20)
-  shape.lineTo(width * 0.52, height * 0.50)
-  shape.lineTo(width * 0.34, -height * 0.48)
-  shape.lineTo(-width * 0.34, -height * 0.42)
+  // Inner nose side is on -X (low), outer cheek wing is on +X (high), mirrored per eye via scale.x
+  shape.moveTo(-width * 0.48, -height * 0.06)
+  shape.lineTo(width * 0.46, height * 0.56)
+  shape.lineTo(width * 0.50, -height * 0.02)
+  shape.lineTo(-width * 0.34, -height * 0.54)
   shape.closePath()
   return new THREE.ShapeGeometry(shape)
 }
 
-// Build a crisp inverted black triangle pupil sitting inside the trapezoid eye
+// Build a crisp black triangle pupil aligned with the slanted upper lid inside the trapezoid eye
 export function buildTrianglePupilGeometry(width: number, height: number): THREE.ShapeGeometry {
   const shape = new THREE.Shape()
-  shape.moveTo(-width * 0.50, height * 0.42)
-  shape.lineTo(width * 0.50, height * 0.52)
-  shape.lineTo(-width * 0.02, -height * 0.52)
+  shape.moveTo(-width * 0.42, -height * 0.02)
+  shape.lineTo(width * 0.36, height * 0.46)
+  shape.lineTo(-width * 0.18, -height * 0.50)
   shape.closePath()
   return new THREE.ShapeGeometry(shape)
 }

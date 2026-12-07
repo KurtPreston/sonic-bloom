@@ -270,7 +270,7 @@ export class BootsCat3D {
 
     const leftShoulder = new THREE.Bone()
     leftShoulder.name = 'boots_left_shoulder'
-    leftShoulder.position.set(0.20, -0.02, 0.06)
+    leftShoulder.position.set(0.222, -0.02, 0.065)
     chest.add(leftShoulder)
 
     const leftElbow = new THREE.Bone()
@@ -280,7 +280,7 @@ export class BootsCat3D {
 
     const rightShoulder = new THREE.Bone()
     rightShoulder.name = 'boots_right_shoulder'
-    rightShoulder.position.set(-0.20, -0.02, 0.06)
+    rightShoulder.position.set(-0.222, -0.02, 0.065)
     chest.add(rightShoulder)
 
     const rightElbow = new THREE.Bone()
@@ -455,14 +455,14 @@ export class BootsCat3D {
     }
     head.add(bowGroup)
 
-    // Bold trapezoid eyes with a crisp black triangle pupil and subtle highlight glint
-    const eyeOuterGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.122, 0.094))
-    const eyeScleraGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.098, 0.072))
-    const pupilGeo = this.trackGeo(buildTrianglePupilGeometry(0.064, 0.066))
-    const sparkleGeo = this.trackGeo(buildSparkleGeometry(0.012))
+    // Boldly slanted trapezoid eyes with a crisp black triangle pupil matching the reference sketches
+    const eyeOuterGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.132, 0.104))
+    const eyeScleraGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.106, 0.080))
+    const pupilGeo = this.trackGeo(buildTrianglePupilGeometry(0.086, 0.082))
+    const sparkleGeo = this.trackGeo(buildSparkleGeometry(0.011))
 
     for (const side of [-1, 1]) {
-      const eyeX = side * 0.102
+      const eyeX = side * 0.104
       const eyeY = 0.012
       const eyeZ = sampleHeadFaceZ(eyeX, eyeY, 0.015)
       const eyeGroup = new THREE.Group()
@@ -474,19 +474,19 @@ export class BootsCat3D {
       const sclera = new THREE.Mesh(eyeScleraGeo, whiteMat)
       sclera.position.z = 0.003
       const pupil = new THREE.Mesh(pupilGeo, inkMat)
-      pupil.position.set(-0.004, -0.002, 0.006)
+      pupil.position.set(0.002, 0.002, 0.006)
       const sparkleA = new THREE.Mesh(sparkleGeo, whiteMat)
-      sparkleA.position.set(-0.012, 0.014, 0.009)
+      sparkleA.position.set(-0.008, 0.012, 0.009)
 
       eyeGroup.add(border, sclera, pupil, sparkleA)
       this.normalEyesGroup.add(eyeGroup)
 
-      // Slanted angry/determined eyebrow above each eye
+      // Steeply slanted angry/determined eyebrow parallel to the trapezoid eye top edge
       const browGeo = this.trackGeo(
         buildInkStrokeGeometry(
           [
-            [-0.056, 0.048, 0.008],
-            [0.050, 0.082, 0.005],
+            [-0.056, 0.018, 0.008],
+            [0.052, 0.092, 0.005],
           ],
           0.009,
           6,
