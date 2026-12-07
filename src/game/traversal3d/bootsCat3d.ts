@@ -8,11 +8,13 @@ import {
   buildBootsBodyGeometry,
   buildBootsTailGeometry,
   buildCatEarGeometry,
-  buildDiamondEyeGeometry,
+  buildFelineThighGeometry,
   buildHoodFaceCapGeometry,
   buildHoodOpeningGeometry,
   buildInkStrokeGeometry,
   buildSparkleGeometry,
+  buildTrapezoidEyeGeometry,
+  buildTrianglePupilGeometry,
   sampleHeadFaceZ,
 } from './bootsCatGeometry'
 import {
@@ -253,22 +255,22 @@ export class BootsCat3D {
 
     const head = new THREE.Bone()
     head.name = 'boots_head'
-    head.position.set(0, 0.24, 0.02)
+    head.position.set(0, 0.26, 0.025)
     chest.add(head)
 
     const leftEar = new THREE.Bone()
     leftEar.name = 'boots_left_ear'
-    leftEar.position.set(0.18, 0.20, -0.02)
+    leftEar.position.set(0.175, 0.205, -0.02)
     head.add(leftEar)
 
     const rightEar = new THREE.Bone()
     rightEar.name = 'boots_right_ear'
-    rightEar.position.set(-0.18, 0.20, -0.02)
+    rightEar.position.set(-0.175, 0.205, -0.02)
     head.add(rightEar)
 
     const leftShoulder = new THREE.Bone()
     leftShoulder.name = 'boots_left_shoulder'
-    leftShoulder.position.set(0.25, -0.04, 0.08)
+    leftShoulder.position.set(0.20, -0.02, 0.06)
     chest.add(leftShoulder)
 
     const leftElbow = new THREE.Bone()
@@ -278,7 +280,7 @@ export class BootsCat3D {
 
     const rightShoulder = new THREE.Bone()
     rightShoulder.name = 'boots_right_shoulder'
-    rightShoulder.position.set(-0.25, -0.04, 0.08)
+    rightShoulder.position.set(-0.20, -0.02, 0.06)
     chest.add(rightShoulder)
 
     const rightElbow = new THREE.Bone()
@@ -288,7 +290,7 @@ export class BootsCat3D {
 
     const tailBase = new THREE.Bone()
     tailBase.name = 'boots_tail_base'
-    tailBase.position.set(0, 0.04, -0.25)
+    tailBase.position.set(0, 0.04, -0.22)
     root.add(tailBase)
 
     const tailMid = new THREE.Bone()
@@ -303,22 +305,22 @@ export class BootsCat3D {
 
     const leftHip = new THREE.Bone()
     leftHip.name = 'boots_left_hip'
-    leftHip.position.set(0.16, 0.06, 0.14)
+    leftHip.position.set(0.145, 0.075, 0.11)
     root.add(leftHip)
 
     const leftAnkle = new THREE.Bone()
     leftAnkle.name = 'boots_left_ankle'
-    leftAnkle.position.set(0.02, -0.06, 0.19)
+    leftAnkle.position.set(0.025, -0.075, 0.21)
     leftHip.add(leftAnkle)
 
     const rightHip = new THREE.Bone()
     rightHip.name = 'boots_right_hip'
-    rightHip.position.set(-0.16, 0.06, 0.14)
+    rightHip.position.set(-0.145, 0.075, 0.11)
     root.add(rightHip)
 
     const rightAnkle = new THREE.Bone()
     rightAnkle.name = 'boots_right_ankle'
-    rightAnkle.position.set(-0.02, -0.06, 0.19)
+    rightAnkle.position.set(-0.025, -0.075, 0.21)
     rightHip.add(rightAnkle)
 
     const bones: THREE.Bone[] = []
@@ -421,7 +423,7 @@ export class BootsCat3D {
 
     // Cute ribbon bow tied right under the chin at the bottom of the hood opening
     const bowGroup = new THREE.Group()
-    const bowY = -0.168
+    const bowY = -0.156
     bowGroup.position.set(0, bowY, sampleHeadFaceZ(0, bowY, 0.014))
     const knot = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.016, 8, 6)), inkMat)
     bowGroup.add(knot)
@@ -453,14 +455,14 @@ export class BootsCat3D {
     }
     head.add(bowGroup)
 
-    // Fierce diamond eyes with dark iris and sparkling white highlights
-    const eyeOuterGeo = this.trackGeo(buildDiamondEyeGeometry(0.118, 0.098))
-    const eyeScleraGeo = this.trackGeo(buildDiamondEyeGeometry(0.094, 0.076))
-    const pupilGeo = this.trackGeo(buildDiamondEyeGeometry(0.060, 0.068))
-    const sparkleGeo = this.trackGeo(buildSparkleGeometry(0.017))
+    // Bold trapezoid eyes with a crisp black triangle pupil and subtle highlight glint
+    const eyeOuterGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.122, 0.094))
+    const eyeScleraGeo = this.trackGeo(buildTrapezoidEyeGeometry(0.098, 0.072))
+    const pupilGeo = this.trackGeo(buildTrianglePupilGeometry(0.064, 0.066))
+    const sparkleGeo = this.trackGeo(buildSparkleGeometry(0.012))
 
     for (const side of [-1, 1]) {
-      const eyeX = side * 0.105
+      const eyeX = side * 0.102
       const eyeY = 0.012
       const eyeZ = sampleHeadFaceZ(eyeX, eyeY, 0.015)
       const eyeGroup = new THREE.Group()
@@ -472,14 +474,11 @@ export class BootsCat3D {
       const sclera = new THREE.Mesh(eyeScleraGeo, whiteMat)
       sclera.position.z = 0.003
       const pupil = new THREE.Mesh(pupilGeo, inkMat)
-      pupil.position.set(-0.008, -0.004, 0.006)
+      pupil.position.set(-0.004, -0.002, 0.006)
       const sparkleA = new THREE.Mesh(sparkleGeo, whiteMat)
-      sparkleA.position.set(-0.014, 0.011, 0.009)
-      const sparkleB = new THREE.Mesh(sparkleGeo, whiteMat)
-      sparkleB.scale.setScalar(0.55)
-      sparkleB.position.set(0.008, -0.014, 0.009)
+      sparkleA.position.set(-0.012, 0.014, 0.009)
 
-      eyeGroup.add(border, sclera, pupil, sparkleA, sparkleB)
+      eyeGroup.add(border, sclera, pupil, sparkleA)
       this.normalEyesGroup.add(eyeGroup)
 
       // Slanted angry/determined eyebrow above each eye
@@ -688,17 +687,16 @@ export class BootsCat3D {
     readonly inkMat: THREE.Material
     readonly outlineMat: THREE.Material
   }): void {
-    // Plump seated purple bodysuit thigh + shin curving cleanly down into the boot cuff opening
-    const thighGeo = this.trackGeo(new THREE.CapsuleGeometry(0.082, 0.11, 6, 12))
-    thighGeo.rotateX(Math.PI / 2)
+    // Thick, muscular seated purple feline haunch/thigh + shin tucking cleanly into the boot cuff
+    const thighGeo = this.trackGeo(buildFelineThighGeometry())
     const thigh = createInkMesh({ geometry: thighGeo, material: suitMat, outlineMaterial: outlineMat })
-    thigh.position.set(side * 0.01, -0.01, 0.085)
+    thigh.position.set(side * 0.012, -0.012, 0.095)
     thigh.rotation.x = 0.28
     hip.add(thigh)
 
-    const shinGeo = this.trackGeo(new THREE.CapsuleGeometry(0.064, 0.09, 6, 10))
+    const shinGeo = this.trackGeo(new THREE.CapsuleGeometry(0.076, 0.095, 6, 12))
     const shin = createInkMesh({ geometry: shinGeo, material: suitMat, outlineMaterial: outlineMat })
-    shin.position.set(0, 0.015, 0.025)
+    shin.position.set(0, 0.015, 0.022)
     shin.rotation.x = -0.18
     ankle.add(shin)
 

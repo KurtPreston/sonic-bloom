@@ -50,40 +50,51 @@ function blendWeights(
 }
 
 // Head bone bind-pose world origin (must match BootsCat3D.createSkeleton)
-const HEAD_BIND_Y = 0.74
-const HEAD_BIND_Z = 0.05
+const HEAD_BIND_Y = 0.76
+const HEAD_BIND_Z = 0.055
+const BODY_TOTAL_HEIGHT = 1.06
 
-// Shared cross-section profile for the continuous seated body + hooded head
+// Shared cross-section profile for a leaner feline seated torso, distinct neck, and cheeky cat head
 function computeBodyCrossSection(t: number, uzSign: number): {
   readonly rx: number
   readonly rz: number
   readonly backSlopeZ: number
 } {
-  const baseWidth = 0.31
-  const baseDepth = 0.29
+  // Slimmer feline ribcage/waist base (avoids a round snowman silhouette)
+  const baseWidth = 0.215
+  const baseDepth = 0.205
 
-  // Plump lower belly/rump fullness around t = 0.22
-  const rumpBulge = Math.exp(-Math.pow((t - 0.22) / 0.24, 2)) * 0.11
-  // Subtle neck/hood indentation around t = 0.54 (stronger in back/sides, matching sketch 3)
-  const neckPinch = Math.exp(-Math.pow((t - 0.53) / 0.09, 2)) * (uzSign < 0 ? 0.055 : 0.025)
-  // Round hooded head fullness around t = 0.76
-  const headFullness = Math.exp(-Math.pow((t - 0.76) / 0.2, 2)) * 0.085
+  // Seated feline haunch/pelvis fullness low at the base (deeper back-to-front than side-to-side)
+  const haunchBulge = Math.exp(-Math.pow((t - 0.18) / 0.20, 2))
+  // Defined cat waist taper through the mid-torso
+  const waistTaper = Math.exp(-Math.pow((t - 0.42) / 0.14, 2)) * 0.028
+  // Clear neck indentation separating shoulders from the hooded cat head
+  const neckPinch = Math.exp(-Math.pow((t - 0.56) / 0.085, 2)) * (uzSign < 0 ? 0.058 : 0.036)
+  // Wider, cheeky feline head (broader side-to-side at the cheeks than front-to-back)
+  const headRegion = Math.exp(-Math.pow((t - 0.78) / 0.19, 2))
+  const cheekFlare = Math.exp(-Math.pow((t - 0.74) / 0.15, 2)) * 0.022
 
-  // Back-sloping seated pear silhouette (shifts back at rump, forward at head/face)
+  // S-curved feline seated posture: haunch back, chest gently forward, head poised forward
   const backSlopeZ =
-    -Math.exp(-Math.pow((t - 0.22) / 0.25, 2)) * 0.095 +
-    Math.exp(-Math.pow((t - 0.76) / 0.24, 2)) * 0.045
+    -Math.exp(-Math.pow((t - 0.18) / 0.22, 2)) * 0.085 +
+    Math.exp(-Math.pow((t - 0.78) / 0.22, 2)) * 0.055
 
-  // Gentle front fullness on the head for crisp facial features
-  const faceRegion = Math.exp(-Math.pow((t - 0.74) / 0.17, 2))
-  const frontFactor = uzSign > 0 ? 1 + faceRegion * 0.06 : 1
+  // Subtle forward feline muzzle/cheek plane on the front of the head
+  const muzzleRegion = Math.exp(-Math.pow((t - 0.73) / 0.13, 2))
+  const frontFactor = uzSign > 0 ? 1 + muzzleRegion * 0.085 : 1
 
-  const rx = Math.max(0.05, baseWidth + rumpBulge + headFullness - neckPinch)
-  const rz = Math.max(0.05, (baseDepth + rumpBulge * 1.15 + headFullness * 0.8 - neckPinch) * frontFactor)
+  const rx = Math.max(
+    0.05,
+    baseWidth + haunchBulge * 0.095 - waistTaper - neckPinch + headRegion * 0.135 + cheekFlare,
+  )
+  const rz = Math.max(
+    0.05,
+    (baseDepth + haunchBulge * 0.125 - waistTaper * 0.8 - neckPinch + headRegion * 0.095) * frontFactor,
+  )
   return { rx, rz, backSlopeZ }
 }
 
-// Sculpt continuous seated pear-loaf body + hooded cat head SkinnedMesh geometry
+// Sculpt continuous seated feline body + hooded cat head SkinnedMesh geometry
 export function buildBootsBodyGeometry(): THREE.BufferGeometry {
   const radialSegs = 28
   const heightSegs = 28
@@ -97,8 +108,8 @@ export function buildBootsBodyGeometry(): THREE.BufferGeometry {
   const bodyStops = [
     { y: 0.08, bone: BOOTS_BONE_INDEX.root },
     { y: 0.30, bone: BOOTS_BONE_INDEX.spine },
-    { y: 0.50, bone: BOOTS_BONE_INDEX.chest },
-    { y: 0.72, bone: BOOTS_BONE_INDEX.head },
+    { y: 0.52, bone: BOOTS_BONE_INDEX.chest },
+    { y: 0.74, bone: BOOTS_BONE_INDEX.head },
   ] as const
 
   for (let i = 0; i < count; i += 1) {
@@ -106,12 +117,12 @@ export function buildBootsBodyGeometry(): THREE.BufferGeometry {
     const uy = pos.getY(i)
     const uz = pos.getZ(i)
 
-    // Map unit-sphere Y (-1..1) to seated height (0..1.02)
+    // Map unit-sphere Y (-1..1) to seated feline height (0..BODY_TOTAL_HEIGHT)
     const t = (uy + 1) * 0.5
-    const y = t * 1.02
+    const y = t * BODY_TOTAL_HEIGHT
 
     // Flatten the very bottom slightly so Boots sits stably on the drum throne
-    const flatBottom = t < 0.12 ? (0.12 - t) * 0.18 : 0
+    const flatBottom = t < 0.11 ? (0.11 - t) * 0.16 : 0
     const yAdjusted = Math.max(0, y - flatBottom)
 
     const { rx, rz, backSlopeZ } = computeBodyCrossSection(t, uz)
@@ -298,7 +309,7 @@ function buildTailStripeBand({
 // Compute the exact front head surface Z in headBone-local coordinates for flush facial & hood placement
 export function sampleHeadFaceZ(localX: number, localY: number, offset = 0.002): number {
   const worldY = HEAD_BIND_Y + localY
-  const t = Math.min(0.992, Math.max(0.15, worldY / 1.02))
+  const t = Math.min(0.992, Math.max(0.15, worldY / BODY_TOTAL_HEIGHT))
   const uy = t * 2 - 1
   const { rx, rz, backSlopeZ } = computeBodyCrossSection(t, 1)
   const ux = Math.min(0.98, Math.max(-0.98, localX / rx))
@@ -311,11 +322,11 @@ export function sampleHeadFaceZ(localX: number, localY: number, offset = 0.002):
 function sampleHoodOpeningXY(theta: number): { readonly x: number; readonly y: number } {
   const sinT = Math.sin(theta)
   const cosT = Math.cos(theta)
-  const x = sinT * 0.238
+  const x = sinT * 0.228
   // Tall forehead arch matching the third reference sketch, wrapping smoothly to the chin bow
-  const upperLift = cosT > 0 ? Math.pow(sinT, 2) * cosT * 0.024 : 0
-  const gentlePeak = cosT > 0 ? Math.pow(cosT, 2.4) * 0.018 : 0
-  const y = (cosT >= 0 ? cosT * 0.198 + upperLift - gentlePeak : cosT * 0.188) + 0.022
+  const upperLift = cosT > 0 ? Math.pow(sinT, 2) * cosT * 0.022 : 0
+  const gentlePeak = cosT > 0 ? Math.pow(cosT, 2.4) * 0.016 : 0
+  const y = (cosT >= 0 ? cosT * 0.195 + upperLift - gentlePeak : cosT * 0.175) + 0.022
   return { x, y }
 }
 
@@ -392,14 +403,47 @@ export function buildCatEarGeometry(): THREE.BufferGeometry {
   return geo
 }
 
-// Build a flat 2D shape extruded very thinly (or flat mesh) for crisp pen-drawn eyes, nose, and details
-export function buildDiamondEyeGeometry(width: number, height: number): THREE.ShapeGeometry {
+// Build a bold, sharp-angled trapezoid eye shape (wider slanted top edge, narrower bottom edge)
+export function buildTrapezoidEyeGeometry(width: number, height: number): THREE.ShapeGeometry {
   const shape = new THREE.Shape()
-  shape.moveTo(-width * 0.52, -height * 0.06)
-  shape.quadraticCurveTo(-width * 0.08, height * 0.45, width * 0.48, height * 0.52)
-  shape.quadraticCurveTo(width * 0.36, -height * 0.18, 0, -height * 0.5)
-  shape.quadraticCurveTo(-width * 0.26, -height * 0.28, -width * 0.52, -height * 0.06)
-  return new THREE.ShapeGeometry(shape, 8)
+  // Inner nose side is on -X, outer cheek wing is on +X (mirrored per eye via scale.x)
+  shape.moveTo(-width * 0.46, height * 0.20)
+  shape.lineTo(width * 0.52, height * 0.50)
+  shape.lineTo(width * 0.34, -height * 0.48)
+  shape.lineTo(-width * 0.34, -height * 0.42)
+  shape.closePath()
+  return new THREE.ShapeGeometry(shape)
+}
+
+// Build a crisp inverted black triangle pupil sitting inside the trapezoid eye
+export function buildTrianglePupilGeometry(width: number, height: number): THREE.ShapeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(-width * 0.50, height * 0.42)
+  shape.lineTo(width * 0.50, height * 0.52)
+  shape.lineTo(-width * 0.02, -height * 0.52)
+  shape.closePath()
+  return new THREE.ShapeGeometry(shape)
+}
+
+// Build a thick, muscular feline haunch/thigh tapering smoothly from hip to knee
+export function buildFelineThighGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(1, 16, 14)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i += 1) {
+    const ux = pos.getX(i)
+    const uy = pos.getY(i)
+    const uz = pos.getZ(i)
+    // uz in [-1..1] maps along thigh length from hip (-1) forward to knee (+1)
+    const t = (uz + 1) * 0.5
+    // Plush, thick feline haunch at hip (0.122) tapering smoothly toward knee (0.086)
+    const taper = 1 - t * 0.26
+    const rx = 0.118 * taper
+    const ry = 0.124 * taper
+    const z = (t - 0.45) * 0.26
+    pos.setXYZ(i, ux * rx, uy * ry, z)
+  }
+  geo.computeVertexNormals()
+  return geo
 }
 
 // Build a small 4-point star/diamond highlight for Boots's sparkling cartoon eyes
