@@ -1,7 +1,10 @@
 import type {
   DrumVoice,
   ExpectedDrumNote,
+  ExpectedPitchedNote,
   HarmonyChord,
+  InstrumentPerformanceClass,
+  SectionInstrumentStream,
   SongChart,
   SongSection,
 } from '../music-core'
@@ -32,6 +35,7 @@ export interface CompiledSynthEvent {
   readonly durationBeats: number
   readonly midiNote: number
   readonly velocity: number
+  readonly part?: string
 }
 
 export interface CompiledDrumEvent {
@@ -217,6 +221,7 @@ function expandSequencerPlacement({
           durationBeats: Math.max(0.125, durationBeats),
           midiNote: Math.max(21, Math.min(108, note.midiNote + transpose)),
           velocity: note.velocity,
+          ...(note.part !== undefined ? { part: note.part } : {}),
         })
       }
     } else if (clip.kind === 'arpeggiator') {
@@ -242,6 +247,7 @@ function expandSequencerPlacement({
           durationBeats: Math.max(0.125, durationBeats),
           midiNote,
           velocity: note.velocity,
+          ...(note.part !== undefined ? { part: note.part } : {}),
         })
       }
     }
@@ -423,6 +429,166 @@ export function buildPhaseChords({
   return [...baseChords, ...echoed]
 }
 
+const POLYPHONIC_NAME_PATTERN = /piano|keys|keyboard|chord|pad|organ|poly/i
+const MONOPHONIC_NAME_PATTERN = /bass|lead|melody|mono|solo/i
+
+// Determine an instrument's performance class from explicit metadata, compiled polyphony, or name hints
+export function resolveInstrumentPerformanceClass({
+  instrument,
+  synthEvents = [],
+}: {
+  readonly instrument: Pick<SongInstrument, 'id' | 'kind' | 'name' | 'performanceClass'>
+  readonly synthEvents?: readonly CompiledSynthEvent[]
+}): InstrumentPerformanceClass {
+  if (instrument.performanceClass) {
+    return instrument.performanceClass
+  } else if (instrument.kind === 'drums') {
+    return 'drums'
+  }
+
+  // Inspect compiled events for simultaneous attacks or multi-part tags (e.g. left/right hands)
+  const instEvents = synthEvents.filter((event) => event.instrumentId === instrument.id)
+  const parts = new Set<string>()
+  for (let i = 0; i < instEvents.length; i += 1) {
+    const event = instEvents[i]
+    if (event.part) {
+      parts.add(event.part)
+      if (parts.size > 1) {
+        return 'polyphonic'
+      }
+    }
+    if (i > 0 && Math.abs(event.beat - instEvents[i - 1].beat) <= EPSILON) {
+      return 'polyphonic'
+    }
+  }
+
+  if (POLYPHONIC_NAME_PATTERN.test(instrument.name)) {
+    return 'polyphonic'
+  } else if (MONOPHONIC_NAME_PATTERN.test(instrument.name)) {
+    return 'monophonic'
+  }
+  return 'polyphonic'
+}
+
+// Resolve whether an instrument is cast as an active player or ambient world track for a phase
+function resolvePhaseRole({
+  instrument,
+  phase,
+}: {
+  readonly instrument: SongInstrument
+  readonly phase: PhaseBlock
+}): { readonly role: 'player' | 'ambient'; readonly modeRole?: string } {
+  if (!phase.casting) {
+    return { role: instrument.role === 'player' ? 'player' : 'ambient' }
+  }
+  const member = phase.casting.members.find((m) => m.instrumentId === instrument.id)
+  if (!member) {
+    return { role: 'ambient' }
+  }
+  return { role: member.role, modeRole: member.modeRole }
+}
+
+// Slice and rebase drum events for one phase, mirroring into boss + player halves for call-response
+function buildPhaseDrumNotes({
+  events,
+  phaseId,
+  startBeat,
+  phraseBeats,
+  isCallResponse,
+  isPlayer,
+}: {
+  readonly events: readonly CompiledDrumEvent[]
+  readonly phaseId: string
+  readonly startBeat: number
+  readonly phraseBeats: number
+  readonly isCallResponse: boolean
+  readonly isPlayer: boolean
+}): ExpectedDrumNote[] {
+  const out: ExpectedDrumNote[] = []
+  events.forEach((event, idx) => {
+    const relBeat = Math.max(0, event.beat - startBeat)
+    if (isCallResponse) {
+      out.push({
+        id: `${phaseId}-${isPlayer ? 'boss' : 'amb'}-${idx + 1}`,
+        beat: relBeat,
+        voice: event.voice,
+        role: isPlayer ? 'boss' : 'player',
+        accent: event.accent,
+      })
+      out.push({
+        id: `${phaseId}-${isPlayer ? 'echo' : 'amb-echo'}-${idx + 1}`,
+        beat: phraseBeats + relBeat,
+        voice: event.voice,
+        role: 'player',
+        accent: event.accent,
+      })
+    } else {
+      out.push({
+        id: `${phaseId}-n-${idx + 1}`,
+        beat: relBeat,
+        voice: event.voice,
+        role: 'player',
+        accent: event.accent,
+      })
+    }
+  })
+  return out.sort((a, b) => a.beat - b.beat)
+}
+
+// Slice and rebase pitched synth events for one phase, preserving duration, velocity, and part tags
+function buildPhasePitchedNotes({
+  events,
+  phaseId,
+  startBeat,
+  phraseBeats,
+  isCallResponse,
+  isPlayer,
+}: {
+  readonly events: readonly CompiledSynthEvent[]
+  readonly phaseId: string
+  readonly startBeat: number
+  readonly phraseBeats: number
+  readonly isCallResponse: boolean
+  readonly isPlayer: boolean
+}): ExpectedPitchedNote[] {
+  const out: ExpectedPitchedNote[] = []
+  events.forEach((event, idx) => {
+    const relBeat = Math.max(0, event.beat - startBeat)
+    const partField = event.part !== undefined ? { part: event.part } : {}
+    if (isCallResponse) {
+      out.push({
+        id: `${phaseId}-${isPlayer ? 'boss' : 'amb'}-p-${idx + 1}`,
+        beat: relBeat,
+        durationBeats: event.durationBeats,
+        midiNote: event.midiNote,
+        velocity: event.velocity,
+        role: isPlayer ? 'boss' : 'player',
+        ...partField,
+      })
+      out.push({
+        id: `${phaseId}-${isPlayer ? 'echo' : 'amb-echo'}-p-${idx + 1}`,
+        beat: phraseBeats + relBeat,
+        durationBeats: event.durationBeats,
+        midiNote: event.midiNote,
+        velocity: event.velocity,
+        role: 'player',
+        ...partField,
+      })
+    } else {
+      out.push({
+        id: `${phaseId}-p-${idx + 1}`,
+        beat: relBeat,
+        durationBeats: event.durationBeats,
+        midiNote: event.midiNote,
+        velocity: event.velocity,
+        role: 'player',
+        ...partField,
+      })
+    }
+  })
+  return out.sort((a, b) => a.beat - b.beat || a.midiNote - b.midiNote)
+}
+
 // Compile a SongProject into a playable SongChart whose sections match its Phase lane
 export function compileSongToChart(project: SongProject): SongChart {
   const compiled = compileSongProject(project)
@@ -443,53 +609,93 @@ export function compileSongToChart(project: SongProject): SongChart {
           },
         ]
 
-  // Convert each PhaseBlock into a SongSection with player drum notes and chords
+  // Precompute performance classes once per instrument using full compiled synth events
+  const performanceClassById = new Map<string, InstrumentPerformanceClass>(
+    project.instruments.map((instrument) => [
+      instrument.id,
+      resolveInstrumentPerformanceClass({
+        instrument,
+        synthEvents: compiled.synthEvents,
+      }),
+    ]),
+  )
+
+  // Convert each PhaseBlock into a SongSection with player drums, chords, and lossless streams
   const sections: SongSection[] = phases.map((phase, index) => {
     const startBeat = phase.startMeasure * beatsPerMeasure
     const phraseBeats = phase.lengthMeasures * beatsPerMeasure
     const endBeat = startBeat + phraseBeats
+    const isCallResponse = phase.kind === 'call-response'
 
-    const phasePlayerDrums = compiled.drumEvents.filter(
-      (event) =>
-        event.role === 'player' &&
-        event.beat >= startBeat - EPSILON &&
-        event.beat < endBeat - EPSILON,
+    const phaseDrums = compiled.drumEvents.filter(
+      (event) => event.beat >= startBeat - EPSILON && event.beat < endBeat - EPSILON,
+    )
+    const phaseSynths = compiled.synthEvents.filter(
+      (event) => event.beat >= startBeat - EPSILON && event.beat < endBeat - EPSILON,
     )
 
-    const isCallResponse = phase.kind === 'call-response'
-    const expectedDrums: ExpectedDrumNote[] = []
+    // Build lossless per-instrument streams and identify active player drum tracks
+    const playerDrumInstrumentIds = new Set<string>()
+    const instrumentStreams: SectionInstrumentStream[] = project.instruments.map((instrument) => {
+      const { role, modeRole } = resolvePhaseRole({ instrument, phase })
+      const isPlayer = role === 'player'
+      const performanceClass =
+        performanceClassById.get(instrument.id) ??
+        resolveInstrumentPerformanceClass({ instrument })
 
-    if (isCallResponse) {
-      phasePlayerDrums.forEach((event, idx) => {
-        const relBeat = Math.max(0, event.beat - startBeat)
-        expectedDrums.push({
-          id: `${phase.id}-boss-${idx + 1}`,
-          beat: relBeat,
-          voice: event.voice,
-          role: 'boss',
-          accent: event.accent,
-        })
-        expectedDrums.push({
-          id: `${phase.id}-echo-${idx + 1}`,
-          beat: phraseBeats + relBeat,
-          voice: event.voice,
-          role: 'player',
-          accent: event.accent,
-        })
-      })
-    } else {
-      phasePlayerDrums.forEach((event, idx) => {
-        expectedDrums.push({
-          id: `${phase.id}-n-${idx + 1}`,
-          beat: Math.max(0, event.beat - startBeat),
-          voice: event.voice,
-          role: 'player',
-          accent: event.accent,
-        })
-      })
-    }
+      if (instrument.kind === 'drums') {
+        if (isPlayer) {
+          playerDrumInstrumentIds.add(instrument.id)
+        }
+        const instDrums = phaseDrums.filter((e) => e.instrumentId === instrument.id)
+        return {
+          instrumentId: instrument.id,
+          instrumentName: instrument.name,
+          performanceClass,
+          role,
+          ...(modeRole !== undefined ? { modeRole } : {}),
+          drums: buildPhaseDrumNotes({
+            events: instDrums,
+            phaseId: `${phase.id}-${instrument.id}`,
+            startBeat,
+            phraseBeats,
+            isCallResponse,
+            isPlayer,
+          }),
+        }
+      }
 
-    expectedDrums.sort((a, b) => a.beat - b.beat)
+      const instSynths = phaseSynths.filter((e) => e.instrumentId === instrument.id)
+      return {
+        instrumentId: instrument.id,
+        instrumentName: instrument.name,
+        performanceClass,
+        role,
+        ...(modeRole !== undefined ? { modeRole } : {}),
+        pitched: buildPhasePitchedNotes({
+          events: instSynths,
+          phaseId: `${phase.id}-${instrument.id}`,
+          startBeat,
+          phraseBeats,
+          isCallResponse,
+          isPlayer,
+        }),
+      }
+    })
+
+    // Populate top-level expectedDrums from active player drum tracks for backwards compatibility
+    const phasePlayerDrums = phaseDrums.filter((event) =>
+      playerDrumInstrumentIds.has(event.instrumentId),
+    )
+    const expectedDrums = buildPhaseDrumNotes({
+      events: phasePlayerDrums,
+      phaseId: phase.id,
+      startBeat,
+      phraseBeats,
+      isCallResponse,
+      isPlayer: true,
+    })
+
     const measures = isCallResponse
       ? phase.lengthMeasures * 2
       : phase.lengthMeasures
@@ -501,6 +707,7 @@ export function compileSongToChart(project: SongProject): SongChart {
       group: phase.group,
       boss: phase.boss,
       kind: isCallResponse ? 'call-response' : 'groove',
+      mode: phase.casting?.mode ?? phase.kind,
       measures,
       phraseMeasures: phase.lengthMeasures,
       totalBeats: measures * beatsPerMeasure,
@@ -513,6 +720,7 @@ export function compileSongToChart(project: SongProject): SongChart {
         beatsPerMeasure,
         duplicateForResponse: isCallResponse,
       }),
+      instrumentStreams,
     }
   })
 

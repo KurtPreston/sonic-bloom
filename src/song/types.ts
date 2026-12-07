@@ -1,4 +1,10 @@
-import type { BossIdentity, CrescendoIntensity, DrumVoice } from '../music-core'
+import type {
+  BossIdentity,
+  CrescendoIntensity,
+  DrumVoice,
+  InstrumentPerformanceClass,
+  PhaseGameplayMode,
+} from '../music-core'
 import type {
   AvSynthPatch,
   LfoAudioTarget,
@@ -10,6 +16,8 @@ import type {
   SynthWaveform,
 } from '../synth'
 
+export type { InstrumentPerformanceClass, PhaseGameplayMode }
+
 export type SongInstrumentKind = 'synth' | 'drums'
 
 export type SongInstrumentRole = 'player' | 'backing'
@@ -18,6 +26,7 @@ export interface SongInstrument {
   readonly id: string
   readonly name: string
   readonly kind: SongInstrumentKind
+  readonly performanceClass?: InstrumentPerformanceClass
   readonly role: SongInstrumentRole
   readonly muted: boolean
   readonly solo: boolean
@@ -26,6 +35,17 @@ export interface SongInstrument {
 }
 
 export type PhaseKind = 'platformer' | 'call-response'
+
+export interface PhaseCastMember {
+  readonly instrumentId: string
+  readonly role: 'player' | 'ambient'
+  readonly modeRole?: string
+}
+
+export interface PhaseCasting {
+  readonly mode?: PhaseGameplayMode
+  readonly members: readonly PhaseCastMember[]
+}
 
 export interface PhaseBlock {
   readonly id: string
@@ -37,6 +57,7 @@ export interface PhaseBlock {
   readonly intensity: CrescendoIntensity
   readonly passThreshold: number
   readonly boss?: BossIdentity
+  readonly casting?: PhaseCasting
 }
 
 export interface ChordBlock {
@@ -74,6 +95,7 @@ export interface ArpeggiatorNote {
   readonly degree: number
   readonly octaveOffset: number
   readonly velocity: number
+  readonly part?: string
 }
 
 export interface ArpeggiatorClip {
@@ -91,6 +113,7 @@ export interface PianoRollNote {
   readonly durationBeats: number
   readonly midiNote: number
   readonly velocity: number
+  readonly part?: string
 }
 
 export interface PianoRollClip {

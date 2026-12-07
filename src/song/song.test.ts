@@ -18,6 +18,7 @@ import {
   isRepoSong,
   listStudioSongEntries,
   resolveChordDegreeToMidi,
+  resolveInstrumentPerformanceClass,
   saveUserSong,
   type CompiledControllerEvent,
   type SongProject,
@@ -163,6 +164,179 @@ describe('compileSongToChart', () => {
     expect(bossHits.length).toBeGreaterThan(0)
     expect(playerHits.length).toBe(bossHits.length)
     expect(playerHits[0].beat - bossHits[0].beat).toBe(8)
+
+    // Lossless per-instrument streams preserve all instruments alongside expectedDrums
+    const streams = chart.sections[0].instrumentStreams
+    expect(streams).toHaveLength(starter.instruments.length)
+    const drumStream = streams?.find((s) => s.instrumentId === 'inst-drums')
+    const bassStream = streams?.find((s) => s.instrumentId === 'inst-bass')
+    expect(drumStream?.performanceClass).toBe('drums')
+    expect(drumStream?.role).toBe('player')
+    expect(bassStream?.performanceClass).toBe('monophonic')
+    expect(bassStream?.role).toBe('ambient')
+    expect((bassStream?.pitched?.length ?? 0) > 0).toBe(true)
+  })
+
+  it('infers performanceClass, preserves note part tags, and applies per-phase casting', () => {
+    const project: SongProject = {
+      id: 'multi-inst-test',
+      title: 'Multi-Instrument Test',
+      description: '',
+      bpm: 90,
+      beatsPerMeasure: 4,
+      totalMeasures: 2,
+      instruments: [
+        {
+          id: 'drums',
+          name: 'Kit',
+          kind: 'drums',
+          role: 'player',
+          muted: false,
+          solo: false,
+          color: '#ff5a3c',
+        },
+        {
+          id: 'piano',
+          name: 'Grand Piano',
+          kind: 'synth',
+          performanceClass: 'polyphonic',
+          role: 'backing',
+          muted: false,
+          solo: false,
+          color: '#38bdf8',
+          patch: DEFAULT_AV_SYNTH_PRESETS[0],
+        },
+        {
+          id: 'lead',
+          name: 'Solo Lead',
+          kind: 'synth',
+          role: 'backing',
+          muted: false,
+          solo: false,
+          color: '#34d399',
+          patch: DEFAULT_AV_SYNTH_PRESETS[0],
+        },
+      ],
+      clips: [
+        {
+          id: 'drum-clip',
+          name: 'Beat',
+          kind: 'drum-grid',
+          lengthMeasures: 1,
+          color: '#ff5a3c',
+          notes: [{ id: 'd1', beat: 0, voice: 'kick', velocity: 0.9 }],
+        },
+        {
+          id: 'piano-clip',
+          name: 'Two Hands',
+          kind: 'piano-roll',
+          lengthMeasures: 1,
+          color: '#38bdf8',
+          notes: [
+            { id: 'lh1', beat: 0, durationBeats: 2, midiNote: 48, velocity: 0.8, part: 'left' },
+            { id: 'rh1', beat: 0, durationBeats: 1, midiNote: 60, velocity: 0.85, part: 'right' },
+            { id: 'rh2', beat: 0, durationBeats: 1, midiNote: 64, velocity: 0.85, part: 'right' },
+          ],
+        },
+        {
+          id: 'lead-clip',
+          name: 'Line',
+          kind: 'arpeggiator',
+          lengthMeasures: 1,
+          color: '#34d399',
+          notes: [
+            {
+              id: 'l1',
+              beat: 1,
+              durationBeats: 1,
+              degree: 0,
+              octaveOffset: 0,
+              velocity: 0.8,
+              part: 'melody',
+            },
+          ],
+        },
+      ],
+      phaseLane: [
+        {
+          id: 'phase-piano-solo',
+          startMeasure: 0,
+          lengthMeasures: 1,
+          title: 'Piano Solo',
+          kind: 'platformer',
+          intensity: 1,
+          passThreshold: 0.75,
+          casting: {
+            mode: 'sheet-music',
+            members: [
+              { instrumentId: 'piano', role: 'player', modeRole: 'grand-staff' },
+              { instrumentId: 'drums', role: 'ambient' },
+            ],
+          },
+        },
+        {
+          id: 'phase-default-drums',
+          startMeasure: 1,
+          lengthMeasures: 1,
+          title: 'Default Drums',
+          kind: 'platformer',
+          intensity: 2,
+          passThreshold: 0.7,
+        },
+      ],
+      chordLane: [
+        createChordBlock({ id: 'c1', symbol: 'C', startMeasure: 0, lengthMeasures: 2 }),
+      ],
+      tracks: [
+        {
+          instrumentId: 'drums',
+          sequencerClips: [{ id: 'p-d', clipId: 'drum-clip', startMeasure: 0, lengthMeasures: 2 }],
+          controllerClips: [],
+        },
+        {
+          instrumentId: 'piano',
+          sequencerClips: [{ id: 'p-p', clipId: 'piano-clip', startMeasure: 0, lengthMeasures: 2 }],
+          controllerClips: [],
+        },
+        {
+          instrumentId: 'lead',
+          sequencerClips: [{ id: 'p-l', clipId: 'lead-clip', startMeasure: 0, lengthMeasures: 2 }],
+          controllerClips: [],
+        },
+      ],
+    }
+
+    const compiled = compileSongProject(project)
+    expect(compiled.synthEvents.find((e) => e.midiNote === 48)?.part).toBe('left')
+    expect(compiled.synthEvents.find((e) => e.midiNote === 64)?.part).toBe('right')
+    expect(compiled.synthEvents.find((e) => e.instrumentId === 'lead')?.part).toBe('melody')
+
+    // Performance class inference respects explicit class, drums kind, and name hints
+    expect(
+      resolveInstrumentPerformanceClass({
+        instrument: project.instruments[2],
+        synthEvents: compiled.synthEvents,
+      }),
+    ).toBe('monophonic')
+
+    const chart = compileSongToChart(project)
+    const pianoPhase = chart.sections[0]
+    expect(pianoPhase.mode).toBe('sheet-music')
+    // Drums are cast as ambient in phase 0, so top-level expectedDrums is empty
+    expect(pianoPhase.expectedDrums).toHaveLength(0)
+
+    const pianoStream = pianoPhase.instrumentStreams?.find((s) => s.instrumentId === 'piano')
+    expect(pianoStream?.role).toBe('player')
+    expect(pianoStream?.modeRole).toBe('grand-staff')
+    expect(pianoStream?.performanceClass).toBe('polyphonic')
+    expect(pianoStream?.pitched?.map((n) => n.part)).toEqual(['left', 'right', 'right'])
+
+    // Phase 1 omits casting and falls back to default player-drum behavior
+    const defaultDrumPhase = chart.sections[1]
+    expect(defaultDrumPhase.mode).toBe('platformer')
+    expect(defaultDrumPhase.expectedDrums).toHaveLength(1)
+    expect(defaultDrumPhase.expectedDrums[0].beat).toBe(0)
+    expect(defaultDrumPhase.expectedDrums[0].voice).toBe('kick')
   })
 })
 
