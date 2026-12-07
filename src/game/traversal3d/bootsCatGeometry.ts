@@ -1,0 +1,366 @@
+import * as THREE from 'three'
+
+// Bone indices in BootsCat3D's skeleton for skinning weights
+export const BOOTS_BONE_INDEX = {
+  root: 0,
+  spine: 1,
+  chest: 2,
+  head: 3,
+  leftEar: 4,
+  rightEar: 5,
+  leftShoulder: 6,
+  leftElbow: 7,
+  rightShoulder: 8,
+  rightElbow: 9,
+  tailBase: 10,
+  tailMid: 11,
+  tailTip: 12,
+  leftHip: 13,
+  leftAnkle: 14,
+  rightHip: 15,
+  rightAnkle: 16,
+} as const
+
+// Helper to smoothly compute 2-bone linear blend weights along a normalized parameter t in [0, 1]
+function blendWeights(
+  y: number,
+  stops: readonly { readonly y: number; readonly bone: number }[],
+): { readonly indices: [number, number, number, number]; readonly weights: [number, number, number, number] } {
+  if (y <= stops[0].y) {
+    return { indices: [stops[0].bone, 0, 0, 0], weights: [1, 0, 0, 0] }
+  }
+  const last = stops[stops.length - 1]
+  if (y >= last.y) {
+    return { indices: [last.bone, 0, 0, 0], weights: [1, 0, 0, 0] }
+  }
+  for (let i = 0; i < stops.length - 1; i += 1) {
+    const a = stops[i]
+    const b = stops[i + 1]
+    if (y >= a.y && y <= b.y) {
+      const rawT = (y - a.y) / Math.max(0.0001, b.y - a.y)
+      // Smoothstep eases deformation cleanly across bone joints
+      const t = rawT * rawT * (3 - 2 * rawT)
+      return {
+        indices: [a.bone, b.bone, 0, 0],
+        weights: [1 - t, t, 0, 0],
+      }
+    }
+  }
+  return { indices: [last.bone, 0, 0, 0], weights: [1, 0, 0, 0] }
+}
+
+// Sculpt continuous seated pear-loaf body + hooded cat head SkinnedMesh geometry
+export function buildBootsBodyGeometry(): THREE.BufferGeometry {
+  const radialSegs = 28
+  const heightSegs = 28
+  const geo = new THREE.SphereGeometry(1, radialSegs, heightSegs)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const count = pos.count
+
+  const skinIndices = new Uint16Array(count * 4)
+  const skinWeights = new Float32Array(count * 4)
+
+  const bodyStops = [
+    { y: 0.08, bone: BOOTS_BONE_INDEX.root },
+    { y: 0.30, bone: BOOTS_BONE_INDEX.spine },
+    { y: 0.50, bone: BOOTS_BONE_INDEX.chest },
+    { y: 0.72, bone: BOOTS_BONE_INDEX.head },
+  ] as const
+
+  for (let i = 0; i < count; i += 1) {
+    const ux = pos.getX(i)
+    const uy = pos.getY(i)
+    const uz = pos.getZ(i)
+
+    // Map unit-sphere Y (-1..1) to seated height (0..1.02)
+    const t = (uy + 1) * 0.5
+    const y = t * 1.02
+
+    // Horizontal cross-section radius: plump seated rump -> slight hood-neck crease -> round hooded head
+    const baseWidth = 0.31
+    const baseDepth = 0.29
+
+    // Plump lower belly/rump fullness around t = 0.22
+    const rumpBulge = Math.exp(-Math.pow((t - 0.22) / 0.24, 2)) * 0.11
+    // Subtle neck/hood indentation around t = 0.54 (stronger in back/sides, matching sketch 3)
+    const neckPinch = Math.exp(-Math.pow((t - 0.53) / 0.09, 2)) * (uz < 0 ? 0.055 : 0.025)
+    // Round hooded head fullness around t = 0.76
+    const headFullness = Math.exp(-Math.pow((t - 0.76) / 0.2, 2)) * 0.085
+
+    // Flatten the very bottom slightly so Boots sits stably on the drum throne
+    const flatBottom = t < 0.12 ? (0.12 - t) * 0.18 : 0
+    const yAdjusted = Math.max(0, y - flatBottom)
+
+    // Back-sloping seated pear silhouette (shifts back at rump, forward at head/face)
+    const backSlopeZ =
+      -Math.exp(-Math.pow((t - 0.22) / 0.25, 2)) * 0.095 +
+      Math.exp(-Math.pow((t - 0.76) / 0.24, 2)) * 0.045
+
+    // Gentle flat-ish cheek/face plane on the front of the head for crisp facial features
+    const faceRegion = Math.exp(-Math.pow((t - 0.74) / 0.17, 2))
+    const frontFactor = uz > 0 ? 1 + faceRegion * 0.06 : 1
+
+    const rx = Math.max(0.05, baseWidth + rumpBulge + headFullness - neckPinch)
+    const rz = Math.max(0.05, (baseDepth + rumpBulge * 1.15 + headFullness * 0.8 - neckPinch) * frontFactor)
+
+    const x = ux * rx
+    const z = uz * rz + backSlopeZ
+
+    pos.setXYZ(i, x, yAdjusted, z)
+
+    const { indices, weights } = blendWeights(yAdjusted, bodyStops)
+    skinIndices[i * 4] = indices[0]
+    skinIndices[i * 4 + 1] = indices[1]
+    skinIndices[i * 4 + 2] = indices[2]
+    skinIndices[i * 4 + 3] = indices[3]
+    skinWeights[i * 4] = weights[0]
+    skinWeights[i * 4 + 1] = weights[1]
+    skinWeights[i * 4 + 2] = weights[2]
+    skinWeights[i * 4 + 3] = weights[3]
+  }
+
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4))
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Sculpt thick, curved, rounded-tip cat tail SkinnedMesh geometry spanning tailBase -> tailMid -> tailTip
+export function buildBootsTailGeometry(): {
+  readonly tailGeo: THREE.BufferGeometry
+  readonly stripeGeos: THREE.BufferGeometry[]
+} {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.12, -0.25),
+    new THREE.Vector3(0, 0.16, -0.44),
+    new THREE.Vector3(0, 0.34, -0.58),
+    new THREE.Vector3(0, 0.56, -0.60),
+    new THREE.Vector3(0, 0.69, -0.68),
+  ])
+
+  const tubularSegs = 24
+  const radialSegs = 12
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const skinIndices: number[] = []
+  const skinWeights: number[] = []
+
+  const frames = curve.computeFrenetFrames(tubularSegs, false)
+  const tailStops = [
+    { y: 0.0, bone: BOOTS_BONE_INDEX.tailBase },
+    { y: 0.45, bone: BOOTS_BONE_INDEX.tailMid },
+    { y: 0.9, bone: BOOTS_BONE_INDEX.tailTip },
+  ] as const
+
+  for (let i = 0; i <= tubularSegs; i += 1) {
+    const t = i / tubularSegs
+    const center = curve.getPointAt(t)
+    const normal = frames.normals[i]
+    const binormal = frames.binormals[i]
+
+    // Thick cartoon tail with plump rounded tip (closes smoothly at t = 1)
+    let radius = 0.068 + Math.sin(t * Math.PI * 0.75) * 0.014
+    if (t > 0.86) {
+      const capT = (t - 0.86) / 0.14
+      radius *= Math.sqrt(Math.max(0.001, 1 - capT * capT))
+    }
+
+    const { indices: bIdx, weights: bW } = blendWeights(t, tailStops)
+
+    for (let j = 0; j <= radialSegs; j += 1) {
+      const angle = (j / radialSegs) * Math.PI * 2
+      const sin = Math.sin(angle)
+      const cos = Math.cos(angle)
+
+      const vx = center.x + radius * (cos * normal.x + sin * binormal.x)
+      const vy = center.y + radius * (cos * normal.y + sin * binormal.y)
+      const vz = center.z + radius * (cos * normal.z + sin * binormal.z)
+
+      positions.push(vx, vy, vz)
+      uvs.push(j / radialSegs, t)
+      skinIndices.push(bIdx[0], bIdx[1], bIdx[2], bIdx[3])
+      skinWeights.push(bW[0], bW[1], bW[2], bW[3])
+    }
+  }
+
+  const stride = radialSegs + 1
+  for (let i = 0; i < tubularSegs; i += 1) {
+    for (let j = 0; j < radialSegs; j += 1) {
+      const a = i * stride + j
+      const b = (i + 1) * stride + j
+      const c = (i + 1) * stride + (j + 1)
+      const d = i * stride + (j + 1)
+      // Outward-facing counter-clockwise winding so cel surface is FrontSide and outline is BackSide
+      indices.push(a, d, b, b, d, c)
+    }
+  }
+
+  const tailGeo = new THREE.BufferGeometry()
+  tailGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  tailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  tailGeo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4))
+  tailGeo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4))
+  tailGeo.setIndex(indices)
+  tailGeo.computeVertexNormals()
+
+  // Build 3 crisp ink stripe bands wrapped snugly around the upper half of the tail (matches sketches)
+  const stripeRanges: readonly [number, number][] = [
+    [0.44, 0.51],
+    [0.62, 0.69],
+    [0.78, 0.84],
+  ]
+  const stripeGeos = stripeRanges.map(([tStart, tEnd]) =>
+    buildTailStripeBand({ curve, frames, tubularSegs, tStart, tEnd, tailStops }),
+  )
+
+  return { tailGeo, stripeGeos }
+}
+
+function buildTailStripeBand({
+  curve,
+  frames,
+  tubularSegs,
+  tStart,
+  tEnd,
+  tailStops,
+}: {
+  readonly curve: THREE.CatmullRomCurve3
+  readonly frames: { readonly normals: THREE.Vector3[]; readonly binormals: THREE.Vector3[] }
+  readonly tubularSegs: number
+  readonly tStart: number
+  readonly tEnd: number
+  readonly tailStops: readonly { readonly y: number; readonly bone: number }[]
+}): THREE.BufferGeometry {
+  const bandSegs = 4
+  const radialSegs = 12
+  const positions: number[] = []
+  const indices: number[] = []
+  const skinIndices: number[] = []
+  const skinWeights: number[] = []
+
+  for (let i = 0; i <= bandSegs; i += 1) {
+    const t = tStart + (tEnd - tStart) * (i / bandSegs)
+    const frameIdx = Math.min(tubularSegs, Math.round(t * tubularSegs))
+    const center = curve.getPointAt(t)
+    const normal = frames.normals[frameIdx]
+    const binormal = frames.binormals[frameIdx]
+    const radius = 0.068 + Math.sin(t * Math.PI * 0.75) * 0.014 + 0.004
+
+    const { indices: bIdx, weights: bW } = blendWeights(t, tailStops)
+
+    for (let j = 0; j <= radialSegs; j += 1) {
+      const angle = (j / radialSegs) * Math.PI * 2
+      const sin = Math.sin(angle)
+      const cos = Math.cos(angle)
+      positions.push(
+        center.x + radius * (cos * normal.x + sin * binormal.x),
+        center.y + radius * (cos * normal.y + sin * binormal.y),
+        center.z + radius * (cos * normal.z + sin * binormal.z),
+      )
+      skinIndices.push(bIdx[0], bIdx[1], bIdx[2], bIdx[3])
+      skinWeights.push(bW[0], bW[1], bW[2], bW[3])
+    }
+  }
+
+  const stride = radialSegs + 1
+  for (let i = 0; i < bandSegs; i += 1) {
+    for (let j = 0; j < radialSegs; j += 1) {
+      const a = i * stride + j
+      const b = (i + 1) * stride + j
+      const c = (i + 1) * stride + (j + 1)
+      const d = i * stride + (j + 1)
+      indices.push(a, d, b, b, d, c)
+    }
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4))
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Compute the front head surface Z in headBone-local coordinates for flush facial & hood placement
+export function sampleHeadFaceZ(localX: number, localY: number, offset = 0.002): number {
+  const rx = 0.382
+  const ry = 0.258
+  const rz = 0.356
+  const nx = localX / rx
+  const ny = (localY - 0.012) / ry
+  const under = Math.max(0.02, 1 - nx * nx - ny * ny)
+  return -0.006 + rz * Math.sqrt(under) + offset
+}
+
+// Build a crisp 3D ink tube loop for the heart-shaped hood opening on the front of the head
+export function buildHoodOpeningGeometry(): THREE.TubeGeometry {
+  const pts: THREE.Vector3[] = []
+  const steps = 48
+  for (let i = 0; i < steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2
+    // Iconic heart-top widow's-peak / rounded-chin hood opening matching all 3 sketches
+    const x = Math.sin(theta) * 0.242
+    const cosT = Math.cos(theta)
+    const upperLobeLift = cosT > 0 ? Math.pow(Math.sin(theta), 2) * cosT * 0.095 : 0
+    const centerDip = cosT > 0 ? Math.pow(cosT, 2.2) * 0.115 : 0
+    const y = cosT * 0.185 + upperLobeLift - centerDip + 0.016
+    const chinForward = cosT < 0 ? Math.abs(cosT) * 0.026 : 0
+    const z = sampleHeadFaceZ(x, y, 0.004 + chinForward)
+    pts.push(new THREE.Vector3(x, y, z))
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true)
+  return new THREE.TubeGeometry(curve, 56, 0.0115, 6, true)
+}
+
+// Build a smooth closed triangular cat ear with continuous normals for a gap-free ink outline
+export function buildCatEarGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(1, 14, 10)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i += 1) {
+    const ux = pos.getX(i)
+    const uy = pos.getY(i)
+    const uz = pos.getZ(i)
+    // Map sphere Y (-1..1) to ear height (0..0.21) with smooth taper toward a slightly rounded apex
+    const t = (uy + 1) * 0.5
+    const taper = Math.pow(Math.max(0.08, 1 - t * 0.88), 0.92)
+    const x = ux * 0.095 * taper
+    const y = t * 0.215
+    const z = uz * 0.056 * taper
+    pos.setXYZ(i, x, y, z)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Build a flat 2D shape extruded very thinly (or flat mesh) for crisp pen-drawn eyes, nose, and details
+export function buildDiamondEyeGeometry(width: number, height: number): THREE.ShapeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(-width * 0.52, -height * 0.06)
+  shape.quadraticCurveTo(-width * 0.08, height * 0.45, width * 0.48, height * 0.52)
+  shape.quadraticCurveTo(width * 0.36, -height * 0.18, 0, -height * 0.5)
+  shape.quadraticCurveTo(-width * 0.26, -height * 0.28, -width * 0.52, -height * 0.06)
+  return new THREE.ShapeGeometry(shape, 8)
+}
+
+// Build a small 4-point star/diamond highlight for Boots's sparkling cartoon eyes
+export function buildSparkleGeometry(size: number): THREE.ShapeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(0, size)
+  shape.lineTo(size * 0.55, 0)
+  shape.lineTo(0, -size)
+  shape.lineTo(-size * 0.55, 0)
+  shape.closePath()
+  return new THREE.ShapeGeometry(shape)
+}
+
+// Build a small 3D curved tube from control points (for whiskers, brows, bow loops, boot X, cuff ticks)
+export function buildInkStrokeGeometry(
+  points: readonly [number, number, number][],
+  radius = 0.007,
+  tubularSegments = 10,
+): THREE.TubeGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)))
+  return new THREE.TubeGeometry(curve, tubularSegments, radius, 5, false)
+}
