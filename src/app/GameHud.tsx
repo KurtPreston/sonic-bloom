@@ -71,6 +71,15 @@ export function GameHud({
         )
       : 0
 
+  // Encouraging cues only while chunking or slowed tempo is active
+  const chunkLabel = snapshot.chunk
+    ? `Bar ${snapshot.chunk.chunkIndex + 1} of ${snapshot.chunk.totalChunks}`
+    : null
+  const tempoLabel =
+    snapshot.tempoScale < 1
+      ? `${Math.round(snapshot.tempoScale * 100)}% · ${Math.round(snapshot.recommendedBpm)} BPM`
+      : null
+
   const statusTone: BadgeTone = progress.songCompleted
     ? 'success'
     : progress.isolation
@@ -277,6 +286,16 @@ export function GameHud({
           <Badge tone={statusTone} size="md">
             {statusLabel}
           </Badge>
+          {chunkLabel && (
+            <Badge tone="info" size="md">
+              {chunkLabel}
+            </Badge>
+          )}
+          {tempoLabel && (
+            <Badge tone="accent" size="md">
+              {tempoLabel}
+            </Badge>
+          )}
         </div>
       </section>
 

@@ -224,3 +224,53 @@ describe('GameSession adaptive layer isolation', () => {
     expect(hitTestSpatialKit({ x: 4, y: 4, width: 480, height: 150 })).toBeNull()
   })
 })
+
+describe('GameSession adaptive tempo', () => {
+  function failAttempts(count: number) {
+    const { clock, setTime } = createFakeClock()
+    const { backing } = createSpyBacking()
+    const session = new GameSession({ clock, backing })
+    session.setMode('traversal')
+    session.setTraversalSong('horizon-bloom')
+    session.start()
+    const baseBpm = session.getSnapshot().bpm
+    let t = 0.05 + (4 * 60) / baseBpm
+    const seen: number[] = []
+    for (let i = 0; i < count; i++) {
+      // Each failed attempt step lands just past the section end at the current tempo
+      const beatSec = 60 / session.getSnapshot().bpm
+      t += 4.1 * beatSec
+      setTime(t)
+      session.step(0.016)
+      seen.push(session.getSnapshot().bpm)
+      t -= 0.1 * beatSec
+    }
+    return { session, baseBpm, seen }
+  }
+
+  it('keeps tempo until repeated failures, then steps down only at attempt boundaries', () => {
+    const { session, baseBpm, seen } = failAttempts(3)
+    expect(seen[0]).toBe(baseBpm)
+    const snap = session.getSnapshot()
+    expect(snap.tempoScale).toBeLessThan(1)
+    expect(snap.bpm).toBeCloseTo(snap.recommendedBpm, 5)
+    expect(snap.bpm).toBeLessThan(baseBpm)
+  })
+
+  it('does not change tempo when adaptive mastery is disabled', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing } = createSpyBacking()
+    const session = new GameSession({ clock, backing, adaptiveMastery: false })
+    session.setMode('traversal')
+    session.setTraversalSong('horizon-bloom')
+    session.start()
+    const baseBpm = session.getSnapshot().bpm
+    const beatSec = 60 / baseBpm
+    setTime(0.05 + 4 * beatSec + 4.1 * beatSec)
+    session.step(0.016)
+    setTime(0.05 + 4 * beatSec + 8.1 * beatSec)
+    session.step(0.016)
+    expect(session.getSnapshot().bpm).toBe(baseBpm)
+    expect(session.getSnapshot().tempoScale).toBe(1)
+  })
+})

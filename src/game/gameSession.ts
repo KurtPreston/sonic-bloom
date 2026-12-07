@@ -9,7 +9,9 @@ import {
   createInitialPerformanceStats,
   type AudioClock,
   type ConsequencePolicyId,
+  type AdaptiveMasteryConfig,
   type DrumVoice,
+  type MeasureChunk,
   type JudgmentResult,
   type PerformanceEvent,
   type PerformanceStats,
@@ -75,6 +77,10 @@ export interface GameSessionSnapshot {
   readonly mode: ExperienceMode
   readonly songId: string
   readonly bpm: number
+  readonly tempoScale: number
+  readonly recommendedBpm: number
+  readonly chunk: MeasureChunk | null
+  readonly adaptiveEnabled: boolean
   readonly timingPreset: TimingPresetId
   readonly policy: ConsequencePolicyId
   readonly running: boolean
@@ -91,6 +97,14 @@ export interface GameSessionSnapshot {
 
 const LOOKAHEAD_SEC = 0.14
 
+export const DEFAULT_ADAPTIVE_CONFIG: AdaptiveMasteryConfig = {
+  enablePhraseChunking: true,
+  enableTempoScaling: true,
+  chunkFailThreshold: 2,
+  chunkMeasures: 1,
+  tempoFailThreshold: 2,
+}
+
 // Coordinates transport, multi-section song progression, crescendo backing, and live visuals
 export class GameSession {
   private readonly clock: AudioClock
@@ -102,6 +116,7 @@ export class GameSession {
   private mode: ExperienceMode = 'jam'
   private song: SongChart = TRAVERSAL_SONGS[0]
   private customSongActive = false
+  private adaptiveEnabled: boolean
   private timingPreset: TimingPresetId = 'generous'
   private policy: ConsequencePolicyId = 'energy'
   private showSpatialCues = true
@@ -134,11 +149,14 @@ export class GameSession {
     clock,
     backing,
     customBacking = null,
+    adaptiveMastery = true,
   }: {
     clock: AudioClock
     backing: BackingScheduler
     customBacking?: CustomBackingScheduler | null
+    adaptiveMastery?: boolean
   }) {
+    this.adaptiveEnabled = adaptiveMastery
     this.clock = clock
     this.backing = backing
     this.customBacking = customBacking
@@ -151,7 +169,17 @@ export class GameSession {
     this.tracker = new SectionTracker({
       chart: this.song,
       windows: TIMING_WINDOW_PRESETS[this.timingPreset],
+      adaptiveConfig: this.adaptiveEnabled ? DEFAULT_ADAPTIVE_CONFIG : {},
     })
+  }
+
+  // Toggle adaptive phrase chunking and tempo scaling; disabling restores the song's tempo
+  setAdaptiveMastery(enabled: boolean): void {
+    this.adaptiveEnabled = enabled
+    this.tracker.setAdaptiveConfig(enabled ? DEFAULT_ADAPTIVE_CONFIG : {})
+    if (!enabled && this.mode === 'traversal' && !this.customSongActive) {
+      this.transport.setBpm(this.song.defaultBpm, this.clock.now().audioTimeSec)
+    }
   }
 
   getMode(): ExperienceMode {
@@ -348,17 +376,22 @@ export class GameSession {
       }
     }
 
+    const progress = this.tracker.getSnapshot()
     return {
       mode: this.mode,
       songId: this.song.id,
       bpm: this.transport.getBpm(),
+      tempoScale: progress.tempoScale,
+      recommendedBpm: progress.recommendedBpm,
+      chunk: progress.isolation?.chunk ?? null,
+      adaptiveEnabled: this.adaptiveEnabled,
       timingPreset: this.timingPreset,
       policy: this.policy,
       running: this.transport.isRunning(),
       paused: this.transport.isPaused(),
       position,
       stats: this.stats,
-      progress: this.tracker.getSnapshot(),
+      progress,
       outcomeBanner: this.outcomeBanner ? { ...this.outcomeBanner } : null,
       bossPhase,
       showSpatialCues: this.showSpatialCues,
@@ -464,6 +497,7 @@ export class GameSession {
     }
 
     if (outcome) {
+      this.applyAdaptiveTempo()
       const finishedRun = this.tracker.getPreviousRun()
       if (this.telemetryListener && finishedRun && this.mode === 'traversal') {
         this.telemetryListener({
@@ -505,6 +539,17 @@ export class GameSession {
 
     // Schedule upcoming clicks, intensity-layered chords, and Traversal boss call cues
     this.scheduleUpcomingAudio(currentBeat, horizonBeat, bpm)
+  }
+
+  // Step the transport to the tracker's recommended tempo only on attempt boundaries
+  private applyAdaptiveTempo(): void {
+    if (!this.adaptiveEnabled || this.mode !== 'traversal' || this.customSongActive) {
+      return
+    }
+    const target = this.tracker.getSnapshot().recommendedBpm
+    if (Math.abs(target - this.transport.getBpm()) > 0.01) {
+      this.transport.setBpm(target, this.clock.now().audioTimeSec)
+    }
   }
 
   private applySong(song: SongChart): void {
