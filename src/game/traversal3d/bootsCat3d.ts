@@ -417,8 +417,8 @@ export class BootsCat3D {
 
     // Cute ribbon bow tied right under the chin at the bottom of the hood opening
     const bowGroup = new THREE.Group()
-    const bowY = -0.175
-    bowGroup.position.set(0, bowY, sampleHeadFaceZ(0, bowY, 0.036))
+    const bowY = -0.168
+    bowGroup.position.set(0, bowY, sampleHeadFaceZ(0, bowY, 0.014))
     const knot = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.016, 8, 6)), inkMat)
     bowGroup.add(knot)
     for (const side of [-1, 1]) {

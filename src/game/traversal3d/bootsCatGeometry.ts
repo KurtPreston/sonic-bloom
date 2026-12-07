@@ -49,6 +49,40 @@ function blendWeights(
   return { indices: [last.bone, 0, 0, 0], weights: [1, 0, 0, 0] }
 }
 
+// Head bone bind-pose world origin (must match BootsCat3D.createSkeleton)
+const HEAD_BIND_Y = 0.74
+const HEAD_BIND_Z = 0.05
+
+// Shared cross-section profile for the continuous seated body + hooded head
+function computeBodyCrossSection(t: number, uzSign: number): {
+  readonly rx: number
+  readonly rz: number
+  readonly backSlopeZ: number
+} {
+  const baseWidth = 0.31
+  const baseDepth = 0.29
+
+  // Plump lower belly/rump fullness around t = 0.22
+  const rumpBulge = Math.exp(-Math.pow((t - 0.22) / 0.24, 2)) * 0.11
+  // Subtle neck/hood indentation around t = 0.54 (stronger in back/sides, matching sketch 3)
+  const neckPinch = Math.exp(-Math.pow((t - 0.53) / 0.09, 2)) * (uzSign < 0 ? 0.055 : 0.025)
+  // Round hooded head fullness around t = 0.76
+  const headFullness = Math.exp(-Math.pow((t - 0.76) / 0.2, 2)) * 0.085
+
+  // Back-sloping seated pear silhouette (shifts back at rump, forward at head/face)
+  const backSlopeZ =
+    -Math.exp(-Math.pow((t - 0.22) / 0.25, 2)) * 0.095 +
+    Math.exp(-Math.pow((t - 0.76) / 0.24, 2)) * 0.045
+
+  // Gentle front fullness on the head for crisp facial features
+  const faceRegion = Math.exp(-Math.pow((t - 0.74) / 0.17, 2))
+  const frontFactor = uzSign > 0 ? 1 + faceRegion * 0.06 : 1
+
+  const rx = Math.max(0.05, baseWidth + rumpBulge + headFullness - neckPinch)
+  const rz = Math.max(0.05, (baseDepth + rumpBulge * 1.15 + headFullness * 0.8 - neckPinch) * frontFactor)
+  return { rx, rz, backSlopeZ }
+}
+
 // Sculpt continuous seated pear-loaf body + hooded cat head SkinnedMesh geometry
 export function buildBootsBodyGeometry(): THREE.BufferGeometry {
   const radialSegs = 28
@@ -76,33 +110,11 @@ export function buildBootsBodyGeometry(): THREE.BufferGeometry {
     const t = (uy + 1) * 0.5
     const y = t * 1.02
 
-    // Horizontal cross-section radius: plump seated rump -> slight hood-neck crease -> round hooded head
-    const baseWidth = 0.31
-    const baseDepth = 0.29
-
-    // Plump lower belly/rump fullness around t = 0.22
-    const rumpBulge = Math.exp(-Math.pow((t - 0.22) / 0.24, 2)) * 0.11
-    // Subtle neck/hood indentation around t = 0.54 (stronger in back/sides, matching sketch 3)
-    const neckPinch = Math.exp(-Math.pow((t - 0.53) / 0.09, 2)) * (uz < 0 ? 0.055 : 0.025)
-    // Round hooded head fullness around t = 0.76
-    const headFullness = Math.exp(-Math.pow((t - 0.76) / 0.2, 2)) * 0.085
-
     // Flatten the very bottom slightly so Boots sits stably on the drum throne
     const flatBottom = t < 0.12 ? (0.12 - t) * 0.18 : 0
     const yAdjusted = Math.max(0, y - flatBottom)
 
-    // Back-sloping seated pear silhouette (shifts back at rump, forward at head/face)
-    const backSlopeZ =
-      -Math.exp(-Math.pow((t - 0.22) / 0.25, 2)) * 0.095 +
-      Math.exp(-Math.pow((t - 0.76) / 0.24, 2)) * 0.045
-
-    // Gentle flat-ish cheek/face plane on the front of the head for crisp facial features
-    const faceRegion = Math.exp(-Math.pow((t - 0.74) / 0.17, 2))
-    const frontFactor = uz > 0 ? 1 + faceRegion * 0.06 : 1
-
-    const rx = Math.max(0.05, baseWidth + rumpBulge + headFullness - neckPinch)
-    const rz = Math.max(0.05, (baseDepth + rumpBulge * 1.15 + headFullness * 0.8 - neckPinch) * frontFactor)
-
+    const { rx, rz, backSlopeZ } = computeBodyCrossSection(t, uz)
     const x = ux * rx
     const z = uz * rz + backSlopeZ
 
@@ -283,53 +295,53 @@ function buildTailStripeBand({
   return geo
 }
 
-// Compute the front head surface Z in headBone-local coordinates for flush facial & hood placement
+// Compute the exact front head surface Z in headBone-local coordinates for flush facial & hood placement
 export function sampleHeadFaceZ(localX: number, localY: number, offset = 0.002): number {
-  const rx = 0.382
-  const ry = 0.258
-  const rz = 0.356
-  const nx = localX / rx
-  const ny = (localY - 0.012) / ry
-  const under = Math.max(0.02, 1 - nx * nx - ny * ny)
-  return -0.006 + rz * Math.sqrt(under) + offset
+  const worldY = HEAD_BIND_Y + localY
+  const t = Math.min(0.992, Math.max(0.15, worldY / 1.02))
+  const uy = t * 2 - 1
+  const { rx, rz, backSlopeZ } = computeBodyCrossSection(t, 1)
+  const ux = Math.min(0.98, Math.max(-0.98, localX / rx))
+  const uz = Math.sqrt(Math.max(0.002, 1 - ux * ux - uy * uy))
+  const worldZ = uz * rz + backSlopeZ
+  return worldZ - HEAD_BIND_Z + offset
 }
 
 // Sample a point on the tall hood opening contour in headBone-local XY coordinates
-function sampleHoodOpeningXY(theta: number): { readonly x: number; readonly y: number; readonly chinFactor: number } {
+function sampleHoodOpeningXY(theta: number): { readonly x: number; readonly y: number } {
   const sinT = Math.sin(theta)
   const cosT = Math.cos(theta)
-  const x = sinT * 0.246
-  // Tall forehead arch matching the third reference sketch, tapering smoothly down to the chin bow
-  const upperLift = cosT > 0 ? Math.pow(sinT, 2) * cosT * 0.028 : 0
-  const gentlePeak = cosT > 0 ? Math.pow(cosT, 2.4) * 0.022 : 0
-  const y = (cosT >= 0 ? cosT * 0.214 + upperLift - gentlePeak : cosT * 0.198) + 0.026
-  const chinFactor = cosT < 0 ? Math.abs(cosT) : 0
-  return { x, y, chinFactor }
+  const x = sinT * 0.238
+  // Tall forehead arch matching the third reference sketch, wrapping smoothly to the chin bow
+  const upperLift = cosT > 0 ? Math.pow(sinT, 2) * cosT * 0.024 : 0
+  const gentlePeak = cosT > 0 ? Math.pow(cosT, 2.4) * 0.018 : 0
+  const y = (cosT >= 0 ? cosT * 0.198 + upperLift - gentlePeak : cosT * 0.188) + 0.022
+  return { x, y }
 }
 
-// Build a crisp 3D ink tube loop for the tall hood opening on the front of the head
+// Build a crisp 3D ink tube loop hugging the exact head surface for the tall hood opening
 export function buildHoodOpeningGeometry(): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = []
   const steps = 48
   for (let i = 0; i < steps; i += 1) {
     const theta = (i / steps) * Math.PI * 2
-    const { x, y, chinFactor } = sampleHoodOpeningXY(theta)
-    const z = sampleHeadFaceZ(x, y, 0.008 + chinFactor * 0.024)
+    const { x, y } = sampleHoodOpeningXY(theta)
+    const z = sampleHeadFaceZ(x, y, 0.0045)
     pts.push(new THREE.Vector3(x, y, z))
   }
   const curve = new THREE.CatmullRomCurve3(pts, true)
-  return new THREE.TubeGeometry(curve, 56, 0.0115, 6, true)
+  return new THREE.TubeGeometry(curve, 56, 0.0095, 6, true)
 }
 
-// Build a smooth cream cat-face dome filling the exact interior of the purple hood opening
+// Build a smooth cream cat-face dome lying flush on the head surface inside the purple hood opening
 export function buildHoodFaceCapGeometry(): THREE.BufferGeometry {
   const radialSegs = 48
-  const rings = 8
-  const centerY = 0.026
+  const rings = 10
+  const centerY = 0.022
   const positions: number[] = []
   const indices: number[] = []
 
-  // Ring 0..rings from face center out to the hood opening contour
+  // Concentric rings from face center out to the hood opening contour, flush with the head mesh
   for (let r = 0; r <= rings; r += 1) {
     const frac = r / rings
     for (let s = 0; s <= radialSegs; s += 1) {
@@ -337,7 +349,7 @@ export function buildHoodFaceCapGeometry(): THREE.BufferGeometry {
       const edge = sampleHoodOpeningXY(theta)
       const x = edge.x * frac
       const y = centerY + (edge.y - centerY) * frac
-      const z = sampleHeadFaceZ(x, y, 0.005 + edge.chinFactor * 0.022 * frac * frac)
+      const z = sampleHeadFaceZ(x, y, 0.003)
       positions.push(x, y, z)
     }
   }
