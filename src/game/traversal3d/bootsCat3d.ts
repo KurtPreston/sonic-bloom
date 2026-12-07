@@ -1,6 +1,10 @@
 import * as THREE from 'three'
 import {
   BOOTS_BONE_INDEX,
+  buildBootCuffGeometry,
+  buildBootShaftGeometry,
+  buildBootSoleGeometry,
+  buildBootTrimRingGeometry,
   buildBootsBodyGeometry,
   buildBootsTailGeometry,
   buildCatEarGeometry,
@@ -684,92 +688,101 @@ export class BootsCat3D {
     readonly inkMat: THREE.Material
     readonly outlineMat: THREE.Material
   }): void {
-    // Plump seated purple bodysuit thigh extending forward into the boot cuff
-    const thighGeo = this.trackGeo(new THREE.CapsuleGeometry(0.088, 0.12, 6, 10))
+    // Plump seated purple bodysuit thigh + shin curving cleanly down into the boot cuff opening
+    const thighGeo = this.trackGeo(new THREE.CapsuleGeometry(0.082, 0.11, 6, 12))
     thighGeo.rotateX(Math.PI / 2)
     const thigh = createInkMesh({ geometry: thighGeo, material: suitMat, outlineMaterial: outlineMat })
-    thigh.position.set(side * 0.01, -0.02, 0.09)
-    thigh.rotation.x = 0.25
+    thigh.position.set(side * 0.01, -0.01, 0.085)
+    thigh.rotation.x = 0.28
     hip.add(thigh)
 
-    // Boot assembly attached to ankle bone (oriented upright/forward as in seated Sketch 2)
+    const shinGeo = this.trackGeo(new THREE.CapsuleGeometry(0.064, 0.09, 6, 10))
+    const shin = createInkMesh({ geometry: shinGeo, material: suitMat, outlineMaterial: outlineMat })
+    shin.position.set(0, 0.015, 0.025)
+    shin.rotation.x = -0.18
+    ankle.add(shin)
+
+    // Boot assembly attached to ankle bone with soft, slouchy leather cuff wrapping around the leg
     const bootGroup = new THREE.Group()
-    bootGroup.position.set(0, -0.06, 0.04)
+    bootGroup.position.set(0, -0.072, 0.04)
     ankle.add(bootGroup)
 
-    // Thick rounded brown top cuff collar with crisp black trim bands at top and bottom edges
-    const cuffGeo = this.trackGeo(new THREE.CylinderGeometry(0.118, 0.112, 0.095, 16))
+    // Dark interior recess inside the cuff so the leg visibly tucks inside the boot opening
+    const recessGeo = this.trackGeo(new THREE.CircleGeometry(0.092, 16))
+    recessGeo.rotateX(-Math.PI / 2)
+    const recess = new THREE.Mesh(recessGeo, inkMat)
+    recess.position.set(0, 0.105, -0.005)
+    recess.rotation.x = -0.16
+    bootGroup.add(recess)
+
+    // Soft, slightly slouchy fold-over leather cuff tilted gently toward the leg + black trim rings
+    const cuffGroup = new THREE.Group()
+    cuffGroup.position.set(0, 0.078, -0.004)
+    cuffGroup.rotation.x = -0.16
+    bootGroup.add(cuffGroup)
+
+    const cuffGeo = this.trackGeo(buildBootCuffGeometry())
     const cuff = createInkMesh({ geometry: cuffGeo, material: bootMat, outlineMaterial: outlineMat })
-    cuff.position.set(0, 0.08, 0)
-    bootGroup.add(cuff)
+    const topTrimGeo = this.trackGeo(buildBootTrimRingGeometry('top'))
+    const bottomTrimGeo = this.trackGeo(buildBootTrimRingGeometry('bottom'))
+    cuffGroup.add(cuff, new THREE.Mesh(topTrimGeo, inkMat), new THREE.Mesh(bottomTrimGeo, inkMat))
 
-    const topTrimGeo = this.trackGeo(new THREE.TorusGeometry(0.118, 0.010, 6, 20))
-    topTrimGeo.rotateX(Math.PI / 2)
-    const topTrim = new THREE.Mesh(topTrimGeo, inkMat)
-    topTrim.position.set(0, 0.124, 0)
-    const bottomTrimGeo = this.trackGeo(new THREE.TorusGeometry(0.113, 0.009, 6, 20))
-    bottomTrimGeo.rotateX(Math.PI / 2)
-    const bottomTrim = new THREE.Mesh(bottomTrimGeo, inkMat)
-    bottomTrim.position.set(0, 0.035, 0)
-    bootGroup.add(topTrim, bottomTrim)
-
-    // Subtle V-V-V cuff fold ticks along the top edge of the cuff (from Sketch 1 & 3)
+    // Subtle V-V-V cuff fold ticks along the front rim of the cuff (from Sketch 1 & 3)
     const tickGeo = this.trackGeo(
       buildInkStrokeGeometry(
         [
-          [-0.038, 0.125, 0.113],
-          [-0.022, 0.095, 0.117],
-          [-0.004, 0.125, 0.119],
-          [0.014, 0.095, 0.118],
-          [0.032, 0.125, 0.114],
+          [-0.036, 0.044, 0.118],
+          [-0.020, 0.018, 0.123],
+          [-0.004, 0.046, 0.125],
+          [0.012, 0.018, 0.123],
+          [0.028, 0.044, 0.119],
         ],
         0.0042,
         8,
       ),
     )
-    bootGroup.add(new THREE.Mesh(tickGeo, inkMat))
+    cuffGroup.add(new THREE.Mesh(tickGeo, inkMat))
 
-    // Chunky cylindrical boot shaft
-    const shaftGeo = this.trackGeo(new THREE.CylinderGeometry(0.094, 0.098, 0.14, 14))
+    // Soft, gently creased leather boot shaft (smooth silhouette, no sharp cylinder edges)
+    const shaftGeo = this.trackGeo(buildBootShaftGeometry())
     const shaft = createInkMesh({ geometry: shaftGeo, material: bootMat, outlineMaterial: outlineMat })
-    shaft.position.set(0, -0.02, 0)
+    shaft.position.set(0, -0.018, 0.004)
     bootGroup.add(shaft)
 
     // Signature 'X' ink stitch mark on the front of the boot shaft (from Sketch 1)
     const xStrokeA = this.trackGeo(
       buildInkStrokeGeometry(
         [
-          [-0.024, 0.018, 0.098],
-          [0.024, -0.024, 0.10],
+          [-0.024, 0.012, 0.104],
+          [0.024, -0.028, 0.108],
         ],
-        0.0055,
+        0.0052,
         4,
       ),
     )
     const xStrokeB = this.trackGeo(
       buildInkStrokeGeometry(
         [
-          [0.024, 0.018, 0.098],
-          [-0.024, -0.024, 0.10],
+          [0.024, 0.012, 0.104],
+          [-0.024, -0.028, 0.108],
         ],
-        0.0055,
+        0.0052,
         4,
       ),
     )
     bootGroup.add(new THREE.Mesh(xStrokeA, inkMat), new THREE.Mesh(xStrokeB, inkMat))
 
     // Big bulbous rounded toe box sticking forward
-    const toeGeo = this.trackGeo(new THREE.SphereGeometry(0.112, 14, 12))
+    const toeGeo = this.trackGeo(new THREE.SphereGeometry(0.112, 16, 12))
     toeGeo.scale(0.98, 0.78, 1.32)
     const toe = createInkMesh({ geometry: toeGeo, material: bootMat, outlineMaterial: outlineMat })
-    toe.position.set(0, -0.072, 0.088)
+    toe.position.set(0, -0.070, 0.088)
     bootGroup.add(toe)
 
-    // Flat thick boot sole with crisp black ink rim
-    const soleGeo = this.trackGeo(new THREE.CylinderGeometry(0.112, 0.116, 0.038, 16))
-    soleGeo.scale(0.98, 1, 1.48)
+    // Smooth beveled thick black boot sole
+    const soleGeo = this.trackGeo(buildBootSoleGeometry())
     const sole = createInkMesh({ geometry: soleGeo, material: soleMat, outlineMaterial: outlineMat })
-    sole.position.set(0, -0.135, 0.065)
+    sole.position.set(0, -0.132, 0.064)
     bootGroup.add(sole)
   }
 

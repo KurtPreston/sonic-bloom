@@ -413,6 +413,121 @@ export function buildSparkleGeometry(size: number): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(shape)
 }
 
+// Sample the organic slouchy boot cuff radial profile for matching cuff mesh and black trim rings
+function sampleBootCuffProfile(angle: number, v: number): { readonly r: number; readonly y: number } {
+  // Subtle leather slouch: slightly taller in front, gently pinched at sides, organic give around the rim
+  const cosA = Math.cos(angle)
+  const sinA = Math.sin(angle)
+  const frontLift = cosA * 0.014
+  const slouchRipple = Math.sin(angle * 2 + 0.4) * 0.006 + Math.cos(angle * 3) * 0.003
+  const pillowBulge = Math.sin(v * Math.PI) * 0.014
+  const baseR = 0.114 + (v - 0.5) * 0.014 + pillowBulge + Math.abs(sinA) * 0.006 + slouchRipple
+  const y = (v - 0.5) * 0.096 + frontLift * (v - 0.2)
+  return { r: baseR, y }
+}
+
+// Build a soft, rounded, slightly slouchy fold-over leather boot cuff with recessed interior opening
+export function buildBootCuffGeometry(): THREE.BufferGeometry {
+  // Cross-section loop around the cuff wall (outer wall -> rounded top lip -> inner recessed rim -> rounded bottom lip)
+  const radialSegs = 28
+  const profile: readonly { readonly v: number; readonly rScale: number; readonly yOff: number }[] = [
+    { v: 0.04, rScale: 0.86, yOff: 0.0 },
+    { v: 0.0, rScale: 0.94, yOff: -0.006 },
+    { v: 0.12, rScale: 1.0, yOff: 0.0 },
+    { v: 0.5, rScale: 1.02, yOff: 0.0 },
+    { v: 0.88, rScale: 1.0, yOff: 0.0 },
+    { v: 1.0, rScale: 0.94, yOff: 0.006 },
+    { v: 0.94, rScale: 0.80, yOff: 0.002 },
+    { v: 0.45, rScale: 0.72, yOff: -0.01 },
+  ]
+  const pCount = profile.length
+  const positions: number[] = []
+  const indices: number[] = []
+
+  for (let i = 0; i < pCount; i += 1) {
+    const p = profile[i]
+    for (let j = 0; j <= radialSegs; j += 1) {
+      const angle = (j / radialSegs) * Math.PI * 2
+      const { r, y } = sampleBootCuffProfile(angle, p.v)
+      const rad = r * p.rScale
+      // Orient angle = 0 toward +Z (front of boot)
+      positions.push(Math.sin(angle) * rad, y + p.yOff, Math.cos(angle) * rad)
+    }
+  }
+
+  const stride = radialSegs + 1
+  for (let i = 0; i < pCount - 1; i += 1) {
+    for (let j = 0; j < radialSegs; j += 1) {
+      const a = i * stride + j
+      const b = (i + 1) * stride + j
+      const c = (i + 1) * stride + (j + 1)
+      const d = i * stride + (j + 1)
+      indices.push(a, d, b, b, d, c)
+    }
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Build an organic black trim ring that hugs the slouchy top or bottom edge of the boot cuff
+export function buildBootTrimRingGeometry(edge: 'top' | 'bottom'): THREE.TubeGeometry {
+  const v = edge === 'top' ? 0.96 : 0.06
+  const yBias = edge === 'top' ? 0.004 : -0.004
+  const steps = 32
+  const pts: THREE.Vector3[] = []
+  for (let i = 0; i < steps; i += 1) {
+    const angle = (i / steps) * Math.PI * 2
+    const { r, y } = sampleBootCuffProfile(angle, v)
+    const rad = r * (edge === 'top' ? 0.97 : 0.99)
+    pts.push(new THREE.Vector3(Math.sin(angle) * rad, y + yBias, Math.cos(angle) * rad))
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true)
+  return new THREE.TubeGeometry(curve, 36, edge === 'top' ? 0.0095 : 0.0085, 6, true)
+}
+
+// Build a soft, gently creased leather boot shaft with smooth normals (no sharp cylinder corners)
+export function buildBootShaftGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(1, 20, 14)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i += 1) {
+    const ux = pos.getX(i)
+    const uy = pos.getY(i)
+    const uz = pos.getZ(i)
+    const t = (uy + 1) * 0.5
+    // Gentle leather ankle crease bulge near the bottom and slight taper up into the cuff
+    const ankleFold = Math.exp(-Math.pow((t - 0.34) / 0.22, 2)) * 0.014
+    const rx = 0.095 + ankleFold + (1 - t) * 0.008
+    const rz = 0.098 + ankleFold * 1.2 + (1 - t) * 0.012
+    const y = (t - 0.5) * 0.175
+    // Slight forward ankle lean matching seated foot angle
+    const zLean = (0.5 - t) * 0.018
+    pos.setXYZ(i, ux * rx, y, uz * rz + zLean)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Build a smooth, rounded-edge thick boot sole (avoids sharp cylinder cap outline spikes)
+export function buildBootSoleGeometry(): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(1, 22, 12)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i += 1) {
+    const ux = pos.getX(i)
+    const uy = pos.getY(i)
+    const uz = pos.getZ(i)
+    // Flatten top and bottom smoothly while keeping rounded beveled perimeter walls
+    const flatY = Math.sign(uy) * Math.pow(Math.abs(uy), 0.45) * 0.024
+    const flare = 1 + (1 - uy) * 0.03
+    pos.setXYZ(i, ux * 0.114 * flare, flatY, uz * 0.168 * flare)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
 // Build a small 3D curved tube from control points (for whiskers, brows, bow loops, boot X, cuff ticks)
 export function buildInkStrokeGeometry(
   points: readonly [number, number, number][],
