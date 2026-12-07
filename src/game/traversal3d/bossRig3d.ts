@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BossIdentity, DrumVoice } from '../../music-core'
 import type { ActionPulse, GameSession } from '../gameSession'
+import { BootsCat3D } from './bootsCat3d'
 import type { CelMaterialCache } from './celMaterial'
 import { createCelMesh } from './celMaterial'
 import type { WorldCloudOrigin } from './obstacles3d'
@@ -63,10 +64,8 @@ export class BossRig3D {
   private readonly clausLeftStick = new THREE.Group()
   private readonly clausRightStick = new THREE.Group()
   private readonly bootsGroup = new THREE.Group()
-  private readonly bootsTail = new THREE.Group()
-  private readonly bootsFoot = new THREE.Group()
-  private readonly bootsLeftStick = new THREE.Group()
-  private readonly bootsRightStick = new THREE.Group()
+  private bootsCat!: BootsCat3D
+  private readonly kickPedalPlate = new THREE.Group()
 
   // Summon shockwave rings
   private kickRing!: THREE.Mesh
@@ -287,99 +286,59 @@ export class BossRig3D {
 
   private buildBootsCat(): void {
     const outline = this.materials.getOutline(INK_COLOR)
-    const coatMat = this.materials.getToon({ color: '#1e293b' })
-    const bibMat = this.materials.getToon({ color: '#f8fafc' })
-    const shadesMat = this.materials.getToon({ color: '#38bdf8', emissive: '#0284c7', emissiveIntensity: 0.4 })
-    const bootMat = this.materials.getToon({ color: '#facc15' })
-    const stickMat = this.materials.getToon({ color: '#fde047' })
+    const standMat = this.materials.getToon({ color: '#94a3b8' })
+    const seatMat = this.materials.getToon({ color: '#334155' })
 
-    // Tuxedo cat torso + white chest bib
-    const body = createCelMesh({
-      geometry: this.trackGeo(new THREE.CapsuleGeometry(0.25, 0.4, 8, 12)),
-      material: coatMat,
+    // Drum throne (padded seat + tripod stand resting on deck top y = 0.50)
+    const throneGroup = new THREE.Group()
+    throneGroup.position.set(0.48, 0.5, 0.04)
+
+    const cushion = createCelMesh({
+      geometry: this.trackGeo(new THREE.CylinderGeometry(0.25, 0.23, 0.075, 16)),
+      material: seatMat,
       outlineMaterial: outline,
-      outlineScale: 1.08,
+      outlineScale: 1.07,
     })
-    body.position.set(0.46, 0.98, 0)
-    this.bootsGroup.add(body)
+    cushion.position.y = 0.22
+    throneGroup.add(cushion)
 
-    const bib = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.16, 0.34, 0.24)),
-      bibMat,
+    const post = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.2, 8)),
+      standMat,
     )
-    bib.position.set(0.28, 1.0, 0)
-    this.bootsGroup.add(bib)
+    post.position.y = 0.1
+    throneGroup.add(post)
 
-    // Cat head + pointed ears + shades
-    const head = createCelMesh({
-      geometry: this.trackGeo(new THREE.SphereGeometry(0.26, 14, 12)),
-      material: coatMat,
-      outlineMaterial: outline,
-      outlineScale: 1.08,
-    })
-    head.position.set(0.42, 1.48, 0)
-    this.bootsGroup.add(head)
-
-    const earGeo = this.trackGeo(new THREE.ConeGeometry(0.1, 0.26, 4))
-    for (const zOff of [-0.15, 0.15]) {
-      const ear = createCelMesh({
-        geometry: earGeo,
-        material: coatMat,
-        outlineMaterial: outline,
-        outlineScale: 1.1,
-      })
-      ear.position.set(0.42, 1.76, zOff)
-      this.bootsGroup.add(ear)
+    const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6))
+    for (let i = 0; i < 3; i += 1) {
+      const angle = (i / 3) * Math.PI * 2 + 0.5
+      const leg = new THREE.Mesh(legGeo, standMat)
+      leg.position.set(Math.cos(angle) * 0.1, 0.06, Math.sin(angle) * 0.1)
+      leg.rotation.z = -Math.cos(angle) * 0.65
+      leg.rotation.x = Math.sin(angle) * 0.65
+      throneGroup.add(leg)
     }
+    this.bootsGroup.add(throneGroup)
 
-    const shades = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.14, 0.09, 0.38)),
-      shadesMat,
-    )
-    shades.position.set(0.22, 1.52, 0)
-    this.bootsGroup.add(shades)
-
-    // Big yellow stomping boot on the kick pedal
-    this.bootsFoot.position.set(0.06, 0.62, 0.18)
-    const boot = createCelMesh({
-      geometry: this.trackGeo(new THREE.BoxGeometry(0.28, 0.18, 0.18)),
-      material: bootMat,
+    // Kick drum foot pedal resting on the deck beneath Boots's right boot
+    this.kickPedalPlate.position.set(-0.08, 0.52, -0.05)
+    const pedal = createCelMesh({
+      geometry: this.trackGeo(new THREE.BoxGeometry(0.28, 0.03, 0.11)),
+      material: standMat,
       outlineMaterial: outline,
-      outlineScale: 1.1,
+      outlineScale: 1.08,
     })
-    this.bootsFoot.add(boot)
-    this.bootsGroup.add(this.bootsFoot)
+    pedal.position.set(0.11, 0.03, 0)
+    pedal.rotation.z = 0.22
+    this.kickPedalPlate.add(pedal)
+    this.bootsGroup.add(this.kickPedalPlate)
 
-    // Swishing cat tail with white tip
-    this.bootsTail.position.set(0.7, 0.84, 0)
-    const tailShaft = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 0.65, 8)),
-      coatMat,
-    )
-    tailShaft.position.set(0.2, 0.25, 0)
-    tailShaft.rotation.z = -0.65
-    const tailTip = new THREE.Mesh(
-      this.trackGeo(new THREE.SphereGeometry(0.065, 8, 6)),
-      bibMat,
-    )
-    tailTip.position.set(0.4, 0.5, 0)
-    this.bootsTail.add(tailShaft, tailTip)
-    this.bootsGroup.add(this.bootsTail)
-
-    // Animated drumsticks
-    const stickGeo = this.trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.56, 8))
-    stickGeo.rotateZ(Math.PI / 2)
-    this.bootsLeftStick.position.set(0.26, 1.16, -0.22)
-    const stickL = new THREE.Mesh(stickGeo, stickMat)
-    stickL.position.x = -0.26
-    this.bootsLeftStick.add(stickL)
-
-    this.bootsRightStick.position.set(0.26, 1.2, 0.22)
-    const stickR = new THREE.Mesh(stickGeo, stickMat)
-    stickR.position.x = -0.26
-    this.bootsRightStick.add(stickR)
-
-    this.bootsGroup.add(this.bootsLeftStick, this.bootsRightStick)
+    // Seat rigged 3D Boots the Cat on the throne, angled 3/4 toward the camera
+    this.bootsCat = new BootsCat3D()
+    this.bootsCat.group.position.set(0.48, 0.73, 0.04)
+    this.bootsCat.group.rotation.y = -Math.PI / 2 + 0.34
+    this.bootsCat.group.scale.setScalar(1.04)
+    this.bootsGroup.add(this.bootsCat.group)
     this.rigBody.add(this.bootsGroup)
   }
 
@@ -541,11 +500,8 @@ export class BossRig3D {
     this.clausLeftStick.rotation.z = snareHit * 0.55 - 0.15
     this.clausRightStick.rotation.z = hatHit * 0.55 - 0.1
 
-    this.bootsGroup.position.y = grooveBob
-    this.bootsTail.rotation.z = Math.sin(rawBeat * Math.PI * 2) * 0.22
-    this.bootsFoot.position.y = 0.62 - kickHit * 0.09
-    this.bootsLeftStick.rotation.z = snareHit * 0.55 - 0.15
-    this.bootsRightStick.rotation.z = hatHit * 0.55 - 0.1
+    this.kickPedalPlate.rotation.z = -kickHit * 0.22
+    this.bootsCat.update({ rawBeat, kickHit, snareHit, hatHit })
 
     // Summon shockwave visuals + floating callout sprites
     this.updateSummonEffects({ kickHit, snareHit, hatHit, bossX, labels })
@@ -676,6 +632,15 @@ export class BossRig3D {
       const shakeX = Math.sin(tSec * 72) * (0.06 + tSec * 0.09)
       const shakeY = Math.cos(tSec * 58) * 0.04
       this.rigBody.position.set(shakeX, shakeY, 0)
+      if (boss.id === 'boots') {
+        this.bootsCat.update({
+          rawBeat: tSec * 4,
+          kickHit: 0,
+          snareHit: 0,
+          hatHit: 0,
+          defeatGrimace: true,
+        })
+      }
 
       labels.place({
         spec: {
@@ -755,6 +720,7 @@ export class BossRig3D {
   }
 
   dispose(): void {
+    this.bootsCat.dispose()
     for (const geo of this.geometries) {
       geo.dispose()
     }

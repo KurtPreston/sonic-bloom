@@ -1,3 +1,4 @@
+export { BootsCat3D, type BootsAnimationParams, type BootsSkeletonRig } from './bootsCat3d'
 export { BossRig3D } from './bossRig3d'
 export {
   TraversalCameraRig,
