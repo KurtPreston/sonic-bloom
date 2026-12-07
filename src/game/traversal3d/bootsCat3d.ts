@@ -5,6 +5,7 @@ import {
   buildBootsTailGeometry,
   buildCatEarGeometry,
   buildDiamondEyeGeometry,
+  buildHoodFaceCapGeometry,
   buildHoodOpeningGeometry,
   buildInkStrokeGeometry,
   buildSparkleGeometry,
@@ -18,6 +19,12 @@ import {
   STORYBOOK_PAPER_LIT,
   STORYBOOK_PAPER_MID,
   STORYBOOK_PAPER_SHADOW,
+  STORYBOOK_SUIT_LIT,
+  STORYBOOK_SUIT_MID,
+  STORYBOOK_SUIT_SHADOW,
+  STORYBOOK_TRIM_LIT,
+  STORYBOOK_TRIM_MID,
+  STORYBOOK_TRIM_SHADOW,
   createInkCelMaterial,
   createInkMesh,
   createInkOutlineMaterial,
@@ -68,7 +75,7 @@ export class BootsCat3D {
   constructor() {
     this.group.name = 'boots-the-cat-3d'
 
-    // Warm paper-cream storybook cel materials + crisp black pen outlines
+    // Storybook cel materials: cream cat fur, purple bodysuit, brown boots with black trim
     const paperMat = this.trackMat(
       createInkCelMaterial({
         litColor: STORYBOOK_PAPER_LIT,
@@ -79,6 +86,16 @@ export class BootsCat3D {
         rimInk: 0.36,
       }),
     )
+    const suitMat = this.trackMat(
+      createInkCelMaterial({
+        litColor: STORYBOOK_SUIT_LIT,
+        midColor: STORYBOOK_SUIT_MID,
+        shadowColor: STORYBOOK_SUIT_SHADOW,
+        hatchScale: 6.2,
+        hatchStrength: 0.58,
+        rimInk: 0.38,
+      }),
+    )
     const bootMat = this.trackMat(
       createInkCelMaterial({
         litColor: STORYBOOK_BOOT_LIT,
@@ -86,17 +103,17 @@ export class BootsCat3D {
         shadowColor: STORYBOOK_BOOT_SHADOW,
         hatchScale: 5.5,
         hatchStrength: 0.62,
-        rimInk: 0.4,
+        rimInk: 0.42,
       }),
     )
     const soleMat = this.trackMat(
       createInkCelMaterial({
-        litColor: '#d8d0be',
-        midColor: '#b5ac98',
-        shadowColor: '#8d8573',
+        litColor: STORYBOOK_TRIM_LIT,
+        midColor: STORYBOOK_TRIM_MID,
+        shadowColor: STORYBOOK_TRIM_SHADOW,
         hatchScale: 4.5,
-        hatchStrength: 0.72,
-        rimInk: 0.45,
+        hatchStrength: 0.65,
+        rimInk: 0.48,
       }),
     )
     const stickMat = this.trackMat(
@@ -125,17 +142,17 @@ export class BootsCat3D {
     this.group.updateMatrixWorld(true)
     this.rig.skeleton.calculateInverses()
 
-    // Skinned seated body + hooded head
+    // Skinned seated purple onesie body + hood
     const bodyGeo = this.trackGeo(buildBootsBodyGeometry())
     const bodySkinned = createInkSkinnedMesh({
       geometry: bodyGeo,
-      material: paperMat,
+      material: suitMat,
       outlineMaterial: bodyOutlineMat,
       skeleton: this.rig.skeleton,
     })
     this.group.add(bodySkinned.mesh, bodySkinned.outline)
 
-    // Skinned curved striped tail
+    // Skinned curved striped tail (cat fur)
     const { tailGeo, stripeGeos } = buildBootsTailGeometry()
     this.trackGeo(tailGeo)
     const tailSkinned = createInkSkinnedMesh({
@@ -154,13 +171,14 @@ export class BootsCat3D {
       this.group.add(stripeMesh)
     }
 
-    // Attach ears, face, hood opening, chin bow, arms, drumsticks, and cuffed boots to their bones
-    this.buildEars({ paperMat, inkMat, outlineMat: limbOutlineMat })
-    this.buildFaceAndHood({ inkMat, whiteMat })
+    // Attach hoodie ears, cream face + tall hood opening, arms/paws, drumsticks, and brown/black boots
+    this.buildEars({ suitMat, inkMat, outlineMat: limbOutlineMat })
+    this.buildFaceAndHood({ paperMat, inkMat, whiteMat })
     this.buildArm({
       side: 1,
       shoulder: this.rig.leftShoulder,
       elbow: this.rig.leftElbow,
+      suitMat,
       paperMat,
       inkMat,
       stickMat,
@@ -171,6 +189,7 @@ export class BootsCat3D {
       side: -1,
       shoulder: this.rig.rightShoulder,
       elbow: this.rig.rightElbow,
+      suitMat,
       paperMat,
       inkMat,
       stickMat,
@@ -181,7 +200,7 @@ export class BootsCat3D {
       side: 1,
       hip: this.rig.leftHip,
       ankle: this.rig.leftAnkle,
-      paperMat,
+      suitMat,
       bootMat,
       soleMat,
       inkMat,
@@ -191,7 +210,7 @@ export class BootsCat3D {
       side: -1,
       hip: this.rig.rightHip,
       ankle: this.rig.rightAnkle,
-      paperMat,
+      suitMat,
       bootMat,
       soleMat,
       inkMat,
@@ -340,13 +359,13 @@ export class BootsCat3D {
     }
   }
 
-  // Pointed cat ears with crisp ink inner-ear triangles and outer fur tuft ticks
+  // Pointed purple hoodie ears with crisp ink inner-ear triangles
   private buildEars({
-    paperMat,
+    suitMat,
     inkMat,
     outlineMat,
   }: {
-    readonly paperMat: THREE.Material
+    readonly suitMat: THREE.Material
     readonly inkMat: THREE.Material
     readonly outlineMat: THREE.Material
   }): void {
@@ -367,7 +386,7 @@ export class BootsCat3D {
       [this.rig.leftEar, 1],
       [this.rig.rightEar, -1],
     ] as const) {
-      const ear = createInkMesh({ geometry: earGeo, material: paperMat, outlineMaterial: outlineMat })
+      const ear = createInkMesh({ geometry: earGeo, material: suitMat, outlineMaterial: outlineMat })
       ear.rotation.z = -side * 0.24
       ear.rotation.x = 0.08
       const inner = new THREE.Mesh(innerEarGeo, inkMat)
@@ -376,17 +395,23 @@ export class BootsCat3D {
     }
   }
 
-  // Heart-shaped hood opening, chin ribbon bow, fierce diamond eyes, brows, nose/X-mouth, freckles, whiskers
+  // Tall hood opening, cream cat face dome, chin ribbon bow, fierce diamond eyes, brows, nose/X-mouth, freckles, whiskers
   private buildFaceAndHood({
+    paperMat,
     inkMat,
     whiteMat,
   }: {
+    readonly paperMat: THREE.Material
     readonly inkMat: THREE.Material
     readonly whiteMat: THREE.Material
   }): void {
     const head = this.rig.head
 
-    // Heart-shaped hood opening ink border
+    // Cream cat-face dome filling the interior of the purple hood opening
+    const faceCapGeo = this.trackGeo(buildHoodFaceCapGeometry())
+    head.add(new THREE.Mesh(faceCapGeo, paperMat))
+
+    // Tall hood opening ink border framing the cream cat face
     const hoodRimGeo = this.trackGeo(buildHoodOpeningGeometry())
     head.add(new THREE.Mesh(hoodRimGeo, inkMat))
 
@@ -433,7 +458,7 @@ export class BootsCat3D {
     for (const side of [-1, 1]) {
       const eyeX = side * 0.105
       const eyeY = 0.012
-      const eyeZ = sampleHeadFaceZ(eyeX, eyeY, 0.010)
+      const eyeZ = sampleHeadFaceZ(eyeX, eyeY, 0.015)
       const eyeGroup = new THREE.Group()
       eyeGroup.position.set(eyeX, eyeY, eyeZ)
       eyeGroup.rotation.y = side * 0.28
@@ -501,13 +526,13 @@ export class BootsCat3D {
     noseShape.lineTo(0, -0.011)
     noseShape.closePath()
     const noseY = -0.02
-    const noseZ = sampleHeadFaceZ(0, noseY, 0.012)
+    const noseZ = sampleHeadFaceZ(0, noseY, 0.016)
     const noseMesh = new THREE.Mesh(this.trackGeo(new THREE.ShapeGeometry(noseShape)), inkMat)
     noseMesh.position.set(0, noseY, noseZ)
     head.add(noseMesh)
 
-    const mouthTopZ = sampleHeadFaceZ(0.022, -0.032, 0.012)
-    const mouthBotZ = sampleHeadFaceZ(0.022, -0.072, 0.012)
+    const mouthTopZ = sampleHeadFaceZ(0.022, -0.032, 0.016)
+    const mouthBotZ = sampleHeadFaceZ(0.022, -0.072, 0.016)
     const mouthA = this.trackGeo(
       buildInkStrokeGeometry(
         [
@@ -540,7 +565,7 @@ export class BootsCat3D {
     for (const side of [-1, 1]) {
       for (const [fx, fy] of freckleOffsets) {
         const dot = new THREE.Mesh(dotGeo, inkMat)
-        dot.position.set(side * fx, fy, sampleHeadFaceZ(side * fx, fy, 0.008))
+        dot.position.set(side * fx, fy, sampleHeadFaceZ(side * fx, fy, 0.013))
         head.add(dot)
       }
 
@@ -551,7 +576,7 @@ export class BootsCat3D {
       ]
       for (const [wy, tipDy, len] of whiskerSpecs) {
         const startX = side * 0.155
-        const startZ = sampleHeadFaceZ(startX, wy, 0.008)
+        const startZ = sampleHeadFaceZ(startX, wy, 0.013)
         const whiskerGeo = this.trackGeo(
           buildInkStrokeGeometry(
             [
@@ -568,11 +593,12 @@ export class BootsCat3D {
     }
   }
 
-  // Chunky cat arm + 3-toed mitten paw + cel-shaded drumstick
+  // Purple bodysuit sleeve + cream 3-toed mitten paw + cel-shaded drumstick
   private buildArm({
     side,
     shoulder,
     elbow,
+    suitMat,
     paperMat,
     inkMat,
     stickMat,
@@ -582,16 +608,17 @@ export class BootsCat3D {
     readonly side: 1 | -1
     readonly shoulder: THREE.Bone
     readonly elbow: THREE.Bone
+    readonly suitMat: THREE.Material
     readonly paperMat: THREE.Material
     readonly inkMat: THREE.Material
     readonly stickMat: THREE.Material
     readonly outlineMat: THREE.Material
     readonly stickOutlineMat: THREE.Material
   }): void {
-    // Upper arm capsule from shoulder toward elbow
+    // Upper arm purple bodysuit sleeve from shoulder toward elbow
     const upperGeo = this.trackGeo(new THREE.CapsuleGeometry(0.068, 0.11, 6, 10))
     upperGeo.rotateX(Math.PI / 2)
-    const upper = createInkMesh({ geometry: upperGeo, material: paperMat, outlineMaterial: outlineMat })
+    const upper = createInkMesh({ geometry: upperGeo, material: suitMat, outlineMaterial: outlineMat })
     upper.position.set(side * 0.01, -0.05, 0.07)
     upper.rotation.x = 0.52
     shoulder.add(upper)
@@ -637,12 +664,12 @@ export class BootsCat3D {
     elbow.add(stick, tip)
   }
 
-  // Seated thigh + iconic big cuffed boot (cuff with VVV ticks, shaft with X, bulbous toe, flat sole)
+  // Purple bodysuit thigh + brown cuffed boot with crisp black trim and sole
   private buildSeatedBoot({
     side,
     hip,
     ankle,
-    paperMat,
+    suitMat,
     bootMat,
     soleMat,
     inkMat,
@@ -651,16 +678,16 @@ export class BootsCat3D {
     readonly side: 1 | -1
     readonly hip: THREE.Bone
     readonly ankle: THREE.Bone
-    readonly paperMat: THREE.Material
+    readonly suitMat: THREE.Material
     readonly bootMat: THREE.Material
     readonly soleMat: THREE.Material
     readonly inkMat: THREE.Material
     readonly outlineMat: THREE.Material
   }): void {
-    // Plump seated thigh extending forward into the boot cuff
+    // Plump seated purple bodysuit thigh extending forward into the boot cuff
     const thighGeo = this.trackGeo(new THREE.CapsuleGeometry(0.088, 0.12, 6, 10))
     thighGeo.rotateX(Math.PI / 2)
-    const thigh = createInkMesh({ geometry: thighGeo, material: paperMat, outlineMaterial: outlineMat })
+    const thigh = createInkMesh({ geometry: thighGeo, material: suitMat, outlineMaterial: outlineMat })
     thigh.position.set(side * 0.01, -0.02, 0.09)
     thigh.rotation.x = 0.25
     hip.add(thigh)
@@ -670,11 +697,21 @@ export class BootsCat3D {
     bootGroup.position.set(0, -0.06, 0.04)
     ankle.add(bootGroup)
 
-    // Thick rounded top cuff collar
+    // Thick rounded brown top cuff collar with crisp black trim bands at top and bottom edges
     const cuffGeo = this.trackGeo(new THREE.CylinderGeometry(0.118, 0.112, 0.095, 16))
     const cuff = createInkMesh({ geometry: cuffGeo, material: bootMat, outlineMaterial: outlineMat })
     cuff.position.set(0, 0.08, 0)
     bootGroup.add(cuff)
+
+    const topTrimGeo = this.trackGeo(new THREE.TorusGeometry(0.118, 0.010, 6, 20))
+    topTrimGeo.rotateX(Math.PI / 2)
+    const topTrim = new THREE.Mesh(topTrimGeo, inkMat)
+    topTrim.position.set(0, 0.124, 0)
+    const bottomTrimGeo = this.trackGeo(new THREE.TorusGeometry(0.113, 0.009, 6, 20))
+    bottomTrimGeo.rotateX(Math.PI / 2)
+    const bottomTrim = new THREE.Mesh(bottomTrimGeo, inkMat)
+    bottomTrim.position.set(0, 0.035, 0)
+    bootGroup.add(topTrim, bottomTrim)
 
     // Subtle V-V-V cuff fold ticks along the top edge of the cuff (from Sketch 1 & 3)
     const tickGeo = this.trackGeo(

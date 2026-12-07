@@ -4,13 +4,19 @@ import inkCelVert from './shaders/inkCel.vert.glsl?raw'
 import inkOutlineFrag from './shaders/inkOutline.frag.glsl?raw'
 import inkOutlineVert from './shaders/inkOutline.vert.glsl?raw'
 
-// Warm paper-cream storybook monochrome palette with crisp black pen ink
+// Storybook ink cel palette: warm paper-cream fur, purple onesie bodysuit, brown boots with black trim
 export const STORYBOOK_PAPER_LIT = '#f6f1e6'
 export const STORYBOOK_PAPER_MID = '#e4dccb'
 export const STORYBOOK_PAPER_SHADOW = '#c6bca7'
-export const STORYBOOK_BOOT_LIT = '#ece5d5'
-export const STORYBOOK_BOOT_MID = '#d6cdb8'
-export const STORYBOOK_BOOT_SHADOW = '#b4aa93'
+export const STORYBOOK_SUIT_LIT = '#8e63eb'
+export const STORYBOOK_SUIT_MID = '#6e42cc'
+export const STORYBOOK_SUIT_SHADOW = '#4c2899'
+export const STORYBOOK_BOOT_LIT = '#9c623e'
+export const STORYBOOK_BOOT_MID = '#784729'
+export const STORYBOOK_BOOT_SHADOW = '#522e19'
+export const STORYBOOK_TRIM_LIT = '#2a2533'
+export const STORYBOOK_TRIM_MID = '#1c1824'
+export const STORYBOOK_TRIM_SHADOW = '#110e16'
 export const STORYBOOK_INK = '#141218'
 
 export interface InkCelMaterialOptions {

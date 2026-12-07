@@ -294,24 +294,70 @@ export function sampleHeadFaceZ(localX: number, localY: number, offset = 0.002):
   return -0.006 + rz * Math.sqrt(under) + offset
 }
 
-// Build a crisp 3D ink tube loop for the heart-shaped hood opening on the front of the head
+// Sample a point on the tall hood opening contour in headBone-local XY coordinates
+function sampleHoodOpeningXY(theta: number): { readonly x: number; readonly y: number; readonly chinFactor: number } {
+  const sinT = Math.sin(theta)
+  const cosT = Math.cos(theta)
+  const x = sinT * 0.246
+  // Tall forehead arch matching the third reference sketch, tapering smoothly down to the chin bow
+  const upperLift = cosT > 0 ? Math.pow(sinT, 2) * cosT * 0.028 : 0
+  const gentlePeak = cosT > 0 ? Math.pow(cosT, 2.4) * 0.022 : 0
+  const y = (cosT >= 0 ? cosT * 0.214 + upperLift - gentlePeak : cosT * 0.198) + 0.026
+  const chinFactor = cosT < 0 ? Math.abs(cosT) : 0
+  return { x, y, chinFactor }
+}
+
+// Build a crisp 3D ink tube loop for the tall hood opening on the front of the head
 export function buildHoodOpeningGeometry(): THREE.TubeGeometry {
   const pts: THREE.Vector3[] = []
   const steps = 48
   for (let i = 0; i < steps; i += 1) {
     const theta = (i / steps) * Math.PI * 2
-    // Iconic heart-top widow's-peak / rounded-chin hood opening matching all 3 sketches
-    const x = Math.sin(theta) * 0.242
-    const cosT = Math.cos(theta)
-    const upperLobeLift = cosT > 0 ? Math.pow(Math.sin(theta), 2) * cosT * 0.095 : 0
-    const centerDip = cosT > 0 ? Math.pow(cosT, 2.2) * 0.115 : 0
-    const y = cosT * 0.185 + upperLobeLift - centerDip + 0.016
-    const chinForward = cosT < 0 ? Math.abs(cosT) * 0.026 : 0
-    const z = sampleHeadFaceZ(x, y, 0.004 + chinForward)
+    const { x, y, chinFactor } = sampleHoodOpeningXY(theta)
+    const z = sampleHeadFaceZ(x, y, 0.008 + chinFactor * 0.024)
     pts.push(new THREE.Vector3(x, y, z))
   }
   const curve = new THREE.CatmullRomCurve3(pts, true)
   return new THREE.TubeGeometry(curve, 56, 0.0115, 6, true)
+}
+
+// Build a smooth cream cat-face dome filling the exact interior of the purple hood opening
+export function buildHoodFaceCapGeometry(): THREE.BufferGeometry {
+  const radialSegs = 48
+  const rings = 8
+  const centerY = 0.026
+  const positions: number[] = []
+  const indices: number[] = []
+
+  // Ring 0..rings from face center out to the hood opening contour
+  for (let r = 0; r <= rings; r += 1) {
+    const frac = r / rings
+    for (let s = 0; s <= radialSegs; s += 1) {
+      const theta = (s / radialSegs) * Math.PI * 2
+      const edge = sampleHoodOpeningXY(theta)
+      const x = edge.x * frac
+      const y = centerY + (edge.y - centerY) * frac
+      const z = sampleHeadFaceZ(x, y, 0.005 + edge.chinFactor * 0.022 * frac * frac)
+      positions.push(x, y, z)
+    }
+  }
+
+  const stride = radialSegs + 1
+  for (let r = 0; r < rings; r += 1) {
+    for (let s = 0; s < radialSegs; s += 1) {
+      const a = r * stride + s
+      const b = (r + 1) * stride + s
+      const c = (r + 1) * stride + (s + 1)
+      const d = r * stride + (s + 1)
+      indices.push(a, d, b, b, d, c)
+    }
+  }
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
 }
 
 // Build a smooth closed triangular cat ear with continuous normals for a gap-free ink outline
