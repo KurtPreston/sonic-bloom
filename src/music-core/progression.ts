@@ -127,7 +127,7 @@ export class SectionTracker {
   private nextOutcomeId = 1
 
   // Adaptive 3-axis mastery state for the active section (parts, phrase chunks, tempo)
-  private readonly adaptiveConfig: AdaptiveMasteryConfig
+  private adaptiveConfig: AdaptiveMasteryConfig
   private consecutiveFullFails = 0
   private consecutiveStepFails = 0
   private hasWovenBack = false
@@ -157,6 +157,14 @@ export class SectionTracker {
     this.reweaveIsolationFails = Math.max(1, reweaveIsolationFails)
     this.adaptiveConfig = adaptiveConfig
     this.activeRun = this.createRun({ sectionIndex: 0, startBeat: 0, attemptNumber: 1 })
+  }
+
+  // Swap adaptive mastery settings; takes effect from the next attempt
+  setAdaptiveConfig(config: AdaptiveMasteryConfig): void {
+    this.adaptiveConfig = config
+    if (!config.enableTempoScaling) {
+      this.tempoScale = 1
+    }
   }
 
   getChart(): SongChart {
