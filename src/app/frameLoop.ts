@@ -66,7 +66,8 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
     frame.hudSyncAccumulator >= 0.08 &&
     activeMode !== 'jam' &&
     activeMode !== 'synth' &&
-    activeMode !== 'studio'
+    activeMode !== 'studio' &&
+    activeMode !== 'practice'
   ) {
     frame.hudSyncAccumulator = 0
     setGameSnapshot(runtime.game.getSnapshot())

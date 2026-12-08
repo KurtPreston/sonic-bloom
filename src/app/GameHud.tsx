@@ -51,7 +51,8 @@ export function GameHud({
   if (
     snapshot.mode === 'jam' ||
     snapshot.mode === 'synth' ||
-    snapshot.mode === 'studio'
+    snapshot.mode === 'studio' ||
+    snapshot.mode === 'practice'
   ) {
     return null
   }

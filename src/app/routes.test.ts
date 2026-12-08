@@ -21,6 +21,11 @@ describe('app routes', () => {
       songId: 'level-1-kick-snare',
     })
     expect(parseRoute('/unknown/page')).toEqual({ mode: 'jam' })
+    expect(parseRoute('/practice')).toEqual({ mode: 'practice' })
+    expect(parseRoute('/practice/builtin-two-hand-warmup')).toEqual({
+      mode: 'practice',
+      levelId: 'builtin-two-hand-warmup',
+    })
   })
 
   it('formats canonical paths and document titles for each route', () => {
@@ -29,6 +34,14 @@ describe('app routes', () => {
     expect(formatRoutePath({ mode: 'studio' })).toBe('/studio')
     expect(formatRoutePath({ mode: 'traversal', songId: 'level-3-crash' })).toBe(
       '/traversal/level-3-crash',
+    )
+    expect(formatRoutePath({ mode: 'practice' })).toBe('/practice')
+    expect(formatRoutePath({ mode: 'practice', levelId: 'builtin-two-hand-warmup' })).toBe(
+      '/practice/builtin-two-hand-warmup',
+    )
+    expect(formatRouteTitle({ mode: 'practice' })).toBe('Sonic Bloom — Sheet Music Practice')
+    expect(formatRouteTitle({ mode: 'practice', levelId: 'builtin-two-hand-warmup' })).toBe(
+      'Sonic Bloom — Two-Hand Warmup',
     )
     expect(formatRouteTitle({ mode: 'synth' })).toBe('Sonic Bloom — Synth Lab')
     expect(formatRouteTitle({ mode: 'studio' })).toBe('Sonic Bloom — Song Studio')
