@@ -7,6 +7,8 @@ import {
   staffLinePosition,
 } from './layout'
 
+import { BASS_CLEF_PATH, BASS_CLEF_SCALE, TREBLE_CLEF_PATH, TREBLE_CLEF_SCALE } from './clefPaths'
+
 export type ActiveHand = 'both' | 'right' | 'left'
 
 export interface GrandStaffRenderState {
@@ -60,7 +62,15 @@ interface Stem {
 
 const DIM_ALPHA = 0.28
 
-export const CLEF_WIDTH = 46
+// Clef column: left inset, widest clef, then a gap so beat 0 and the playhead never touch the clefs
+const CLEF_INSET = 0.9
+const BASS_DOT_X = 2.05
+export const CLEF_WIDTH = 72
+
+// Space between the bass dots and beat 0
+export function clefGap(space: number): number {
+  return CLEF_WIDTH - CLEF_INSET * space - (BASS_DOT_X + 0.17) * space
+}
 
 // Vertical layout: a 4-space gap separates the staves, with room above for chord labels
 export function staffGeometry(height: number): StaffGeometry {
@@ -148,53 +158,52 @@ function drawChunk(ctx: CanvasRenderingContext2D, geo: StaffGeometry, layout: Gr
   ctx.setLineDash([])
 }
 
-// Treble clef drawn as vector strokes so it does not depend on a music font
-function drawTrebleClef(ctx: CanvasRenderingContext2D, geo: StaffGeometry, x: number): void {
-  const s = geo.space
-  const gY = yFor(geo, 'treble', 2)
-  ctx.beginPath()
-  ctx.moveTo(x, gY - s * 0.2)
-  ctx.bezierCurveTo(x + s * 1.9, gY - s * 0.6, x + s * 1.5, gY - s * 3.0, x + s * 0.2, gY - s * 3.2)
-  ctx.bezierCurveTo(x - s * 0.9, gY - s * 3.4, x - s * 0.7, gY - s * 5.2, x + s * 0.5, gY - s * 5.6)
-  ctx.bezierCurveTo(x + s * 1.1, gY - s * 4.2, x + s * 0.6, gY - s * 1.2, x + s * 0.4, gY + s * 0.6)
-  ctx.bezierCurveTo(x + s * 0.3, gY + s * 1.8, x - s * 0.9, gY + s * 2.2, x - s * 0.9, gY + s * 1.2)
-  ctx.bezierCurveTo(x - s * 0.9, gY + s * 0.2, x + s * 0.7, gY + s * 0.1, x + s * 0.8, gY + s * 1.0)
-  ctx.stroke()
-  ctx.beginPath()
-  ctx.arc(x - s * 0.05, gY + s * 1.2, s * 0.18, 0, Math.PI * 2)
-  ctx.fill()
+// Path2D is built lazily so the module still loads where it is unavailable (e.g. unit tests)
+const pathCache = new Map<string, Path2D>()
+function clefPath(source: string): Path2D {
+  let path = pathCache.get(source)
+  if (!path) {
+    path = new Path2D(source)
+    pathCache.set(source, path)
+  }
+  return path
 }
 
+// Filled Bravura outline, origin on the G line, scaled to the staff space
+function drawTrebleClef(ctx: CanvasRenderingContext2D, geo: StaffGeometry, x: number): void {
+  const s = geo.space
+  ctx.save()
+  ctx.translate(x, yFor(geo, 'treble', 2))
+  ctx.scale(s * TREBLE_CLEF_SCALE, s * TREBLE_CLEF_SCALE)
+  ctx.fill(clefPath(TREBLE_CLEF_PATH))
+  ctx.restore()
+}
+
+// Bulb centers on the F line; the two dots sit in the spaces directly above and below it
 function drawBassClef(ctx: CanvasRenderingContext2D, geo: StaffGeometry, x: number): void {
   const s = geo.space
   const fY = yFor(geo, 'bass', 6)
-  ctx.beginPath()
-  ctx.arc(x, fY, s * 0.38, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.beginPath()
-  ctx.moveTo(x - s * 0.3, fY - s * 0.2)
-  ctx.bezierCurveTo(x - s * 0.1, fY - s * 1.0, x + s * 1.9, fY - s * 0.7, x + s * 1.3, fY + s * 1.0)
-  ctx.bezierCurveTo(x + s * 1.0, fY + s * 2.0, x + s * 0.2, fY + s * 3.0, x - s * 0.9, fY + s * 3.6)
-  ctx.stroke()
-  for (const dy of [-0.6, 0.6]) {
+  ctx.save()
+  ctx.translate(x, fY)
+  ctx.scale(s * BASS_CLEF_SCALE, s * BASS_CLEF_SCALE)
+  ctx.fill(clefPath(BASS_CLEF_PATH))
+  ctx.restore()
+  for (const dy of [-0.5, 0.5]) {
     ctx.beginPath()
-    ctx.arc(x + s * 1.75, fY + s * dy, s * 0.22, 0, Math.PI * 2)
+    ctx.arc(x + s * BASS_DOT_X, fY + s * dy, s * 0.17, 0, Math.PI * 2)
     ctx.fill()
   }
 }
 
 function drawClefs(ctx: CanvasRenderingContext2D, geo: StaffGeometry, view: HandView): void {
   const { layout, hand } = view
-  ctx.strokeStyle = COLORS.ink
+  const x = layout.left - CLEF_WIDTH + CLEF_INSET * geo.space
   ctx.fillStyle = COLORS.ink
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
   ctx.globalAlpha = handAlpha('treble', hand)
-  drawTrebleClef(ctx, geo, layout.left - CLEF_WIDTH + geo.space * 1.6)
+  drawTrebleClef(ctx, geo, x)
   ctx.globalAlpha = handAlpha('bass', hand)
-  drawBassClef(ctx, geo, layout.left - CLEF_WIDTH + geo.space * 1.4)
+  drawBassClef(ctx, geo, x)
   ctx.globalAlpha = 1
-  ctx.lineCap = 'butt'
 }
 
 function drawChordLabels(ctx: CanvasRenderingContext2D, geo: StaffGeometry, layout: GrandStaffLayout): void {

@@ -7,6 +7,7 @@ import {
   staffForNote,
   staffLinePosition,
 } from './layout'
+import { clefGap, staffGeometry } from './renderer'
 
 const note = (id: string, at: [beat: number, midiNote: number], part?: string) => ({
   beat: at[0],
@@ -112,5 +113,14 @@ describe('layout', () => {
     })
     expect(chords.notes.every((n) => n.backing)).toBe(true)
     expect(chords.groups.map((g) => g.staff).sort()).toEqual(['bass', 'treble'])
+  })
+})
+
+describe('clef clearance', () => {
+  it('leaves clear margin between the clefs and beat 0 at every staff size', () => {
+    for (const height of [100, 200, 400]) {
+      const { space } = staffGeometry(height)
+      expect(clefGap(space)).toBeGreaterThanOrEqual(space * 0.9)
+    }
   })
 })
