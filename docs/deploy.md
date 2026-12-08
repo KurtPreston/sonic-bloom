@@ -4,10 +4,10 @@ Every push to `main` deploys to production automatically once lint, tests, and t
 
 ## Pipeline
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs three jobs:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs `Lint, test, build` on every pull request. On pushes to `main`, [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs three jobs:
 
-1. **Lint, test, build** runs on every pull request and push.
-2. **Publish image** (on `main` only) builds the [`Dockerfile`](../Dockerfile) and pushes `ghcr.io/kurtpreston/sonic-bloom`, tagged with the full commit sha and `latest`.
+1. **Lint, test, build** calls `ci.yml` so broken commits never publish or deploy.
+2. **Publish image** builds the [`Dockerfile`](../Dockerfile) and pushes `ghcr.io/kurtpreston/sonic-bloom`, tagged with the full commit sha and `latest`.
 3. **Deploy** connects to the VPS over SSH and passes it the commit sha. The deploy key can do nothing but run [`deploy/deploy.sh`](../deploy/deploy.sh). That script checks out the commit, pulls its image, and restarts the stack in [`deploy/compose.yml`](../deploy/compose.yml). The server's existing Traefik proxy handles routing and TLS.
 
 The image is currently nginx serving the static Vite bundle. When a server component arrives, replace the Dockerfile's final stage with the server and update the port in the compose labels.
