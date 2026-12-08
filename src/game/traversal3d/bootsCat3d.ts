@@ -45,6 +45,14 @@ export interface BootsAnimationParams {
   readonly defeatGrimace?: boolean
 }
 
+export interface BootsDrumTargets {
+  readonly snareTarget: THREE.Vector3
+  readonly hatTarget: THREE.Vector3
+}
+
+const LEFT_STICK_TIP_LOCAL = new THREE.Vector3(-0.01, 0.01, 0.5)
+const RIGHT_STICK_TIP_LOCAL = new THREE.Vector3(0.01, 0.01, 0.5)
+
 export interface BootsSkeletonRig {
   readonly skeleton: THREE.Skeleton
   readonly root: THREE.Bone
@@ -77,6 +85,13 @@ export class BootsCat3D {
   private readonly grimaceEyesGroup = new THREE.Group()
   private readonly leftBrow = new THREE.Group()
   private readonly rightBrow = new THREE.Group()
+  private drumTargets: BootsDrumTargets | null = null
+
+  // Reusable scratch math objects for per-frame 2-bone arm IK
+  private readonly chestMatrix = new THREE.Matrix4()
+  private readonly chestInvMatrix = new THREE.Matrix4()
+  private readonly ikTargetLocal = new THREE.Vector3()
+  private readonly ikTargetChest = new THREE.Vector3()
 
   constructor() {
     this.group.name = 'boots-the-cat-3d'
@@ -271,6 +286,7 @@ export class BootsCat3D {
     const leftShoulder = new THREE.Bone()
     leftShoulder.name = 'boots_left_shoulder'
     leftShoulder.position.set(0.222, -0.02, 0.065)
+    leftShoulder.rotation.order = 'YXZ'
     chest.add(leftShoulder)
 
     const leftElbow = new THREE.Bone()
@@ -281,6 +297,7 @@ export class BootsCat3D {
     const rightShoulder = new THREE.Bone()
     rightShoulder.name = 'boots_right_shoulder'
     rightShoulder.position.set(-0.222, -0.02, 0.065)
+    rightShoulder.rotation.order = 'YXZ'
     chest.add(rightShoulder)
 
     const rightElbow = new THREE.Bone()
@@ -784,6 +801,67 @@ export class BootsCat3D {
     bootGroup.add(sole)
   }
 
+  // Configure snare and hi-hat strike targets in BootsCat3D.group local space for exact stick contact
+  setDrumTargets(targets: BootsDrumTargets): void {
+    this.drumTargets = {
+      snareTarget: targets.snareTarget.clone(),
+      hatTarget: targets.hatTarget.clone(),
+    }
+  }
+
+  // Return the current 3D drumstick tip position in BootsCat3D.group local space
+  getStickTipLocalPosition(side: 'left' | 'right'): THREE.Vector3 {
+    const elbow = side === 'left' ? this.rig.leftElbow : this.rig.rightElbow
+    const tipOffset = side === 'left' ? LEFT_STICK_TIP_LOCAL : RIGHT_STICK_TIP_LOCAL
+    this.group.updateMatrixWorld(true)
+    const tipWorld = tipOffset.clone().applyMatrix4(elbow.matrixWorld)
+    return this.group.worldToLocal(tipWorld)
+  }
+
+  // Analytically solve shoulder (YXZ) and elbow (X) rotations so the drumstick tip hits targetInChest
+  private aimArmToTarget({
+    shoulder,
+    elbow,
+    tipOffset,
+    targetInChest,
+  }: {
+    readonly shoulder: THREE.Bone
+    readonly elbow: THREE.Bone
+    readonly tipOffset: THREE.Vector3
+    readonly targetInChest: THREE.Vector3
+  }): void {
+    const vx = targetInChest.x - shoulder.position.x
+    const vy = targetInChest.y - shoulder.position.y
+    const vz = targetInChest.z - shoulder.position.z
+
+    // Account for constant lateral X offset of elbow + stick tip in the yawed arm plane
+    const qx = elbow.position.x + tipOffset.x
+    const horizSq = vx * vx + vz * vz
+    const qz = Math.sqrt(Math.max(0.0001, horizSq - qx * qx))
+    const shoulderYaw = Math.atan2(vx, vz) - Math.atan2(qx, qz)
+
+    // 2-link planar IK in the (Z, Y) plane with natural downward-dipping elbow
+    const l1 = Math.hypot(elbow.position.z, elbow.position.y)
+    const l2 = Math.hypot(tipOffset.z, tipOffset.y)
+    const minDist = Math.abs(l2 - l1) + 0.005
+    const maxDist = l1 + l2 - 0.005
+    const dist = Math.min(maxDist, Math.max(minDist, Math.hypot(qz, vy)))
+
+    const targetPitch = Math.atan2(-vy, qz)
+    const cosA = Math.min(1, Math.max(-1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)))
+    const cosB = Math.min(1, Math.max(-1, (l1 * l1 + l2 * l2 - dist * dist) / (2 * l1 * l2)))
+    const angleA = Math.acos(cosA)
+    const angleB = Math.acos(cosB)
+
+    const pitch1Base = Math.atan2(-elbow.position.y, elbow.position.z)
+    const pitch2Base = Math.atan2(-tipOffset.y, tipOffset.z)
+    const upperPitch = targetPitch + angleA
+    const bendPitch = -(Math.PI - angleB)
+
+    shoulder.rotation.set(upperPitch - pitch1Base, shoulderYaw, 0)
+    elbow.rotation.set(bendPitch + pitch1Base - pitch2Base, 0, 0)
+  }
+
   // Drive Boots's skeleton bones in real time from beat groove and boss drum hits
   update({ rawBeat, kickHit, snareHit, hatHit, defeatGrimace = false }: BootsAnimationParams): void {
     const groovePhase = rawBeat * Math.PI * 2
@@ -806,12 +884,49 @@ export class BootsCat3D {
     this.rig.leftEar.rotation.z = -0.04 - hatHit * 0.18 + Math.sin(groovePhase * 2) * 0.03
     this.rig.rightEar.rotation.z = 0.04 + snareHit * 0.18 - Math.sin(groovePhase * 2) * 0.03
 
-    // Left arm strikes the hi-hat / right arm strikes the snare (mirrored to match seated kit facing -X)
-    this.rig.leftShoulder.rotation.set(-0.22 + hatHit * 0.42, -0.18, 0.12)
-    this.rig.leftElbow.rotation.set(-0.18 + hatHit * 0.52, -0.06, 0)
+    // Left arm strikes the hi-hat / right arm strikes the snare using exact target IK when configured
+    if (this.drumTargets) {
+      this.rig.root.updateMatrix()
+      this.rig.spine.updateMatrix()
+      this.rig.chest.updateMatrix()
+      this.chestMatrix
+        .copy(this.rig.root.matrix)
+        .multiply(this.rig.spine.matrix)
+        .multiply(this.rig.chest.matrix)
+      this.chestInvMatrix.copy(this.chestMatrix).invert()
 
-    this.rig.rightShoulder.rotation.set(-0.20 + snareHit * 0.46, 0.22, -0.12)
-    this.rig.rightElbow.rotation.set(-0.16 + snareHit * 0.56, 0.08, 0)
+      // Left stick rebounds above hi-hat at rest and lands directly on the cymbal bow at hatHit = 1
+      const hatStrike = Math.pow(Math.min(1, Math.max(0, hatHit)), 0.7)
+      const hatLift = (1 - hatStrike) * (0.18 + grooveBob * 0.02)
+      this.ikTargetLocal.copy(this.drumTargets.hatTarget)
+      this.ikTargetLocal.y += hatLift
+      this.ikTargetChest.copy(this.ikTargetLocal).applyMatrix4(this.chestInvMatrix)
+      this.aimArmToTarget({
+        shoulder: this.rig.leftShoulder,
+        elbow: this.rig.leftElbow,
+        tipOffset: LEFT_STICK_TIP_LOCAL,
+        targetInChest: this.ikTargetChest,
+      })
+
+      // Right stick rebounds above snare at rest and lands directly on the snare head at snareHit = 1
+      const snareStrike = Math.pow(Math.min(1, Math.max(0, snareHit)), 0.7)
+      const snareLift = (1 - snareStrike) * (0.22 + grooveBob * 0.02)
+      this.ikTargetLocal.copy(this.drumTargets.snareTarget)
+      this.ikTargetLocal.y += snareLift
+      this.ikTargetChest.copy(this.ikTargetLocal).applyMatrix4(this.chestInvMatrix)
+      this.aimArmToTarget({
+        shoulder: this.rig.rightShoulder,
+        elbow: this.rig.rightElbow,
+        tipOffset: RIGHT_STICK_TIP_LOCAL,
+        targetInChest: this.ikTargetChest,
+      })
+    } else {
+      this.rig.leftShoulder.rotation.set(-0.22 + hatHit * 0.42, -0.18, 0.12)
+      this.rig.leftElbow.rotation.set(-0.18 + hatHit * 0.52, -0.06, 0)
+
+      this.rig.rightShoulder.rotation.set(-0.20 + snareHit * 0.46, 0.22, -0.12)
+      this.rig.rightElbow.rotation.set(-0.16 + snareHit * 0.56, 0.08, 0)
+    }
 
     // Seated legs: right boot stomps down onto the kick pedal, left boot taps on the hi-hat pedal
     this.rig.rightHip.rotation.set(0.18 + kickHit * 0.22, -0.14, 0)

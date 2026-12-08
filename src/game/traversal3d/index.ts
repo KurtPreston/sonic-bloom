@@ -1,5 +1,11 @@
-export { BootsCat3D, type BootsAnimationParams, type BootsSkeletonRig } from './bootsCat3d'
+export {
+  BootsCat3D,
+  type BootsAnimationParams,
+  type BootsDrumTargets,
+  type BootsSkeletonRig,
+} from './bootsCat3d'
 export { BossRig3D } from './bossRig3d'
+export { DRUM_KIT_LAYOUT, DrumKit3D, type DrumKitUpdateParams } from './drumKit3d'
 export {
   TraversalCameraRig,
   computeCameraPresetPose,

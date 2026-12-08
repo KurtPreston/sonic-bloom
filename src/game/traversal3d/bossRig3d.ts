@@ -4,6 +4,7 @@ import type { ActionPulse, GameSession } from '../gameSession'
 import { BootsCat3D } from './bootsCat3d'
 import type { CelMaterialCache } from './celMaterial'
 import { createCelMesh } from './celMaterial'
+import { DRUM_KIT_LAYOUT, DrumKit3D } from './drumKit3d'
 import type { WorldCloudOrigin } from './obstacles3d'
 import type { SpriteLabelPool } from './spriteLabels'
 
@@ -27,9 +28,9 @@ function getBossVisualTheme(bossId: BossIdentity['id']): BossVisualTheme {
 }
 
 const INK_COLOR = '#161326'
-const HIHAT_LOCAL_X = -0.74
-const HIHAT_LOCAL_Y = 1.24
-const HIHAT_LOCAL_Z = 0.25
+const HIHAT_LOCAL_X = DRUM_KIT_LAYOUT.hihatCenter.x
+const HIHAT_LOCAL_Y = DRUM_KIT_LAYOUT.hihatCenter.y
+const HIHAT_LOCAL_Z = DRUM_KIT_LAYOUT.hihatCenter.z
 
 function recentBossHitIntensity(pulses: readonly ActionPulse[], voice: DrumVoice): number {
   let maxIntensity = 0
@@ -55,9 +56,7 @@ export class BossRig3D {
   private readonly rigBody = new THREE.Group()
   private readonly wheels: THREE.Group[] = []
   private trimStrip!: THREE.Mesh
-  private readonly kickDrumGroup = new THREE.Group()
-  private snareTop!: THREE.Mesh
-  private hihatCymbal!: THREE.Mesh
+  private drumKit!: DrumKit3D
 
   // Boss character sub-groups (toggled by boss.id)
   private readonly clausGroup = new THREE.Group()
@@ -65,7 +64,6 @@ export class BossRig3D {
   private readonly clausRightStick = new THREE.Group()
   private readonly bootsGroup = new THREE.Group()
   private bootsCat!: BootsCat3D
-  private readonly kickPedalPlate = new THREE.Group()
 
   // Summon shockwave rings
   private kickRing!: THREE.Mesh
@@ -151,60 +149,8 @@ export class BossRig3D {
   }
 
   private buildDrumKit(): void {
-    const outline = this.materials.getOutline(INK_COLOR)
-    const standMat = this.materials.getToon({ color: '#94a3b8' })
-
-    // Front kick drum facing left/viewer
-    const kickShellGeo = this.trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.44, 16))
-    kickShellGeo.rotateZ(Math.PI / 2)
-    const kickHeadGeo = this.trackGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.46, 16))
-    kickHeadGeo.rotateZ(Math.PI / 2)
-
-    this.kickDrumGroup.position.set(-0.42, 0.82, 0)
-    const shell = createCelMesh({
-      geometry: kickShellGeo,
-      material: this.materials.getToon({ color: '#4c1d95' }),
-      outlineMaterial: outline,
-      outlineScale: 1.07,
-    })
-    const head = new THREE.Mesh(
-      kickHeadGeo,
-      this.materials.getToon({ color: '#ede9fe' }),
-    )
-    this.kickDrumGroup.add(shell, head)
-    this.rigBody.add(this.kickDrumGroup)
-
-    // Snare drum on stand
-    const snareStandGeo = this.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 8))
-    const snareStand = new THREE.Mesh(snareStandGeo, standMat)
-    snareStand.position.set(-0.22, 0.72, -0.22)
-    this.rigBody.add(snareStand)
-
-    const snareGeo = this.trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14))
-    this.snareTop = createCelMesh({
-      geometry: snareGeo,
-      material: this.materials.getToon({ color: '#e2e8f0' }),
-      outlineMaterial: outline,
-      outlineScale: 1.08,
-    })
-    this.snareTop.position.set(-0.22, 0.98, -0.22)
-    this.rigBody.add(this.snareTop)
-
-    // Hi-hat stand and shimmering cymbals (synced to cloudOrigin)
-    const hatStandGeo = this.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.78, 8))
-    const hatStand = new THREE.Mesh(hatStandGeo, standMat)
-    hatStand.position.set(HIHAT_LOCAL_X, 0.88, HIHAT_LOCAL_Z)
-    this.rigBody.add(hatStand)
-
-    const hatGeo = this.trackGeo(new THREE.CylinderGeometry(0.26, 0.28, 0.05, 16))
-    this.hihatCymbal = createCelMesh({
-      geometry: hatGeo,
-      material: this.materials.getToon({ color: '#facc15' }),
-      outlineMaterial: outline,
-      outlineScale: 1.08,
-    })
-    this.hihatCymbal.position.set(HIHAT_LOCAL_X, HIHAT_LOCAL_Y, HIHAT_LOCAL_Z)
-    this.rigBody.add(this.hihatCymbal)
+    this.drumKit = new DrumKit3D(this.materials)
+    this.rigBody.add(this.drumKit.group)
   }
 
   private buildClausMouse(): void {
@@ -276,6 +222,7 @@ export class BossRig3D {
     this.clausLeftStick.add(stickL)
 
     this.clausRightStick.position.set(0.26, 1.2, 0.22)
+    this.clausRightStick.rotation.y = -0.42
     const stickR = new THREE.Mesh(stickGeo, stickMat)
     stickR.position.x = -0.26
     this.clausRightStick.add(stickR)
@@ -320,19 +267,6 @@ export class BossRig3D {
     }
     this.bootsGroup.add(throneGroup)
 
-    // Kick drum foot pedal resting on the deck beneath Boots's right boot
-    this.kickPedalPlate.position.set(-0.08, 0.52, -0.05)
-    const pedal = createCelMesh({
-      geometry: this.trackGeo(new THREE.BoxGeometry(0.28, 0.03, 0.11)),
-      material: standMat,
-      outlineMaterial: outline,
-      outlineScale: 1.08,
-    })
-    pedal.position.set(0.11, 0.03, 0)
-    pedal.rotation.z = 0.22
-    this.kickPedalPlate.add(pedal)
-    this.bootsGroup.add(this.kickPedalPlate)
-
     // Seat rigged 3D Boots the Cat on the throne, angled 3/4 toward the camera
     this.bootsCat = new BootsCat3D()
     this.bootsCat.group.position.set(0.48, 0.73, 0.04)
@@ -340,6 +274,20 @@ export class BossRig3D {
     this.bootsCat.group.scale.setScalar(1.04)
     this.bootsGroup.add(this.bootsCat.group)
     this.rigBody.add(this.bootsGroup)
+
+    // Transform snare and hi-hat strike targets into Boots's local space so drumsticks hit the kit
+    this.rigBody.updateMatrixWorld(true)
+    const bootsInv = this.bootsCat.group.matrixWorld.clone().invert()
+    const snareTarget = this.drumKit.snareStrikeTarget
+      .clone()
+      .applyMatrix4(this.rigBody.matrixWorld)
+      .applyMatrix4(bootsInv)
+    const hatTarget = this.drumKit.hatStrikeTarget
+      .clone()
+      .applyMatrix4(this.rigBody.matrixWorld)
+      .applyMatrix4(bootsInv)
+    this.bootsCat.setDrumTargets({ snareTarget, hatTarget })
+    this.bootsCat.update({ rawBeat: 0, kickHit: 0, snareHit: 0, hatHit: 0 })
   }
 
   private buildSummonEffects(): void {
@@ -482,25 +430,13 @@ export class BossRig3D {
     this.trimStrip.material = this.materials.getBasic({
       color: kickHit > 0.1 ? '#f59e0b' : '#38bdf8',
     })
-    this.kickDrumGroup.scale.setScalar(1 + kickHit * 0.14)
-    this.snareTop.material = this.materials.getToon({
-      color: snareHit > 0.1 ? '#fbbf24' : '#e2e8f0',
-      emissive: snareHit > 0.1 ? '#f59e0b' : '#000000',
-      emissiveIntensity: snareHit > 0.1 ? 0.45 : 0,
-    })
-    this.hihatCymbal.material = this.materials.getToon({
-      color: hatHit > 0.1 ? '#38bdf8' : '#facc15',
-      emissive: hatHit > 0.1 ? '#38bdf8' : '#000000',
-      emissiveIntensity: hatHit > 0.1 ? 0.55 : 0,
-    })
-    this.hihatCymbal.position.y = HIHAT_LOCAL_Y - hatHit * 0.04
+    this.drumKit.update({ kickHit, snareHit, hatHit })
 
     // Groove bounce and drumstick strikes
     this.clausGroup.position.y = grooveBob
     this.clausLeftStick.rotation.z = snareHit * 0.55 - 0.15
     this.clausRightStick.rotation.z = hatHit * 0.55 - 0.1
 
-    this.kickPedalPlate.rotation.z = -kickHit * 0.22
     this.bootsCat.update({ rawBeat, kickHit, snareHit, hatHit })
 
     // Summon shockwave visuals + floating callout sprites
@@ -514,8 +450,8 @@ export class BossRig3D {
         color: '#7c3aed',
         fontSizePx: 20,
       },
-      x: bossX - 0.42,
-      y: 0.82,
+      x: bossX + DRUM_KIT_LAYOUT.kickCenter.x,
+      y: DRUM_KIT_LAYOUT.kickCenter.y,
       z: 0.36,
       worldHeight: 0.2,
     })
@@ -720,6 +656,7 @@ export class BossRig3D {
   }
 
   dispose(): void {
+    this.drumKit.dispose()
     this.bootsCat.dispose()
     for (const geo of this.geometries) {
       geo.dispose()
