@@ -19,6 +19,7 @@ import { GameHud } from './GameHud'
 import { JamRuntime } from './jamRuntime'
 import { LevelCompleteModal } from './LevelCompleteModal'
 import { formatRoutePath, formatRouteTitle, parseRoute, type AppRoute } from './routes'
+import { PracticeView } from './practice/PracticeView'
 import { StudioView } from './studio/StudioView'
 import { useStudioSong } from './studio/useStudioSong'
 import { SynthLabPanel } from './SynthLabPanel'
@@ -56,6 +57,9 @@ export function JamSandbox() {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const [cameraPreset, setCameraPreset] = useState<TraversalCameraPreset>('side')
   const [cameraPerspective, setCameraPerspective] = useState<number>(0)
+  const [practiceLevelId, setPracticeLevelId] = useState<string | undefined>(
+    () => parseRoute(window.location.pathname).levelId,
+  )
   const [runtime] = useState(() => {
     const rt = new JamRuntime()
     const initialRoute = parseRoute(window.location.pathname)
@@ -155,7 +159,8 @@ export function JamSandbox() {
         if (
           runtime.game.getMode() === 'jam' ||
           runtime.game.getMode() === 'synth' ||
-          runtime.game.getMode() === 'studio'
+          runtime.game.getMode() === 'studio' ||
+          runtime.game.getMode() === 'practice'
         ) {
           return
         }
@@ -206,6 +211,7 @@ export function JamSandbox() {
       if (route.mode === 'traversal' && route.songId) {
         runtime.game.setTraversalSong(route.songId)
       }
+      setPracticeLevelId(route.mode === 'practice' ? route.levelId : undefined)
       runtime.game.setMode(route.mode)
       runtime.syncInputMode(route.mode)
       if (route.mode === 'synth') {
@@ -255,8 +261,14 @@ export function JamSandbox() {
     pushRoute({
       mode,
       songId: mode === 'traversal' ? snapshot.songId : undefined,
+      levelId: mode === 'practice' ? practiceLevelId : undefined,
     })
     setGameSnapshot(snapshot)
+  }
+
+  const handleSelectPracticeLevel = (levelId: string) => {
+    setPracticeLevelId(levelId)
+    pushRoute({ mode: 'practice', levelId })
   }
 
   const handlePlayStudioAsLevel = () => {
@@ -496,6 +508,7 @@ export function JamSandbox() {
               { value: 'jam', label: 'Jam' },
               { value: 'synth', label: 'Synth Lab' },
               { value: 'studio', label: 'Studio' },
+              { value: 'practice', label: 'Practice' },
               { value: 'traversal', label: 'Traversal' },
             ]}
           />
@@ -647,6 +660,14 @@ export function JamSandbox() {
             onSeekMeasure={handleSeekStudioMeasure}
             onPlayAsLevel={handlePlayStudioAsLevel}
             previewPanel={<canvas ref={previewCanvasRef} className="studio-preview-canvas" />}
+          />
+        </div>
+      ) : gameSnapshot.mode === 'practice' ? (
+        <div className="stage-viewport">
+          <PracticeView
+            runtime={runtime}
+            levelId={practiceLevelId}
+            onSelectLevel={handleSelectPracticeLevel}
           />
         </div>
       ) : (

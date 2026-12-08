@@ -99,11 +99,12 @@ export class JamRuntime {
     }
   }
 
-  // Enable computer-keyboard synth keys in Synth Lab, disable drum keys in Studio, and enable drum keys elsewhere
+  // Enable computer-keyboard synth keys in Synth Lab, disable drum keys in Studio and Practice, and enable drum keys elsewhere
   syncInputMode(mode: ExperienceMode): void {
     const isSynth = mode === 'synth'
     const isStudio = mode === 'studio'
-    this.keyboard.setEnabled(!isSynth && !isStudio)
+    const isPractice = mode === 'practice'
+    this.keyboard.setEnabled(!isSynth && !isStudio && !isPractice)
     this.synthKeyboard.setEnabled(isSynth)
     if (!isSynth) {
       this.avSynth.releaseAll()

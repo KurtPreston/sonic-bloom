@@ -1,9 +1,11 @@
 import type { ExperienceMode } from '../game'
+import { getLevelById } from '../levels'
 import { TRAVERSAL_SONGS } from '../music-core'
 
 export interface AppRoute {
   readonly mode: ExperienceMode
   readonly songId?: string
+  readonly levelId?: string
 }
 
 const VALID_TRAVERSAL_SONG_IDS = new Set(TRAVERSAL_SONGS.map((song) => song.id))
@@ -28,6 +30,9 @@ export function parseRoute(pathname: string): AppRoute {
     return { mode: 'synth' }
   } else if (head === 'studio') {
     return { mode: 'studio' }
+  } else if (head === 'practice') {
+    const levelId = segments[1]
+    return levelId ? { mode: 'practice', levelId } : { mode: 'practice' }
   }
 
   return { mode: 'jam' }
@@ -45,6 +50,8 @@ export function formatRoutePath(route: AppRoute): string {
     return '/synth'
   } else if (route.mode === 'studio') {
     return '/studio'
+  } else if (route.mode === 'practice') {
+    return route.levelId ? `/practice/${encodeURIComponent(route.levelId)}` : '/practice'
   }
   return '/jam'
 }
@@ -58,6 +65,9 @@ export function formatRouteTitle(route: AppRoute): string {
     return 'Sonic Bloom — Synth Lab'
   } else if (route.mode === 'studio') {
     return 'Sonic Bloom — Song Studio'
+  } else if (route.mode === 'practice') {
+    const level = route.levelId ? getLevelById(route.levelId) : undefined
+    return level ? `Sonic Bloom — ${level.title}` : 'Sonic Bloom — Sheet Music Practice'
   }
   return 'Sonic Bloom — Jam'
 }
