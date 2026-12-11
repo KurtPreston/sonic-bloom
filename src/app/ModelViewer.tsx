@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { BootsCat3D, Wamdag3D } from '../game/traversal3d'
-import { Badge, Button, SegmentedControl, Slider } from '../ui'
-import type { ModelViewerCharacterId } from './routes'
+import { Badge, SegmentedControl, Slider } from '../ui'
+import { formatRoutePath, type ModelViewerCharacterId } from './routes'
+import type { ExperienceMode } from '../game'
 
 type ViewerLayout = 'turnaround' | 'single'
 type ViewerPose = 'idle' | 'run' | 'jump' | 'umbrella' | 'wince'
@@ -199,7 +200,31 @@ export function ModelViewer({ initialCharacter }: ModelViewerProps) {
 
   return (
     <div className="sandbox-shell model-viewer-shell">
-      <header className="model-viewer-bar">
+      <header className="top-bar">
+        <div className="brand">
+          <span className="brand-title">Sonic Bloom</span>
+          <SegmentedControl<ExperienceMode | 'models'>
+            role="tablist"
+            ariaLabel="Experience mode"
+            value="models"
+            onChange={(nextMode) => {
+              if (nextMode !== 'models') {
+                window.location.assign(formatRoutePath({ mode: nextMode }))
+              }
+            }}
+            options={[
+              { value: 'jam', label: 'Jam' },
+              { value: 'synth', label: 'Synth Lab' },
+              { value: 'studio', label: 'Studio' },
+              { value: 'practice', label: 'Practice' },
+              { value: 'traversal', label: 'Traversal' },
+              { value: 'models', label: 'Models' },
+            ]}
+          />
+        </div>
+      </header>
+
+      <div className="model-viewer-bar">
         <div className="model-viewer-group">
           <span className="model-viewer-title">Model Viewer</span>
           <SegmentedControl
@@ -263,17 +288,8 @@ export function ModelViewer({ initialCharacter }: ModelViewerProps) {
               </label>
             </>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              window.location.href = '/traversal'
-            }}
-          >
-            Back to Traversal
-          </Button>
         </div>
-      </header>
+      </div>
 
       <div className="model-viewer-stage">
         <canvas

@@ -499,17 +499,24 @@ export function JamSandbox() {
       <header className="top-bar">
         <div className="brand">
           <span className="brand-title">Sonic Bloom</span>
-          <SegmentedControl
+          <SegmentedControl<ExperienceMode | 'models'>
             role="tablist"
             ariaLabel="Experience mode"
             value={gameSnapshot.mode}
-            onChange={handleModeChange}
+            onChange={(nextMode) => {
+              if (nextMode === 'models') {
+                window.location.assign('/models')
+                return
+              }
+              handleModeChange(nextMode)
+            }}
             options={[
               { value: 'jam', label: 'Jam' },
               { value: 'synth', label: 'Synth Lab' },
               { value: 'studio', label: 'Studio' },
               { value: 'practice', label: 'Practice' },
               { value: 'traversal', label: 'Traversal' },
+              { value: 'models', label: 'Models' },
             ]}
           />
         </div>
