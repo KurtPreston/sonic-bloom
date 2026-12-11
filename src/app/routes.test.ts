@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { formatRoutePath, formatRouteTitle, parseRoute } from './routes'
+import {
+  formatRoutePath,
+  formatRouteTitle,
+  parseModelViewerRoute,
+  parseRoute,
+} from './routes'
 
 describe('app routes', () => {
   it('parses jam, synth, studio, traversal (with or without level), and fallback paths', () => {
@@ -48,5 +53,13 @@ describe('app routes', () => {
     expect(formatRouteTitle({ mode: 'traversal', songId: 'level-1-kick-snare' })).toContain(
       'Level 1',
     )
+  })
+
+  it('parses standalone /models character viewer routes', () => {
+    expect(parseModelViewerRoute('/models')).toBe('wamdag')
+    expect(parseModelViewerRoute('/models/wamdag')).toBe('wamdag')
+    expect(parseModelViewerRoute('/models/boots')).toBe('boots')
+    expect(parseModelViewerRoute('/models/unknown')).toBe('wamdag')
+    expect(parseModelViewerRoute('/traversal')).toBeNull()
   })
 })

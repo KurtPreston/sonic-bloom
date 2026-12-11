@@ -8,6 +8,27 @@ export interface AppRoute {
   readonly levelId?: string
 }
 
+export type ModelViewerCharacterId = 'wamdag' | 'boots'
+
+const VALID_MODEL_CHARACTERS = new Set<ModelViewerCharacterId>(['wamdag', 'boots'])
+
+// Parse a /models or /models/:character route for the standalone 3D character viewer
+export function parseModelViewerRoute(pathname: string): ModelViewerCharacterId | null {
+  const segments = pathname
+    .split('/')
+    .map((segment) => segment.trim().toLowerCase())
+    .filter((segment) => segment.length > 0)
+
+  if (segments[0] !== 'models') {
+    return null
+  }
+  const requested = segments[1] as ModelViewerCharacterId | undefined
+  if (requested && VALID_MODEL_CHARACTERS.has(requested)) {
+    return requested
+  }
+  return 'wamdag'
+}
+
 const VALID_TRAVERSAL_SONG_IDS = new Set(TRAVERSAL_SONGS.map((song) => song.id))
 const DEFAULT_TRAVERSAL_SONG_ID = TRAVERSAL_SONGS[0]?.id ?? 'level-1-kick-snare'
 
