@@ -42,7 +42,7 @@ export function GrandStaffCanvas({
         chords: section.chords,
         beatsPerMeasure,
         totalBeats: section.totalBeats,
-        left: CLEF_WIDTH + 28,
+        left: CLEF_WIDTH + 36,
         right: width - 16,
         chunk,
       }),
