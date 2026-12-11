@@ -139,7 +139,7 @@ These are starting hypotheses, not permanent instrument bindings. Avoid requirin
 
 A basic rock groove (kick on 1 and 3, snare on 2 and 4, eighth-note hi-hats) should be a genuinely enjoyable sequence, not just a tutorial chart. Start slowly enough for a beginner; increase tempo and complexity later.
 
-**Current direction (Wave 4, playtest-driven):** a Geometry Dash-style run with a cartoon bunny hero. Kick jumps a chasm, snare punches a cracked wall or enemy, hi-hat opens an umbrella against a falling raindrop, and crash raises a shield against a homing missile. Design rules:
+**Current direction (Wave 4, playtest-driven):** a Geometry Dash-style run with a cartoon Wamdag hero in pajamas. Kick jumps a chasm, snare punches a cracked wall or enemy, hi-hat opens an umbrella against a falling raindrop, and crash raises a shield against a homing missile. Design rules:
 
 - Every threat reaches the hero exactly on its beat, so watching the world is as reliable as watching a note lane.
 - Each threat and the hero's matching prop use that drum's palette color. Future toms and ride threats follow the same rule, so the colors stay coherent.

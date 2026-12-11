@@ -124,7 +124,7 @@ export function computeTraversalCamera({
   if (bossLeadBeats <= 4) {
     return { pixelsPerBeat: BASE_PIXELS_PER_BEAT, runnerX, bossLeadBeats }
   }
-  // Zoom out so the full boss call phrase fits between the bunny and Claus's rig on the right
+  // Zoom out so the full boss call phrase fits between Wamdag and Claus's rig on the right
   const availableSpan = Math.max(240, width - runnerX - 115)
   const pixelsPerBeat = Math.max(
     MIN_PIXELS_PER_BEAT,
