@@ -161,7 +161,7 @@ export class TraversalStage3D {
       bpm: session.transport.getBpm(),
     })
 
-    // Floating judgment callouts above the bunny hero
+    // Floating judgment callouts above Wamdag
     for (const callout of session.callouts) {
       const t = Math.min(1, callout.ageSec / callout.durationSec)
       this.labels.place({

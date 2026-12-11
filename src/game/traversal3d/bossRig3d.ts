@@ -421,7 +421,7 @@ export class BossRig3D {
     )
     const grooveBob = Math.sin(rawBeat * Math.PI * 2) * 0.05
 
-    // Spin wheels backwards as the rig rolls ahead of the bunny
+    // Spin wheels backwards as the rig rolls ahead of Wamdag
     const wheelAngle = -rawBeat * 2.4
     for (const wheel of this.wheels) {
       wheel.rotation.z = wheelAngle

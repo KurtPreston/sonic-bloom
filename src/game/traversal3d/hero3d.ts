@@ -2,19 +2,14 @@ import * as THREE from 'three'
 import { DRUM_VOICE_BY_ID } from '../../music-core'
 import type { HeroState } from '../traversal/heroState'
 import { CelMaterialCache, createCelMesh } from './celMaterial'
+import { STORYBOOK_INK } from './inkCelMaterial'
+import { Wamdag3D } from './wamdag3d'
 
-const BUNNY_OUTLINE = '#5b4b8a'
-const BUNNY_CREAM = '#fff5f7'
-const BUNNY_PINK = '#f9a8d4'
-
-// Cel-shaded 3D bunny runner and drum-reactive props (boxing glove, umbrella, crash shield)
+// Cel-shaded 3D Wamdag runner and drum-reactive props (boxing glove, umbrella, crash shield)
 export class Hero3D {
   private readonly root = new THREE.Group()
   private readonly bodyRig = new THREE.Group()
-  private readonly leftEar: THREE.Group
-  private readonly rightEar: THREE.Group
-  private readonly leftLeg: THREE.Mesh
-  private readonly rightLeg: THREE.Mesh
+  private readonly wamdag = new Wamdag3D()
   private readonly groundShadow: THREE.Mesh
 
   // Action props
@@ -30,16 +25,13 @@ export class Hero3D {
   private readonly geometries: THREE.BufferGeometry[] = []
 
   constructor(parent: THREE.Object3D, materials: CelMaterialCache) {
-    this.root.name = 'bunny-hero'
+    this.root.name = 'wamdag-hero'
     parent.add(this.root)
 
-    const outline = materials.getOutline(BUNNY_OUTLINE)
-    const cream = materials.getToon({ color: BUNNY_CREAM })
-    const pink = materials.getToon({ color: BUNNY_PINK })
-    const ink = materials.getToon({ color: '#1e1b2e' })
+    const outline = materials.getOutline(STORYBOOK_INK)
 
-    // Ground contact shadow ellipse
-    const shadowGeo = new THREE.CircleGeometry(0.28, 20)
+    // Ground contact shadow ellipse scaled to Wamdag's cozy pear base
+    const shadowGeo = new THREE.CircleGeometry(0.34, 22)
     shadowGeo.rotateX(-Math.PI / 2)
     this.geometries.push(shadowGeo)
     this.groundShadow = new THREE.Mesh(
@@ -51,70 +43,9 @@ export class Hero3D {
 
     this.root.add(this.bodyRig)
 
-    // Torso (rounded pill)
-    const torsoGeo = new THREE.SphereGeometry(0.21, 14, 12)
-    torsoGeo.scale(0.95, 1.1, 0.85)
-    this.geometries.push(torsoGeo)
-    const torso = createCelMesh({ geometry: torsoGeo, material: cream, outlineMaterial: outline })
-    torso.position.set(0, 0.25, 0)
-    this.bodyRig.add(torso)
-
-    // Head
-    const headGeo = new THREE.SphereGeometry(0.19, 14, 12)
-    headGeo.scale(1.04, 0.96, 0.95)
-    this.geometries.push(headGeo)
-    const head = createCelMesh({ geometry: headGeo, material: cream, outlineMaterial: outline })
-    head.position.set(0.06, 0.54, 0)
-    this.bodyRig.add(head)
-
-    // Eyes & rosy cheek (facing +X along the track)
-    const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8)
-    const cheekGeo = new THREE.SphereGeometry(0.036, 8, 8)
-    this.geometries.push(eyeGeo, cheekGeo)
-    for (const zSide of [-0.09, 0.09]) {
-      const eye = new THREE.Mesh(eyeGeo, ink)
-      eye.position.set(0.21, 0.57, zSide)
-      this.bodyRig.add(eye)
-
-      const cheek = new THREE.Mesh(cheekGeo, pink)
-      cheek.position.set(0.19, 0.5, zSide * 1.3)
-      this.bodyRig.add(cheek)
-    }
-
-    // Fluffy tail
-    const tailGeo = new THREE.SphereGeometry(0.09, 10, 8)
-    this.geometries.push(tailGeo)
-    const tail = createCelMesh({ geometry: tailGeo, material: cream, outlineMaterial: outline })
-    tail.position.set(-0.22, 0.21, 0)
-    this.bodyRig.add(tail)
-
-    // Long expressive bunny ears
-    const earGeo = new THREE.CapsuleGeometry(0.05, 0.22, 6, 10)
-    const innerEarGeo = new THREE.CapsuleGeometry(0.028, 0.16, 4, 8)
-    this.geometries.push(earGeo, innerEarGeo)
-
-    const buildEar = (zOffset: number): THREE.Group => {
-      const pivot = new THREE.Group()
-      pivot.position.set(0.02, 0.68, zOffset)
-      const outer = createCelMesh({ geometry: earGeo, material: cream, outlineMaterial: outline })
-      outer.position.set(0, 0.14, 0)
-      const inner = new THREE.Mesh(innerEarGeo, pink)
-      inner.position.set(0.03, 0.13, 0)
-      pivot.add(outer, inner)
-      this.bodyRig.add(pivot)
-      return pivot
-    }
-    this.leftEar = buildEar(0.075)
-    this.rightEar = buildEar(-0.075)
-
-    // Pumping runner legs
-    const legGeo = new THREE.CapsuleGeometry(0.052, 0.12, 5, 8)
-    this.geometries.push(legGeo)
-    this.leftLeg = createCelMesh({ geometry: legGeo, material: cream, outlineMaterial: outline })
-    this.leftLeg.position.set(0, 0.09, 0.09)
-    this.rightLeg = createCelMesh({ geometry: legGeo, material: cream, outlineMaterial: outline })
-    this.rightLeg.position.set(0, 0.09, -0.09)
-    this.bodyRig.add(this.leftLeg, this.rightLeg)
+    // Orient Wamdag facing +X down the track with a slight 3/4 turn toward the camera
+    this.wamdag.group.rotation.y = Math.PI / 2 - 0.24
+    this.bodyRig.add(this.wamdag.group)
 
     // Snare boxing glove punch prop
     const snareColor = DRUM_VOICE_BY_ID.snare.color
@@ -122,7 +53,7 @@ export class Hero3D {
     armGeo.rotateZ(Math.PI / 2)
     const gloveGeo = new THREE.SphereGeometry(0.115, 12, 10)
     this.geometries.push(armGeo, gloveGeo)
-    this.punchArm = new THREE.Mesh(armGeo, materials.getToon({ color: BUNNY_OUTLINE }))
+    this.punchArm = new THREE.Mesh(armGeo, materials.getToon({ color: STORYBOOK_INK }))
     this.punchGlove = createCelMesh({
       geometry: gloveGeo,
       material: materials.getToon({ color: snareColor, emissive: snareColor, emissiveIntensity: 0.25 }),
@@ -134,36 +65,36 @@ export class Hero3D {
 
     // Hi-hat umbrella prop (stick + dome canopy)
     const hatColor = DRUM_VOICE_BY_ID['hihat-closed'].color
-    const stickGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.72, 8)
-    const canopyGeo = new THREE.SphereGeometry(0.36, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)
+    const stickGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.78, 8)
+    const canopyGeo = new THREE.SphereGeometry(0.38, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)
     this.geometries.push(stickGeo, canopyGeo)
-    this.umbrellaStick = new THREE.Mesh(stickGeo, materials.getToon({ color: BUNNY_OUTLINE }))
-    this.umbrellaStick.position.set(0.05, 0.66, 0.08)
+    this.umbrellaStick = new THREE.Mesh(stickGeo, materials.getToon({ color: STORYBOOK_INK }))
+    this.umbrellaStick.position.set(0.08, 0.72, 0.14)
     this.umbrellaCanopy = createCelMesh({
       geometry: canopyGeo,
       material: materials.getToon({ color: hatColor, emissive: hatColor, emissiveIntensity: 0.22 }),
       outlineMaterial: outline,
       outlineScale: 1.04,
     })
-    this.umbrellaCanopy.position.set(0.05, 0.88, 0.08)
+    this.umbrellaCanopy.position.set(0.08, 0.98, 0.14)
     this.umbrellaGroup.add(this.umbrellaStick, this.umbrellaCanopy)
     this.umbrellaGroup.visible = false
     this.bodyRig.add(this.umbrellaGroup)
 
     // Red alert bar when open hi-hat is played instead of closed hi-hat
-    const alertGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.65, 8)
+    const alertGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.7, 8)
     this.geometries.push(alertGeo)
     this.missingStickBar = new THREE.Mesh(
       alertGeo,
       materials.getToon({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.6, opacity: 0.8, transparent: true }),
     )
-    this.missingStickBar.position.set(0.05, 0.66, 0.08)
+    this.missingStickBar.position.set(0.08, 0.72, 0.14)
     this.missingStickBar.visible = false
     this.bodyRig.add(this.missingStickBar)
 
     // Crash dome shield prop
     const crashColor = DRUM_VOICE_BY_ID.crash.color
-    const shieldGeo = new THREE.SphereGeometry(0.56, 18, 14)
+    const shieldGeo = new THREE.SphereGeometry(0.62, 18, 14)
     this.geometries.push(shieldGeo)
     this.shieldMesh = new THREE.Mesh(
       shieldGeo,
@@ -175,7 +106,7 @@ export class Hero3D {
         transparent: true,
       }),
     )
-    this.shieldMesh.position.set(0.04, 0.4, 0)
+    this.shieldMesh.position.set(0.02, 0.46, 0)
     this.shieldMesh.visible = false
     this.bodyRig.add(this.shieldMesh)
   }
@@ -192,16 +123,16 @@ export class Hero3D {
     const knockP = hero.reactionProgress('knockback')
     const soakedP = hero.reactionProgress('soaked')
 
-    let yOffset = Math.abs(stride) * 0.055
+    let yOffset = Math.abs(stride) * 0.05
     let xOffset = 0
-    let tiltZ = -0.08
+    let tiltZ = -0.06
     let squashY = 1
     let squashX = 1
 
     if (jumpP !== null) {
       const arc = Math.sin(jumpP * Math.PI)
       yOffset = arc * 0.92
-      tiltZ = (0.5 - jumpP) * 0.35
+      tiltZ = (0.5 - jumpP) * 0.32
       squashY = 1 + (arc - 0.5) * 0.14
       squashX = 1 / Math.sqrt(squashY)
     } else if (fallP !== null) {
@@ -223,16 +154,9 @@ export class Hero3D {
     this.bodyRig.rotation.set(0, 0, tiltZ)
     this.bodyRig.scale.set(squashX, squashY, squashX)
 
-    // Shrink contact shadow as bunny jumps higher
+    // Shrink contact shadow as Wamdag jumps higher
     const shadowScale = Math.max(0.35, 1 - Math.max(0, yOffset) * 0.55)
     this.groundShadow.scale.setScalar(shadowScale)
-
-    // Animate ears and running legs
-    const earSwing = jumpP !== null ? -0.38 : -0.18 + stride * 0.12
-    this.leftEar.rotation.z = earSwing
-    this.rightEar.rotation.z = earSwing - 0.08
-    this.leftLeg.rotation.z = stride * 0.55
-    this.rightLeg.rotation.z = -stride * 0.55
 
     // Snare boxing glove punch
     const punchP = hero.actionProgress('punch')
@@ -240,11 +164,11 @@ export class Hero3D {
       const reach =
         Math.sin(Math.min(1, punchP * 1.6) * Math.PI * 0.5) *
         (1 - Math.max(0, punchP - 0.6) * 2.5)
-      const len = 0.15 + reach * 0.55
+      const len = 0.16 + reach * 0.56
       this.punchGroup.visible = true
       this.punchArm.scale.set(1, len, 1)
-      this.punchArm.position.set(0.14 + len * 0.5, 0.32, 0.06)
-      this.punchGlove.position.set(0.14 + len, 0.32, 0.06)
+      this.punchArm.position.set(0.2 + len * 0.5, 0.34, 0.08)
+      this.punchGlove.position.set(0.2 + len, 0.34, 0.08)
     } else {
       this.punchGroup.visible = false
     }
@@ -253,7 +177,8 @@ export class Hero3D {
     const umbClosed = hero.actionProgress('umbrella')
     const umbOpen = hero.actionProgress('umbrella-open')
     const activeUmb = umbClosed ?? umbOpen
-    if (activeUmb !== null || hero.hiHatPedalDown) {
+    const umbrellaActive = activeUmb !== null || hero.hiHatPedalDown
+    if (umbrellaActive) {
       this.umbrellaGroup.visible = true
       const openAmt = activeUmb !== null ? Math.sin(Math.min(1, activeUmb * 2.2) * Math.PI * 0.5) : 0
       this.umbrellaStick.visible = umbClosed !== null || hero.hiHatPedalDown
@@ -262,6 +187,16 @@ export class Hero3D {
     } else {
       this.umbrellaGroup.visible = false
     }
+
+    // Animate Wamdag's skeleton and facial expression
+    const wince = bonkP !== null || knockP !== null || fallP !== null || soakedP !== null
+    this.wamdag.update({
+      stride,
+      jumpProgress: jumpP,
+      punchProgress: punchP,
+      umbrellaActive,
+      wince,
+    })
 
     // Missing-stick red alert pulse
     const alertP = hero.missingStickAlertProgress()
@@ -277,10 +212,11 @@ export class Hero3D {
       this.shieldMesh.visible = false
     }
 
-    return yOffset + 0.55
+    return yOffset + 0.58
   }
 
   dispose(): void {
+    this.wamdag.dispose()
     for (const geo of this.geometries) {
       geo.dispose()
     }

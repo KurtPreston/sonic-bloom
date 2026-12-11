@@ -276,7 +276,7 @@ nodes:
   - id: D3
     wave: 4
     type: implementation
-    title: Animated cartoon bunny hero
+    title: Animated cartoon Wamdag hero
     status: done
     depends_on: [D2]
 
