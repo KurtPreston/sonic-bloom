@@ -73,6 +73,17 @@ describe('Wamdag3D', () => {
     expect(wamdag.rig.leftArm.rotation.x).toBeLessThan(restLeftArmX - 0.3)
     expect(wamdag.rig.rightArm.rotation.x).toBeLessThan(restLeftArmX - 0.3)
 
+    // Umbrella raises the near (right) arm so it reads clearly from the side camera
+    wamdag.update({
+      stride: 0,
+      jumpProgress: null,
+      punchProgress: null,
+      umbrellaActive: true,
+      wince: false,
+    })
+    expect(wamdag.rig.rightArm.rotation.x).toBeLessThan(restLeftArmX - 0.5)
+    expect(wamdag.rig.leftArm.rotation.x).toBeCloseTo(0, 4)
+
     // Wince tilts spine/head forward and folds ears back
     wamdag.update({
       stride: 0,

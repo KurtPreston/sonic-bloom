@@ -212,12 +212,12 @@ export class Wamdag3D {
 
     const leftFoot = new THREE.Bone()
     leftFoot.name = 'wamdag_left_foot'
-    leftFoot.position.set(0.115, -0.04, 0.095)
+    leftFoot.position.set(0.13, -0.058, 0.115)
     root.add(leftFoot)
 
     const rightFoot = new THREE.Bone()
     rightFoot.name = 'wamdag_right_foot'
-    rightFoot.position.set(-0.115, -0.04, 0.095)
+    rightFoot.position.set(-0.13, -0.058, 0.115)
     root.add(rightFoot)
 
     const bones: THREE.Bone[] = []
@@ -579,10 +579,11 @@ export class Wamdag3D {
       this.rig.leftArm.rotation.y = 0.22
       this.rig.rightArm.rotation.y = -0.22
     } else if (umbrellaActive) {
-      this.rig.leftArm.rotation.x = -0.78
-      this.rig.rightArm.rotation.x = stride * 0.45
-      this.rig.leftArm.rotation.y = 0.1
-      this.rig.rightArm.rotation.y = -0.08
+      // Raise the near (right) arm so the umbrella hold reads clearly from the side camera
+      this.rig.rightArm.rotation.x = -0.88
+      this.rig.leftArm.rotation.x = stride * 0.45
+      this.rig.rightArm.rotation.y = -0.14
+      this.rig.leftArm.rotation.y = 0.08
     } else if (punchProgress !== null) {
       this.rig.leftArm.rotation.x = -0.35
       this.rig.rightArm.rotation.x = 0.25
@@ -599,17 +600,21 @@ export class Wamdag3D {
     this.rig.tail.rotation.y = stride * 0.26
     this.rig.tail.rotation.x = isJumping ? -0.25 : Math.abs(stride) * 0.14
 
-    // Pattering charcoal slippers during run, tucked slightly during jump
+    // Pattering charcoal slippers kept cleanly below the onesie hem so both feet stay visible
     if (isJumping) {
-      this.rig.leftFoot.rotation.x = 0.42 * jumpArc
-      this.rig.rightFoot.rotation.x = -0.18 * jumpArc
-      this.rig.leftFoot.position.z = 0.095
-      this.rig.rightFoot.position.z = 0.095
+      this.rig.leftFoot.rotation.x = 0.35 * jumpArc
+      this.rig.rightFoot.rotation.x = -0.15 * jumpArc
+      this.rig.leftFoot.position.y = -0.058
+      this.rig.rightFoot.position.y = -0.058
+      this.rig.leftFoot.position.z = 0.115
+      this.rig.rightFoot.position.z = 0.115
     } else {
-      this.rig.leftFoot.rotation.x = stride * 0.55
-      this.rig.rightFoot.rotation.x = -stride * 0.55
-      this.rig.leftFoot.position.z = 0.095 + stride * 0.06
-      this.rig.rightFoot.position.z = 0.095 - stride * 0.06
+      this.rig.leftFoot.rotation.x = stride * 0.32
+      this.rig.rightFoot.rotation.x = -stride * 0.32
+      this.rig.leftFoot.position.y = -0.06 + Math.max(0, stride) * 0.012
+      this.rig.rightFoot.position.y = -0.06 + Math.max(0, -stride) * 0.012
+      this.rig.leftFoot.position.z = 0.115 + stride * 0.045
+      this.rig.rightFoot.position.z = 0.115 - stride * 0.045
     }
   }
 

@@ -63,20 +63,20 @@ export class Hero3D {
     this.punchGroup.visible = false
     this.bodyRig.add(this.punchGroup)
 
-    // Hi-hat umbrella prop (stick + dome canopy)
+    // Hi-hat umbrella prop (stick + dome canopy) aligned with Wamdag's raised near/right hand
     const hatColor = DRUM_VOICE_BY_ID['hihat-closed'].color
     const stickGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.78, 8)
     const canopyGeo = new THREE.SphereGeometry(0.38, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)
     this.geometries.push(stickGeo, canopyGeo)
     this.umbrellaStick = new THREE.Mesh(stickGeo, materials.getToon({ color: STORYBOOK_INK }))
-    this.umbrellaStick.position.set(0.08, 0.72, 0.14)
+    this.umbrellaStick.position.set(0.15, 0.76, 0.28)
     this.umbrellaCanopy = createCelMesh({
       geometry: canopyGeo,
       material: materials.getToon({ color: hatColor, emissive: hatColor, emissiveIntensity: 0.22 }),
       outlineMaterial: outline,
       outlineScale: 1.04,
     })
-    this.umbrellaCanopy.position.set(0.08, 0.98, 0.14)
+    this.umbrellaCanopy.position.set(0.15, 1.04, 0.28)
     this.umbrellaGroup.add(this.umbrellaStick, this.umbrellaCanopy)
     this.umbrellaGroup.visible = false
     this.bodyRig.add(this.umbrellaGroup)
@@ -88,7 +88,7 @@ export class Hero3D {
       alertGeo,
       materials.getToon({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.6, opacity: 0.8, transparent: true }),
     )
-    this.missingStickBar.position.set(0.08, 0.72, 0.14)
+    this.missingStickBar.position.set(0.15, 0.76, 0.28)
     this.missingStickBar.visible = false
     this.bodyRig.add(this.missingStickBar)
 

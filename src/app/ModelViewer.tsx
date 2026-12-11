@@ -5,7 +5,7 @@ import { Badge, Button, SegmentedControl, Slider } from '../ui'
 import type { ModelViewerCharacterId } from './routes'
 
 type ViewerLayout = 'turnaround' | 'single'
-type ViewerPose = 'idle' | 'run' | 'jump' | 'wince'
+type ViewerPose = 'idle' | 'run' | 'jump' | 'umbrella' | 'wince'
 type ViewerBackdrop = 'paper' | 'night'
 
 interface TurnaroundAngle {
@@ -64,7 +64,7 @@ function applyCharacterPose({
       stride: pose === 'run' ? 0.65 : 0,
       jumpProgress: pose === 'jump' ? 0.5 : null,
       punchProgress: null,
-      umbrellaActive: false,
+      umbrellaActive: pose === 'umbrella',
       wince: pose === 'wince',
     })
   } else {
@@ -89,7 +89,7 @@ export function ModelViewer({ initialCharacter }: ModelViewerProps) {
     readInitialParam('view', ['turnaround', 'single'] as const, 'turnaround'),
   )
   const [pose, setPose] = useState<ViewerPose>(() =>
-    readInitialParam('pose', ['idle', 'run', 'jump', 'wince'] as const, 'idle'),
+    readInitialParam('pose', ['idle', 'run', 'jump', 'umbrella', 'wince'] as const, 'idle'),
   )
   const [backdrop, setBackdrop] = useState<ViewerBackdrop>(() =>
     readInitialParam('bg', ['paper', 'night'] as const, 'paper'),
@@ -246,6 +246,7 @@ export function ModelViewer({ initialCharacter }: ModelViewerProps) {
                   { value: 'idle', label: 'Idle' },
                   { value: 'run', label: 'Run' },
                   { value: 'jump', label: 'Jump' },
+                  { value: 'umbrella', label: 'Umbrella' },
                   { value: 'wince', label: 'Wince' },
                 ]}
               />
