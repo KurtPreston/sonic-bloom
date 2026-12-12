@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { listLevelPacks, type RegisteredLevel } from '../../levels'
+import { listLevelPacks, type LevelEntry, type RegisteredLevel } from '../../levels'
 import { Button, Select } from '../../ui'
 import { IMPORT_FILE_ACCEPT, importScoreFile } from './importedLevels'
 
@@ -8,12 +8,27 @@ export interface LevelPickerProps {
   readonly onSelectLevel: (levelId: string) => void
 }
 
+// Keep Practice focused on sheet-music/pitched-player levels (filter out drum-only gameplay packs)
+function isPracticeEligibleLevel(level: LevelEntry): boolean {
+  if (!level.project) {
+    return true
+  }
+  return level.project.instruments.some(
+    (inst) => inst.kind === 'synth' && !inst.muted && inst.role === 'player',
+  )
+}
+
 // Level dropdown grouped by pack plus a local MusicXML / MXL import button
 export function LevelPicker({ levelId, onSelectLevel }: LevelPickerProps) {
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const packs = listLevelPacks()
+    .map((pack) => ({
+      ...pack,
+      levels: pack.levels.filter(isPracticeEligibleLevel),
+    }))
+    .filter((pack) => pack.levels.length > 0)
   const known = packs.some((pack) => pack.levels.some((level) => level.id === levelId))
 
   // Import each chosen file in order and open the last one that parsed

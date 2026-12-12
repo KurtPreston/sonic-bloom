@@ -2,6 +2,7 @@ import type {
   AdaptiveMasteryConfig,
   ChordClusterTarget,
   ChordJudgmentResult,
+  DifficultyMode,
   ExpectedPitchedNote,
   MeasureChunk,
   SongChart,
@@ -22,6 +23,7 @@ export interface SheetMusicAdaptiveConfig extends AdaptiveMasteryConfig {
 export interface SheetMusicSessionOptions {
   readonly chart: SongChart
   readonly adaptive?: SheetMusicAdaptiveConfig
+  readonly difficulty?: DifficultyMode
   readonly windows?: TimingWindowsMs
   readonly chordRollMs?: number
   readonly instrumentId?: string
@@ -70,6 +72,7 @@ export interface SheetMusicSnapshot {
   readonly activeParts: readonly string[]
   readonly handLock: HandLock | null
   readonly chunk: MeasureChunk | null
+  readonly difficulty: DifficultyMode
   readonly adaptiveEnabled: boolean
   readonly attemptNumber: number
   readonly attemptStartBeat: number

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  BUILTIN_STUDIO_PACK_ID,
   getLevelById,
   importMusicXml,
+  listDashLevels,
   listLevelPacks,
   listLevels,
   loadLevelProject,
@@ -78,6 +80,33 @@ describe('level registry', () => {
         levels: [{ id: 'x', title: 'X', tags: [], difficulty: 'easy' }],
       }),
     ).toThrow()
+  })
+
+  it('exposes built-in Studio/Dash songs and external Dash-eligible packs via listDashLevels', () => {
+    expect(listLevelPacks().map((pack) => pack.id)).toContain(BUILTIN_STUDIO_PACK_ID)
+    const builtInDash = listDashLevels()
+    expect(builtInDash.map((song) => song.project.id)).toContain('dash-skyline-hop')
+
+    const templateProject = builtInDash[0].project
+    const customProject = {
+      ...templateProject,
+      id: 'external-dash-pack-song',
+      title: 'External Dash Song',
+    }
+    registerLevelPack({
+      id: 'private-pack',
+      title: 'External Dash Pack',
+      levels: [
+        {
+          id: customProject.id,
+          title: customProject.title,
+          tags: ['dash'],
+          difficulty: 'medium',
+          project: customProject,
+        },
+      ],
+    })
+    expect(listDashLevels().map((song) => song.project.id)).toContain('external-dash-pack-song')
   })
 })
 

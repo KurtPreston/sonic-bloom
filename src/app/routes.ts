@@ -1,7 +1,6 @@
 import type { ExperienceMode } from '../game'
-import { getLevelById } from '../levels'
+import { getLevelById, listDashLevels } from '../levels'
 import { TRAVERSAL_SONGS } from '../music-core'
-import { loadAllDashEligibleSongs } from '../song'
 
 export interface AppRoute {
   readonly mode: ExperienceMode
@@ -36,7 +35,7 @@ const DEFAULT_DASH_SONG_ID = 'dash-skyline-hop'
 
 // Resolve the default Dash song ID from currently available eligible songs
 function getDefaultDashSongId(): string {
-  const songs = loadAllDashEligibleSongs()
+  const songs = listDashLevels()
   const preferred = songs.find((song) => song.project.id === DEFAULT_DASH_SONG_ID)
   return preferred?.project.id ?? songs[0]?.project.id ?? DEFAULT_DASH_SONG_ID
 }
@@ -58,7 +57,7 @@ export function parseRoute(pathname: string): AppRoute {
     return { mode: 'traversal', songId }
   } else if (head === 'dash') {
     const requestedSong = segments[1]
-    const eligible = loadAllDashEligibleSongs()
+    const eligible = listDashLevels()
     const matched = requestedSong
       ? eligible.find((song) => song.project.id.toLowerCase() === requestedSong)
       : undefined
@@ -102,7 +101,7 @@ export function formatRouteTitle(route: AppRoute): string {
     const song = TRAVERSAL_SONGS.find((s) => s.id === route.songId)
     return song ? `Sonic Bloom — ${song.title}` : 'Sonic Bloom — Traversal'
   } else if (route.mode === 'dash') {
-    const song = loadAllDashEligibleSongs().find((s) => s.project.id === route.songId)
+    const song = listDashLevels().find((s) => s.project.id === route.songId)
     return song ? `Sonic Bloom — Dash · ${song.project.title}` : 'Sonic Bloom — Dash'
   } else if (route.mode === 'synth') {
     return 'Sonic Bloom — Synth Lab'

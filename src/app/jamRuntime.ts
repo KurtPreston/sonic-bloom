@@ -21,11 +21,11 @@ import {
   WebAudioAvSynthEngine,
   type AvSynthPatch,
 } from '../synth'
+import { listDashLevels } from '../levels'
 import {
   LevelPreview,
   SongPlaybackEngine,
   compileSongToChart,
-  loadAllDashEligibleSongs,
   type DashEligibleSong,
   type SongProject,
 } from '../song'
@@ -68,7 +68,7 @@ export class JamRuntime {
       backing: this.backing,
       customBacking: this.songPlayback,
     })
-    const eligibleDash = loadAllDashEligibleSongs()
+    const eligibleDash = listDashLevels()
     const initialDashSong =
       eligibleDash.find((song) => song.project.id === 'dash-skyline-hop') ?? eligibleDash[0]
     this.dash = new DashSession({
@@ -151,7 +151,7 @@ export class JamRuntime {
 
   // Load an eligible Dash song by ID (falling back to the first available Dash song)
   setDashSongById(songId: string): DashEligibleSong | null {
-    const eligible = loadAllDashEligibleSongs()
+    const eligible = listDashLevels()
     if (eligible.length === 0) {
       return null
     }

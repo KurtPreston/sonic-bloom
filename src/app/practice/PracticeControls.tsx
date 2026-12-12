@@ -1,5 +1,5 @@
 import type { SheetMusicAttemptOutcome, SheetMusicSnapshot } from '../../game/sheetMusic'
-import type { SongSection } from '../../music-core'
+import { DIFFICULTY_MODES, type DifficultyMode, type SongSection } from '../../music-core'
 import { Badge, Button, SegmentedControl, Select, Slider, ToggleButton } from '../../ui'
 import { currentHitStreak, type PracticeSettings } from './practiceController'
 
@@ -109,14 +109,18 @@ export function PracticeControls({
             onSettings({ handLock: value === 'auto' ? null : value })
           }}
         />
-        <ToggleButton
-          active={settings.adaptiveEnabled}
-          onClick={() => {
-            onSettings({ adaptiveEnabled: !settings.adaptiveEnabled })
+        <SegmentedControl
+          ariaLabel="Difficulty mode"
+          value={settings.difficulty}
+          options={DIFFICULTY_MODES.map((mode) => ({
+            value: mode.id,
+            label: mode.label,
+            title: mode.description,
+          }))}
+          onChange={(value: DifficultyMode) => {
+            onSettings({ difficulty: value, adaptiveEnabled: value === 'learn' })
           }}
-        >
-          Adaptive Mastery
-        </ToggleButton>
+        />
         <ToggleButton
           active={settings.metronome}
           onClick={() => {

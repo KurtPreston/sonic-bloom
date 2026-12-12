@@ -10,7 +10,8 @@ import {
 } from '../game'
 import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
-import { loadAllDashEligibleSongs, type DashEligibleSong } from '../song'
+import { listDashLevels } from '../levels'
+import { type DashEligibleSong } from '../song'
 import { SynthStage3D, type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { SegmentedControl, ToggleButton } from '../ui'
@@ -109,7 +110,7 @@ export function JamSandbox() {
     runtime.dash.getSnapshot(),
   )
   const [dashSongs, setDashSongs] = useState<readonly DashEligibleSong[]>(() =>
-    loadAllDashEligibleSongs(),
+    listDashLevels(),
   )
   const [hasFirstHit, setHasFirstHit] = useState(false)
   const [fps, setFps] = useState<number | null>(null)
@@ -259,7 +260,7 @@ export function JamSandbox() {
       if (route.mode === 'traversal' && route.songId) {
         runtime.game.setTraversalSong(route.songId)
       } else if (route.mode === 'dash') {
-        setDashSongs(loadAllDashEligibleSongs())
+        setDashSongs(listDashLevels())
         if (route.songId) {
           runtime.setDashSongById(route.songId)
         }
@@ -310,7 +311,7 @@ export function JamSandbox() {
 
   const handleModeChange = (mode: ExperienceMode) => {
     if (mode === 'dash') {
-      setDashSongs(loadAllDashEligibleSongs())
+      setDashSongs(listDashLevels())
     }
     runtime.game.setMode(mode)
     runtime.syncInputMode(mode)

@@ -8,6 +8,7 @@ import {
   stepTempoScaleDown,
   stepTempoScaleUp,
   type ChordClusterTarget,
+  type DifficultyMode,
   type ExpectedPitchedNote,
   type SongChart,
   type SongSection,
@@ -51,6 +52,7 @@ export class SheetMusicSession {
   private readonly windows: TimingWindowsMs
   private chordRollMs: number
   private adaptive: SheetMusicAdaptiveConfig
+  private difficulty: DifficultyMode = 'learn'
   private adaptiveEnabled = true
   private handLock: HandLock | null = null
   private tempoOverrideBpm: number | null = null
@@ -71,6 +73,7 @@ export class SheetMusicSession {
   constructor({
     chart,
     adaptive,
+    difficulty = 'learn',
     windows = TIMING_WINDOW_PRESETS.generous,
     chordRollMs = DEFAULT_CHORD_ROLL_MS,
     instrumentId,
@@ -80,6 +83,8 @@ export class SheetMusicSession {
     this.instrumentId = instrumentId
     this.windows = windows
     this.chordRollMs = chordRollMs
+    this.difficulty = difficulty
+    this.adaptiveEnabled = difficulty === 'learn'
     this.adaptive = {
       enablePartIsolation: true,
       enablePhraseChunking: true,
@@ -116,9 +121,22 @@ export class SheetMusicSession {
     return true
   }
 
+  getDifficulty(): DifficultyMode {
+    return this.difficulty
+  }
+
+  // Switch between shared learn (adaptive) and hardcore (instant phrase restart on miss) difficulty
+  setDifficulty(difficulty: DifficultyMode): void {
+    this.difficulty = difficulty
+    this.adaptiveEnabled = difficulty === 'learn'
+    this.tempoScale = 1
+    this.enterSection(this.clockBeat)
+  }
+
   // Toggle all adaptive scaffolding (hand ladder, phrase chunks, tempo scaling)
   setAdaptiveEnabled(enabled: boolean): void {
     this.adaptiveEnabled = enabled
+    this.difficulty = enabled ? 'learn' : 'hardcore'
     this.tempoScale = 1
     this.enterSection(this.clockBeat)
   }
@@ -175,7 +193,10 @@ export class SheetMusicSession {
       const attempt = this.attempt
       const localBeat = this.clockBeat - attempt.startBeat
       if (localBeat < attempt.lengthBeats - EPSILON) {
-        this.sweepMisses(localBeat)
+        const missedNow = this.sweepMisses(localBeat)
+        if (missedNow && this.difficulty === 'hardcore') {
+          outcomes.push(this.restartAttemptOnHardcoreMiss())
+        }
         break
       }
       this.sweepMisses(attempt.lengthBeats)
@@ -218,6 +239,7 @@ export class SheetMusicSession {
       activeParts,
       handLock: this.handLock,
       chunk: step.chunk,
+      difficulty: this.difficulty,
       adaptiveEnabled: this.adaptiveEnabled,
       attemptNumber: this.attemptNumber,
       attemptStartBeat: attempt.startBeat,
@@ -327,17 +349,45 @@ export class SheetMusicSession {
     }
   }
 
-  private sweepMisses(localBeat: number): void {
+  private sweepMisses(localBeat: number): boolean {
     if (localBeat < 0) {
-      return
+      return false
     }
     const attempt = this.attempt
+    let missedAny = false
     for (const miss of attempt.judge.collectMisses(localBeat, attempt.bpm)) {
       if (miss.clusterId && miss.loopIteration === 0) {
         attempt.missed.add(miss.clusterId)
         attempt.partial.delete(miss.clusterId)
+        missedAny = true
       }
     }
+    return missedAny
+  }
+
+  // Hardcore difficulty: immediately restart the current phrase from the beginning on any miss
+  private restartAttemptOnHardcoreMiss(): SheetMusicAttemptOutcome {
+    const attempt = this.attempt
+    const step = this.currentStep()
+    const total = attempt.clusters.length
+    const hits = attempt.hit.size
+    const outcome: SheetMusicAttemptOutcome = {
+      passed: false,
+      sectionIndex: step.section.index,
+      stepLabel: step.label,
+      attemptNumber: this.attemptNumber,
+      hits,
+      total,
+      accuracy: total === 0 ? 1 : hits / total,
+      requiredAccuracy: step.section.passThreshold,
+      extraNotes: attempt.extraNotes,
+      effectiveBpm: attempt.bpm,
+      tempoScaleAfter: this.tempoScale,
+      transition: 'retry',
+    }
+    this.attemptNumber += 1
+    this.startAttempt(this.clockBeat)
+    return outcome
   }
 
   private finishAttempt(): SheetMusicAttemptOutcome {

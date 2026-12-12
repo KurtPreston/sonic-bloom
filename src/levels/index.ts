@@ -1,6 +1,7 @@
 export * from './types'
 export * from './registry'
 export * from './builtinPack'
+export * from './studioPack'
 export * from './loadLevel'
 export * from './musicXmlImporter'
 export * from './leftHandVoicing'
