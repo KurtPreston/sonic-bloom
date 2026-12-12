@@ -486,7 +486,6 @@ export class GameSession {
 
     const audioNow = this.clock.now().audioTimeSec
     const currentBeat = this.transport.getRawBeat(audioNow)
-    const horizonBeat = this.transport.getRawBeat(audioNow + LOOKAHEAD_SEC)
     const bpm = this.transport.getBpm()
 
     // Sweep expired expected notes and evaluate Pass/Retry phrase transitions
@@ -499,7 +498,7 @@ export class GameSession {
     }
 
     if (outcome) {
-      this.applyAdaptiveTempo()
+      this.applyAdaptiveTempo(audioNow)
       const finishedRun = this.tracker.getPreviousRun()
       if (this.telemetryListener && finishedRun && this.mode === 'traversal') {
         this.telemetryListener({
@@ -539,18 +538,22 @@ export class GameSession {
       this.backing.playPhraseOutcomeStinger(outcome.status)
     }
 
+    // Re-read BPM and lookahead horizon after any adaptive tempo change on a section boundary
+    const scheduleBpm = this.transport.getBpm()
+    const scheduleHorizonBeat = this.transport.getRawBeat(audioNow + LOOKAHEAD_SEC)
+
     // Schedule upcoming clicks, intensity-layered chords, and Traversal boss call cues
-    this.scheduleUpcomingAudio(currentBeat, horizonBeat, bpm)
+    this.scheduleUpcomingAudio(currentBeat, scheduleHorizonBeat, scheduleBpm)
   }
 
   // Step the transport to the tracker's recommended tempo only on attempt boundaries
-  private applyAdaptiveTempo(): void {
+  private applyAdaptiveTempo(audioNow: number): void {
     if (!this.adaptiveEnabled || this.mode !== 'traversal' || this.customSongActive) {
       return
     }
     const target = this.tracker.getSnapshot().recommendedBpm
     if (Math.abs(target - this.transport.getBpm()) > 0.01) {
-      this.transport.setBpm(target, this.clock.now().audioTimeSec)
+      this.transport.setBpm(target, audioNow)
     }
   }
 
