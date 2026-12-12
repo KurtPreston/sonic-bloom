@@ -114,9 +114,9 @@ export class DashRunner3D {
     this.drumstickGroup.visible = false
     this.bodyRig.add(this.drumstickGroup)
 
-    // Horizontal snare side-swipe motion arc in the XZ plane
-    const swipeArcGeo = new THREE.TorusGeometry(0.62, 0.04, 8, 20, Math.PI * 0.85)
-    swipeArcGeo.rotateX(Math.PI / 2)
+    // Short curved snare side-swipe motion trail tilted slightly toward camera
+    const swipeArcGeo = new THREE.TorusGeometry(0.62, 0.032, 8, 16, Math.PI * 0.34)
+    swipeArcGeo.rotateX(Math.PI / 2 - 0.42)
     this.geometries.push(swipeArcGeo)
     this.swipeArcMesh = new THREE.Mesh(
       swipeArcGeo,
@@ -125,10 +125,11 @@ export class DashRunner3D {
         emissive: snareColor,
         emissiveIntensity: 0.55,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.85,
       }),
     )
-    this.swipeArcMesh.position.set(0.24, 0.44, 0.08)
+    this.swipeArcMesh.position.set(0.22, 0.44, 0.14)
+    this.swipeArcMesh.rotation.z = 0.12
     this.swipeArcMesh.visible = false
     this.bodyRig.add(this.swipeArcMesh)
 
@@ -354,17 +355,20 @@ export class DashRunner3D {
       this.kickArcMesh.visible = false
     }
 
-    // Right-hand horizontal drumstick side-swipe + horizontal slash trail
+    // Right-hand horizontal drumstick side-swipe + short directional slash trail
     if (smashP !== null) {
-      const sweep = Math.sin(Math.min(1, smashP * 1.45) * Math.PI)
+      const t = Math.min(1, smashP * 1.55)
+      const easeOut = 1 - (1 - t) * (1 - t)
+      const stickYaw = -1.15 + easeOut * 2.15
       this.drumstickGroup.visible = true
       this.drumstickGroup.rotation.z = 0.08
-      this.drumstickGroup.rotation.y = -1.15 + sweep * 2.25
+      this.drumstickGroup.rotation.y = stickYaw
 
-      const trailAlpha = Math.sin(smashP * Math.PI)
-      this.swipeArcMesh.visible = trailAlpha > 0.08
-      this.swipeArcMesh.rotation.y = -0.55 + sweep * 0.75
-      this.swipeArcMesh.scale.setScalar(0.85 + trailAlpha * 0.35)
+      const trailP = Math.min(1, smashP * 1.4)
+      const trailPulse = Math.sin(trailP * Math.PI)
+      this.swipeArcMesh.visible = trailP < 1 && trailPulse > 0.08
+      this.swipeArcMesh.rotation.y = stickYaw - Math.PI * 0.34
+      this.swipeArcMesh.scale.setScalar(0.85 + trailPulse * 0.25)
     } else {
       this.drumstickGroup.visible = false
       this.swipeArcMesh.visible = false
