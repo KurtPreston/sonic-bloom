@@ -14,6 +14,22 @@ const PLATFORM_BODY_HEIGHT = 3.4
 const PLATFORM_DECK_HEIGHT = 0.16
 const PLATFORM_GAP_BEATS = 0.38
 
+// Deterministic outward burst trajectories for shattered purple nasty dome shards
+const NASTY_SHARD_TRAJECTORIES = [
+  { vx: 2.3, vy: 1.5, vz: 0.7, rx: 8, ry: 6, rz: 9 },
+  { vx: 1.8, vy: 2.2, vz: -0.6, rx: -7, ry: 9, rz: 5 },
+  { vx: 2.7, vy: 0.5, vz: 0.9, rx: 6, ry: -8, rz: -7 },
+  { vx: 1.2, vy: 1.9, vz: 0.4, rx: -9, ry: -6, rz: 8 },
+  { vx: 2.1, vy: -0.3, vz: -0.8, rx: 7, ry: 7, rz: -9 },
+  { vx: 0.9, vy: 1.1, vz: -0.5, rx: -6, ry: 8, rz: 6 },
+] as const
+
+interface ShatterableNastyPoolItem {
+  readonly group: THREE.Group
+  readonly intact: THREE.Mesh
+  readonly shards: readonly THREE.Mesh[]
+}
+
 // Pooled 3D Dash course: runway platforms, spike-bearing terrain, springboard outlines, and drum threats
 export class DashWorld3D {
   private readonly group = new THREE.Group()
@@ -33,6 +49,7 @@ export class DashWorld3D {
   private readonly outlineEdgesGeo: THREE.EdgesGeometry
   private readonly wallGeo: THREE.BoxGeometry
   private readonly nastyGeo: THREE.DodecahedronGeometry
+  private readonly nastyShardGeo: THREE.TetrahedronGeometry
   private readonly fallingGeo: THREE.OctahedronGeometry
 
   private readonly launchPlatform: THREE.Group
@@ -42,7 +59,7 @@ export class DashWorld3D {
   private readonly outlineBoxes: THREE.LineSegments[] = []
   private readonly springGroups: THREE.Group[] = []
   private readonly wallMeshes: THREE.Mesh[] = []
-  private readonly nastyMeshes: THREE.Mesh[] = []
+  private readonly nastyItems: ShatterableNastyPoolItem[] = []
   private readonly fallingMeshes: THREE.Mesh[] = []
 
   constructor(parent: THREE.Object3D, materials: CelMaterialCache) {
@@ -63,6 +80,7 @@ export class DashWorld3D {
     this.outlineEdgesGeo = this.trackGeo(new THREE.EdgesGeometry(boxForEdges))
     this.wallGeo = this.trackGeo(new THREE.BoxGeometry(0.32, 1.05, 0.72))
     this.nastyGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.34, 0))
+    this.nastyShardGeo = this.trackGeo(new THREE.TetrahedronGeometry(0.16, 0))
     this.fallingGeo = this.trackGeo(new THREE.OctahedronGeometry(0.28, 0))
 
     // Solid launch & landing platforms so the Runner Wamdag stands on real ground before/after springboards
@@ -470,29 +488,74 @@ export class DashWorld3D {
           })
         }
       } else if (enc.kind === 'nasty') {
-        let nasty = this.nastyMeshes[usedNasties]
-        if (!nasty) {
-          nasty = createCelMesh({
+        let item = this.nastyItems[usedNasties]
+        if (!item) {
+          const group = new THREE.Group()
+          const domeMat = this.materials.getToon({
+            color: '#c084fc',
+            emissive: '#7e22ce',
+            emissiveIntensity: 0.28,
+          })
+          const shardMat = this.materials.getToon({
+            color: '#e879f9',
+            emissive: '#9333ea',
+            emissiveIntensity: 0.35,
+          })
+          const intact = createCelMesh({
             geometry: this.nastyGeo,
-            material: this.materials.getToon({
-              color: '#c084fc',
-              emissive: '#7e22ce',
-              emissiveIntensity: 0.28,
-            }),
+            material: domeMat,
             outlineMaterial: this.outlineMat,
           })
-          this.nastyMeshes.push(nasty)
-          this.group.add(nasty)
+          group.add(intact)
+
+          const shards: THREE.Mesh[] = []
+          for (let i = 0; i < NASTY_SHARD_TRAJECTORIES.length; i += 1) {
+            const shard = createCelMesh({
+              geometry: this.nastyShardGeo,
+              material: i % 2 === 0 ? domeMat : shardMat,
+              outlineMaterial: this.outlineMat,
+              outlineScale: 1.06,
+            })
+            shard.visible = false
+            group.add(shard)
+            shards.push(shard)
+          }
+          item = { group, intact, shards }
+          this.nastyItems.push(item)
+          this.group.add(group)
         }
+
         const bob = Math.sin(session.clockSec * 6 + enc.beat) * 0.08
-        nasty.position.set(x + blast * 1.1, enc.y + 0.45 + bob + blast * 0.7, 0)
-        nasty.rotation.y = session.clockSec * 2.4
-        nasty.scale.set(
-          Math.max(0.01, 1 + blast * 0.4),
-          Math.max(0.01, 1 - blast * 0.85),
-          Math.max(0.01, 1 - blast * 0.4),
-        )
-        nasty.visible = !cleared || blast < 0.95
+        item.group.position.set(x, enc.y + 0.45 + bob, 0)
+
+        if (!cleared) {
+          item.group.visible = true
+          item.intact.visible = true
+          item.intact.rotation.y = session.clockSec * 2.4
+          for (const shard of item.shards) {
+            shard.visible = false
+          }
+        } else {
+          const t = enc.clearedAgeSec
+          const alive = t < 0.55
+          item.group.visible = alive
+          item.intact.visible = false
+          if (alive) {
+            const shrink = Math.max(0.01, 1 - t / 0.55)
+            for (let i = 0; i < item.shards.length; i += 1) {
+              const shard = item.shards[i]
+              const traj = NASTY_SHARD_TRAJECTORIES[i]
+              shard.visible = true
+              shard.position.set(
+                traj.vx * t,
+                traj.vy * t - 3.8 * t * t,
+                traj.vz * t,
+              )
+              shard.rotation.set(traj.rx * t, traj.ry * t, traj.rz * t)
+              shard.scale.setScalar(shrink)
+            }
+          }
+        }
         usedNasties += 1
 
         if (enc.status === 'upcoming') {
@@ -561,8 +624,8 @@ export class DashWorld3D {
     for (let i = usedWalls; i < this.wallMeshes.length; i += 1) {
       this.wallMeshes[i].visible = false
     }
-    for (let i = usedNasties; i < this.nastyMeshes.length; i += 1) {
-      this.nastyMeshes[i].visible = false
+    for (let i = usedNasties; i < this.nastyItems.length; i += 1) {
+      this.nastyItems[i].group.visible = false
     }
     for (let i = usedFalling; i < this.fallingMeshes.length; i += 1) {
       this.fallingMeshes[i].visible = false

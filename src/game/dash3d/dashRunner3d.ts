@@ -47,6 +47,7 @@ export class DashRunner3D {
   private readonly wamdag = new Wamdag3D()
 
   private readonly kickArcMesh: THREE.Mesh
+  private readonly swipeArcMesh: THREE.Mesh
   private readonly drumstickGroup = new THREE.Group()
   private readonly hardHatGroup = new THREE.Group()
   private readonly slamBurstGroup = new THREE.Group()
@@ -109,9 +110,27 @@ export class DashRunner3D {
     tip.position.set(0.74, 0, 0)
 
     this.drumstickGroup.add(shaft, tip)
-    this.drumstickGroup.position.set(0.18, 0.42, 0.22)
+    this.drumstickGroup.position.set(0.14, 0.44, 0.24)
     this.drumstickGroup.visible = false
     this.bodyRig.add(this.drumstickGroup)
+
+    // Horizontal snare side-swipe motion arc in the XZ plane
+    const swipeArcGeo = new THREE.TorusGeometry(0.62, 0.04, 8, 20, Math.PI * 0.85)
+    swipeArcGeo.rotateX(Math.PI / 2)
+    this.geometries.push(swipeArcGeo)
+    this.swipeArcMesh = new THREE.Mesh(
+      swipeArcGeo,
+      materials.getToon({
+        color: snareColor,
+        emissive: snareColor,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.82,
+      }),
+    )
+    this.swipeArcMesh.position.set(0.24, 0.44, 0.08)
+    this.swipeArcMesh.visible = false
+    this.bodyRig.add(this.swipeArcMesh)
 
     // 3D yellow construction hard hat (dome + brim + top ridge) for blocking falling nuisances
     const hatColor = '#facc15'
@@ -314,14 +333,15 @@ export class DashRunner3D {
     this.bodyRig.rotation.z = tiltZ
     this.bodyRig.scale.set(scaleX, scaleY, 1)
 
-    // Update Wamdag rig
+    // Update Wamdag rig (snare triggers a right-hand horizontal side-swipe)
     this.wamdag.update({
       stride,
       jumpProgress: springP,
-      punchProgress: smashP,
+      punchProgress: null,
       umbrellaActive: false,
       wince: flub !== null,
       kickProgress: kickP,
+      swipeProgress: smashP,
     })
 
     // Kick impact arc
@@ -334,13 +354,20 @@ export class DashRunner3D {
       this.kickArcMesh.visible = false
     }
 
-    // Drumstick smash swing
+    // Right-hand horizontal drumstick side-swipe + horizontal slash trail
     if (smashP !== null) {
+      const sweep = Math.sin(Math.min(1, smashP * 1.45) * Math.PI)
       this.drumstickGroup.visible = true
-      const swing = Math.sin(smashP * Math.PI)
-      this.drumstickGroup.rotation.z = 0.9 - swing * 1.45
+      this.drumstickGroup.rotation.z = 0.08
+      this.drumstickGroup.rotation.y = -1.15 + sweep * 2.25
+
+      const trailAlpha = Math.sin(smashP * Math.PI)
+      this.swipeArcMesh.visible = trailAlpha > 0.08
+      this.swipeArcMesh.rotation.y = -0.55 + sweep * 0.75
+      this.swipeArcMesh.scale.setScalar(0.85 + trailAlpha * 0.35)
     } else {
       this.drumstickGroup.visible = false
+      this.swipeArcMesh.visible = false
     }
 
     // 3D Hard Hat pop onto head on hi-hat
