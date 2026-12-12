@@ -9,6 +9,7 @@ import {
   createInitialPerformanceStats,
   type AudioClock,
   type ConsequencePolicyId,
+  type DifficultyMode,
   type AdaptiveMasteryConfig,
   type DrumVoice,
   type MeasureChunk,
@@ -81,6 +82,7 @@ export interface GameSessionSnapshot {
   readonly recommendedBpm: number
   readonly chunk: MeasureChunk | null
   readonly adaptiveEnabled: boolean
+  readonly difficulty: DifficultyMode
   readonly timingPreset: TimingPresetId
   readonly policy: ConsequencePolicyId
   readonly running: boolean
@@ -117,6 +119,7 @@ export class GameSession {
   private song: SongChart = TRAVERSAL_SONGS[0]
   private customSongActive = false
   private adaptiveEnabled: boolean
+  private difficulty: DifficultyMode = 'learn'
   private timingPreset: TimingPresetId = 'generous'
   private policy: ConsequencePolicyId = 'energy'
   private showSpatialCues = true
@@ -180,6 +183,16 @@ export class GameSession {
     if (!enabled && this.mode === 'traversal' && !this.customSongActive) {
       this.transport.setBpm(this.song.defaultBpm, this.clock.now().audioTimeSec)
     }
+  }
+
+  getDifficulty(): DifficultyMode {
+    return this.difficulty
+  }
+
+  // Switch between shared learn (adaptive) and hardcore (instant phrase restart on flub) difficulty
+  setDifficulty(difficulty: DifficultyMode): void {
+    this.difficulty = difficulty
+    this.setAdaptiveMastery(difficulty === 'learn')
   }
 
   getMode(): ExperienceMode {
@@ -343,6 +356,7 @@ export class GameSession {
   jumpToSection(sectionIndex: number): void {
     this.transport.stop()
     this.backing.stopAll()
+    this.customBacking?.stopAll()
     this.resetRunState()
     this.tracker.jumpToSection(sectionIndex)
     const audioNow = this.clock.now().audioTimeSec
@@ -385,6 +399,7 @@ export class GameSession {
       recommendedBpm: progress.recommendedBpm,
       chunk: progress.isolation?.chunk ?? null,
       adaptiveEnabled: this.adaptiveEnabled,
+      difficulty: this.difficulty,
       timingPreset: this.timingPreset,
       policy: this.policy,
       running: this.transport.isRunning(),
@@ -595,6 +610,12 @@ export class GameSession {
       this.hero.onJudged({ voice: result.voice, hit: result.grade !== 'miss' })
       if (result.grade === 'miss') {
         this.missedNoteKeys.add(key)
+        if (this.difficulty === 'hardcore' && this.mode === 'traversal') {
+          const sectionIndex = this.tracker.getActiveRun().sectionIndex
+          this.backing.playPhraseOutcomeStinger('retrying')
+          this.jumpToSection(sectionIndex)
+          return
+        }
       } else {
         this.hitNoteKeys.add(key)
         if (result.voice === 'snare') {
