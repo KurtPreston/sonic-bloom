@@ -257,6 +257,47 @@ describe('GameSession adaptive tempo', () => {
     expect(snap.bpm).toBeLessThan(baseBpm)
   })
 
+  it('schedules the slowed section chord and arpeggio at the new BPM in sync with metronome clicks', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing } = createSpyBacking()
+    const scheduleChord = backing.scheduleChord as ReturnType<typeof vi.fn>
+    const scheduleClick = backing.scheduleClick as ReturnType<typeof vi.fn>
+    const session = new GameSession({ clock, backing })
+    session.setMode('traversal')
+    session.setTraversalSong('horizon-bloom')
+    session.start()
+
+    const baseBpm = session.getSnapshot().bpm
+    let t = 0.05 + (4 * 60) / baseBpm
+
+    // Fail 3 attempts so adaptive tempo steps down on the 3rd boundary
+    for (let i = 0; i < 3; i += 1) {
+      const beatSec = 60 / session.getSnapshot().bpm
+      t += 4.05 * beatSec
+      setTime(t)
+      session.step(0.016)
+      t -= 0.05 * beatSec
+    }
+
+    const slowedBpm = session.getSnapshot().bpm
+    expect(slowedBpm).toBeLessThan(baseBpm)
+
+    // The chord scheduled on the boundary frame must use the new slowed BPM and duration
+    const chordCall = scheduleChord.mock.calls.at(-1)?.[0]
+    expect(chordCall).toBeDefined()
+    expect(chordCall.bpm).toBeCloseTo(slowedBpm, 5)
+    expect(chordCall.durationSec).toBeCloseTo((chordCall.chord.durationBeats * 60) / slowedBpm, 5)
+
+    // Advance one beat at the slowed tempo and verify the metronome click lands on the arpeggio grid
+    const slowedBeatSec = 60 / slowedBpm
+    scheduleClick.mockClear()
+    setTime(t + 1.0 * slowedBeatSec)
+    session.step(0.016)
+    const nextClick = scheduleClick.mock.calls.at(-1)?.[0]
+    expect(nextClick).toBeDefined()
+    expect(nextClick.timeSec).toBeCloseTo(chordCall.startTimeSec + slowedBeatSec, 5)
+  })
+
   it('does not change tempo when adaptive mastery is disabled', () => {
     const { clock, setTime } = createFakeClock()
     const { backing } = createSpyBacking()

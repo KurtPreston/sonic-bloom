@@ -91,7 +91,8 @@ export class WebAudioBackingEngine {
 
     const start = Math.max(context.currentTime, startTimeSec)
     const dur = Math.max(0.2, durationSec)
-    const end = start + dur
+    const gridEnd = startTimeSec + dur
+    const end = Math.max(start + 0.2, gridEnd)
 
     // Scale filter brightness and pad richness with crescendo intensity (0..3)
     const cutoffByTier = [680, 1050, 1550, 2250] as const
@@ -150,7 +151,7 @@ export class WebAudioBackingEngine {
     }
 
     // Every tier gets an arpeggio so the beat is audible under long held chords
-    this.schedulePulse({ chord, gridStartSec: startTimeSec, end, intensity, bpm })
+    this.schedulePulse({ chord, gridStartSec: startTimeSec, end: gridEnd, intensity, bpm })
   }
 
   // Plucked chord-tone arpeggio on the beat grid: soft quarters at tiers 0-1, eighths at 2+
