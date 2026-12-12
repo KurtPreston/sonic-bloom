@@ -4,12 +4,17 @@ import type { DashSession } from '../dash'
 import { CelMaterialCache, createCelMesh } from '../traversal3d/celMaterial'
 import { STORYBOOK_INK } from '../traversal3d/inkCelMaterial'
 import { SpriteLabelPool } from '../traversal3d/spriteLabels'
-import { dashBeatToWorldX } from './dashBuilder3d'
+import { dashBeatToWorldX, DASH_WORLD_UNITS_PER_BEAT } from './dashBuilder3d'
 
 const VISIBLE_BEATS_BACK = 3.5
 const VISIBLE_BEATS_AHEAD = 8.5
+const SPIKE_HEIGHT = 0.5
+const HAZARD_BLOCK_HEIGHT = 3.6
+const PLATFORM_BODY_HEIGHT = 3.4
+const PLATFORM_DECK_HEIGHT = 0.16
+const PLATFORM_GAP_BEATS = 0.38
 
-// Pooled 3D Dash course: spike corridor, dashed springboard outlines, placed springboards, and drum threats
+// Pooled 3D Dash course: runway platforms, spike-bearing terrain, springboard outlines, and drum threats
 export class DashWorld3D {
   private readonly group = new THREE.Group()
   private readonly materials: CelMaterialCache
@@ -19,6 +24,10 @@ export class DashWorld3D {
   private readonly ownedMaterials: THREE.Material[] = []
 
   private readonly spikeGeo: THREE.ConeGeometry
+  private readonly hazardBlockGeo: THREE.BoxGeometry
+  private readonly hazardTrimGeo: THREE.BoxGeometry
+  private readonly platformBodyGeo: THREE.BoxGeometry
+  private readonly platformDeckGeo: THREE.BoxGeometry
   private readonly springPadGeo: THREE.BoxGeometry
   private readonly springCoilGeo: THREE.CylinderGeometry
   private readonly outlineEdgesGeo: THREE.EdgesGeometry
@@ -26,8 +35,10 @@ export class DashWorld3D {
   private readonly nastyGeo: THREE.DodecahedronGeometry
   private readonly fallingGeo: THREE.OctahedronGeometry
 
-  private readonly floorSpikes: THREE.Mesh[] = []
-  private readonly ceilingSpikes: THREE.Mesh[] = []
+  private readonly launchPlatform: THREE.Group
+  private readonly landingPlatform: THREE.Group
+  private readonly floorHazardGroups: THREE.Group[] = []
+  private readonly ceilingHazardGroups: THREE.Group[] = []
   private readonly outlineBoxes: THREE.LineSegments[] = []
   private readonly springGroups: THREE.Group[] = []
   private readonly wallMeshes: THREE.Mesh[] = []
@@ -41,7 +52,11 @@ export class DashWorld3D {
     this.outlineMat = materials.getOutline(STORYBOOK_INK)
 
     // Shared cel geometries
-    this.spikeGeo = this.trackGeo(new THREE.ConeGeometry(0.22, 0.5, 4))
+    this.spikeGeo = this.trackGeo(new THREE.ConeGeometry(0.2, SPIKE_HEIGHT, 4))
+    this.hazardBlockGeo = this.trackGeo(new THREE.BoxGeometry(1, HAZARD_BLOCK_HEIGHT, 0.96))
+    this.hazardTrimGeo = this.trackGeo(new THREE.BoxGeometry(1, 0.1, 1.02))
+    this.platformBodyGeo = this.trackGeo(new THREE.BoxGeometry(1, PLATFORM_BODY_HEIGHT, 1.04))
+    this.platformDeckGeo = this.trackGeo(new THREE.BoxGeometry(1, PLATFORM_DECK_HEIGHT, 1.12))
     this.springPadGeo = this.trackGeo(new THREE.BoxGeometry(0.95, 0.16, 0.65))
     this.springCoilGeo = this.trackGeo(new THREE.CylinderGeometry(0.14, 0.2, 0.24, 10))
     const boxForEdges = this.trackGeo(new THREE.BoxGeometry(0.98, 0.2, 0.68))
@@ -50,6 +65,11 @@ export class DashWorld3D {
     this.nastyGeo = this.trackGeo(new THREE.DodecahedronGeometry(0.34, 0))
     this.fallingGeo = this.trackGeo(new THREE.OctahedronGeometry(0.28, 0))
 
+    // Solid launch & landing platforms so the Runner Wamdag stands on real ground before/after springboards
+    this.launchPlatform = this.createRunwayPlatform('dash-launch-platform')
+    this.landingPlatform = this.createRunwayPlatform('dash-landing-platform')
+    this.group.add(this.launchPlatform, this.landingPlatform)
+
     // Subtle dark backdrop runway plane far below for depth
     const pitGeo = this.trackGeo(new THREE.PlaneGeometry(40, 12))
     pitGeo.rotateX(-Math.PI / 2)
@@ -57,8 +77,93 @@ export class DashWorld3D {
       pitGeo,
       materials.getToon({ color: '#0b1120' }),
     )
-    pitMesh.position.set(2, -0.55, 0)
+    pitMesh.position.set(2, -1.8, 0)
     this.group.add(pitMesh)
+  }
+
+  // Create a unit-width cel-shaded platform whose top surface lies at local y = 0
+  private createRunwayPlatform(name: string): THREE.Group {
+    const group = new THREE.Group()
+    group.name = name
+
+    const deck = createCelMesh({
+      geometry: this.platformDeckGeo,
+      material: this.materials.getToon({
+        color: '#2dd4bf',
+        emissive: '#0f766e',
+        emissiveIntensity: 0.2,
+      }),
+      outlineMaterial: this.outlineMat,
+      outlineScale: 1.02,
+    })
+    deck.position.y = -PLATFORM_DECK_HEIGHT * 0.5
+
+    const body = createCelMesh({
+      geometry: this.platformBodyGeo,
+      material: this.materials.getToon({ color: '#1e293b' }),
+      outlineMaterial: this.outlineMat,
+      outlineScale: 1.01,
+    })
+    body.position.y = -PLATFORM_DECK_HEIGHT - PLATFORM_BODY_HEIGHT * 0.5
+
+    group.add(deck, body)
+    return group
+  }
+
+  // Create a spike-bearing terrain block (floor points +Y, ceiling points -Y) anchored at local y = 0
+  private createHazardBlockGroup(isCeiling: boolean): THREE.Group {
+    const group = new THREE.Group()
+    const dir = isCeiling ? -1 : 1
+
+    const blockMat = this.materials.getToon({ color: '#1f1b2e' })
+    const trimMat = this.materials.getToon({ color: '#4c1d3d' })
+    const spikeMat = this.materials.getToon({
+      color: '#ef4444',
+      emissive: '#991b1b',
+      emissiveIntensity: 0.28,
+    })
+
+    // Solid terrain mass behind the spike surface
+    const block = createCelMesh({
+      geometry: this.hazardBlockGeo,
+      material: blockMat,
+      outlineMaterial: this.outlineMat,
+      outlineScale: 1.01,
+    })
+    block.position.y = -dir * (HAZARD_BLOCK_HEIGHT * 0.5)
+
+    // Crisp rim plate where spikes are bolted onto the block
+    const trim = createCelMesh({
+      geometry: this.hazardTrimGeo,
+      material: trimMat,
+      outlineMaterial: this.outlineMat,
+      outlineScale: 1.02,
+    })
+    trim.position.y = -dir * 0.05
+
+    // Two spikes affixed flush to the terrain surface (local y = 0)
+    const spikeLeft = createCelMesh({
+      geometry: this.spikeGeo,
+      material: spikeMat,
+      outlineMaterial: this.outlineMat,
+    })
+    spikeLeft.position.set(-0.24, dir * (SPIKE_HEIGHT * 0.5), 0)
+    if (isCeiling) {
+      spikeLeft.rotation.z = Math.PI
+    }
+
+    const spikeRight = createCelMesh({
+      geometry: this.spikeGeo,
+      material: spikeMat,
+      outlineMaterial: this.outlineMat,
+    })
+    spikeRight.position.set(0.24, dir * (SPIKE_HEIGHT * 0.5), 0)
+    if (isCeiling) {
+      spikeRight.rotation.z = Math.PI
+    }
+
+    group.add(block, trim, spikeLeft, spikeRight)
+    return group
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(geo: T): T {
@@ -81,20 +186,63 @@ export class DashWorld3D {
     readonly localBeat: number
     readonly labels: SpriteLabelPool
   }): void {
+    this.updatePlatforms(session, localBeat)
     this.updateHazards(session, localBeat)
     this.updateOutlines(session, localBeat, labels)
     this.updateSpringboards(session, localBeat)
     this.updateEncounters(session, localBeat, labels)
   }
 
+  // Position launch and landing platforms flush beneath the Runner's feet before/after the springboard run
+  private updatePlatforms(session: DashSession, localBeat: number): void {
+    const outlines = session.getOutlines()
+    const section = session.getSection()
+
+    if (outlines.length === 0) {
+      const startBeat = -5.5
+      const endBeat = section.totalBeats + 5.5
+      const width = Math.max(1, (endBeat - startBeat) * DASH_WORLD_UNITS_PER_BEAT)
+      const midBeat = (startBeat + endBeat) * 0.5
+      this.launchPlatform.position.set(dashBeatToWorldX(midBeat, localBeat), 1.35, 0)
+      this.launchPlatform.scale.set(width, 1, 1)
+      this.launchPlatform.visible = true
+      this.landingPlatform.visible = false
+      return
+    }
+
+    const first = outlines[0]
+    const last = outlines[outlines.length - 1]
+
+    // Launch runway extends from off-screen left up to just before the first springboard
+    const launchStart = Math.min(-5.5, first.beat - 6)
+    const launchEnd = first.beat - PLATFORM_GAP_BEATS
+    const launchWidth = Math.max(0.5, (launchEnd - launchStart) * DASH_WORLD_UNITS_PER_BEAT)
+    const launchMid = (launchStart + launchEnd) * 0.5
+    this.launchPlatform.position.set(dashBeatToWorldX(launchMid, localBeat), first.y, 0)
+    this.launchPlatform.scale.set(launchWidth, 1, 1)
+    this.launchPlatform.visible =
+      launchEnd >= localBeat - VISIBLE_BEATS_BACK &&
+      launchStart <= localBeat + VISIBLE_BEATS_AHEAD
+
+    // Landing runway starts right after the final springboard and extends past the phrase finish
+    const landStart = last.beat + PLATFORM_GAP_BEATS
+    const landEnd = Math.max(section.totalBeats + 5.5, last.beat + 6)
+    const landWidth = Math.max(0.5, (landEnd - landStart) * DASH_WORLD_UNITS_PER_BEAT)
+    const landMid = (landStart + landEnd) * 0.5
+    this.landingPlatform.position.set(dashBeatToWorldX(landMid, localBeat), last.y, 0)
+    this.landingPlatform.scale.set(landWidth, 1, 1)
+    this.landingPlatform.visible =
+      landEnd >= localBeat - VISIBLE_BEATS_BACK &&
+      landStart <= localBeat + VISIBLE_BEATS_AHEAD
+  }
+
   private updateHazards(session: DashSession, localBeat: number): void {
     let usedFloor = 0
     let usedCeil = 0
-    const spikeMat = this.materials.getToon({
-      color: '#ef4444',
-      emissive: '#991b1b',
-      emissiveIntensity: 0.28,
-    })
+    const outlines = session.getOutlines()
+    const firstBeat = outlines.length > 0 ? outlines[0].beat - PLATFORM_GAP_BEATS : Infinity
+    const lastBeat =
+      outlines.length > 0 ? outlines[outlines.length - 1].beat + PLATFORM_GAP_BEATS : -Infinity
 
     for (const seg of session.getHazards()) {
       const midBeat = (seg.startBeat + seg.endBeat) * 0.5
@@ -102,44 +250,45 @@ export class DashWorld3D {
         continue
       }
       const x = dashBeatToWorldX(midBeat, localBeat)
+      const segWidth = Math.max(
+        0.4,
+        (seg.endBeat - seg.startBeat) * DASH_WORLD_UNITS_PER_BEAT + 0.04,
+      )
 
-      // Floor spike
-      let fSpike = this.floorSpikes[usedFloor]
-      if (!fSpike) {
-        fSpike = createCelMesh({
-          geometry: this.spikeGeo,
-          material: spikeMat,
-          outlineMaterial: this.outlineMat,
-        })
-        this.floorSpikes.push(fSpike)
-        this.group.add(fSpike)
+      // Floor spike-bearing terrain (omitted where solid launch/landing platforms stand)
+      if (midBeat >= firstBeat && midBeat <= lastBeat) {
+        let fGroup = this.floorHazardGroups[usedFloor]
+        if (!fGroup) {
+          fGroup = this.createHazardBlockGroup(false)
+          this.floorHazardGroups.push(fGroup)
+          this.group.add(fGroup)
+        }
+        // Top of terrain block sits below seg.floorY by SPIKE_HEIGHT so spike tips reach seg.floorY
+        fGroup.position.set(x, seg.floorY - SPIKE_HEIGHT, 0)
+        fGroup.scale.set(segWidth, 1, 1)
+        fGroup.visible = true
+        usedFloor += 1
       }
-      fSpike.position.set(x, seg.floorY - 0.28, 0)
-      fSpike.visible = true
-      usedFloor += 1
 
-      // Ceiling spike (inverted)
-      let cSpike = this.ceilingSpikes[usedCeil]
-      if (!cSpike) {
-        cSpike = createCelMesh({
-          geometry: this.spikeGeo,
-          material: spikeMat,
-          outlineMaterial: this.outlineMat,
-        })
-        cSpike.rotation.z = Math.PI
-        this.ceilingSpikes.push(cSpike)
-        this.group.add(cSpike)
+      // Ceiling spike-bearing overhang (always present above the corridor)
+      let cGroup = this.ceilingHazardGroups[usedCeil]
+      if (!cGroup) {
+        cGroup = this.createHazardBlockGroup(true)
+        this.ceilingHazardGroups.push(cGroup)
+        this.group.add(cGroup)
       }
-      cSpike.position.set(x, seg.ceilingY + 0.35, 0)
-      cSpike.visible = true
+      // Bottom of ceiling block sits above seg.ceilingY by SPIKE_HEIGHT so spike tips point down to seg.ceilingY
+      cGroup.position.set(x, seg.ceilingY + SPIKE_HEIGHT, 0)
+      cGroup.scale.set(segWidth, 1, 1)
+      cGroup.visible = true
       usedCeil += 1
     }
 
-    for (let i = usedFloor; i < this.floorSpikes.length; i += 1) {
-      this.floorSpikes[i].visible = false
+    for (let i = usedFloor; i < this.floorHazardGroups.length; i += 1) {
+      this.floorHazardGroups[i].visible = false
     }
-    for (let i = usedCeil; i < this.ceilingSpikes.length; i += 1) {
-      this.ceilingSpikes[i].visible = false
+    for (let i = usedCeil; i < this.ceilingHazardGroups.length; i += 1) {
+      this.ceilingHazardGroups[i].visible = false
     }
   }
 
