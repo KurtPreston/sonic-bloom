@@ -1,7 +1,10 @@
 import {
   BeatTransport,
   TIMING_WINDOW_PRESETS,
+  computeEffectiveBpm,
   msToBeats,
+  stepTempoScaleDown,
+  stepTempoScaleUp,
   type AudioClock,
   type DifficultyMode,
   type DrumVoice,
@@ -9,11 +12,21 @@ import {
   type TimingPresetId,
 } from '../../music-core'
 import type { DashEligibleSong, DashSectionSlice } from '../../song'
+import {
+  DASH_MIN_Y,
+  actionForEncounter,
+  buildDashSectionGeometry,
+  computeDashPitchRange,
+  dashEncounterForVoice,
+  flubForEncounter,
+  midiNoteToLabel,
+  pitchToDashY,
+  sampleDashRunnerY,
+} from './dashGeometry'
 import type {
   DashAudioCallbacks,
   DashBuilderPose,
   DashDrumEncounter,
-  DashDrumEncounterKind,
   DashFlubKind,
   DashHazardSegment,
   DashOutlineTarget,
@@ -26,97 +39,22 @@ import type {
   SpringboardStatus,
 } from './dashTypes'
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
+export {
+  DASH_CEILING_MARGIN,
+  DASH_FLOOR_MARGIN,
+  DASH_MAX_Y,
+  DASH_MIN_Y,
+  computeDashPitchRange,
+  dashEncounterForVoice,
+  midiNoteToLabel,
+  pitchToDashY,
+  sampleDashRunnerY,
+} from './dashGeometry'
 
-// Vertical world bounds (in Three.js Y units) for melody pitch mapping
-export const DASH_MIN_Y = 0.85
-export const DASH_MAX_Y = 3.35
-export const DASH_CEILING_MARGIN = 1.35
-export const DASH_FLOOR_MARGIN = 0.75
-
-const LEARN_TEMPO_STEPS = [1, 0.85, 0.75] as const
 const COUNT_IN_BEATS = 4
 const HARDCORE_RETRY_COUNT_IN_BEATS = 2
 const PLACE_ANIM_DURATION_SEC = 0.32
 const FLUB_ANIM_DURATION_SEC = 0.65
-
-// Format MIDI pitch (e.g. 60 -> "C4") for dashed springboard outline labels
-export function midiNoteToLabel(midiNote: number): string {
-  const clamped = Math.max(0, Math.min(127, Math.round(midiNote)))
-  const name = NOTE_NAMES[clamped % 12]
-  const octave = Math.floor(clamped / 12) - 1
-  return `${name}${octave}`
-}
-
-// Compute a comfortable [minMidi, maxMidi] range across a song's melody notes
-export function computeDashPitchRange(
-  melodyNotes: readonly { readonly midiNote: number }[],
-): { readonly minMidi: number; readonly maxMidi: number } {
-  if (melodyNotes.length === 0) {
-    return { minMidi: 60, maxMidi: 72 }
-  }
-  let minMidi = Infinity
-  let maxMidi = -Infinity
-  for (const note of melodyNotes) {
-    if (note.midiNote < minMidi) {
-      minMidi = note.midiNote
-    }
-    if (note.midiNote > maxMidi) {
-      maxMidi = note.midiNote
-    }
-  }
-  if (maxMidi - minMidi < 7) {
-    const mid = (minMidi + maxMidi) / 2
-    minMidi = Math.floor(mid - 3.5)
-    maxMidi = Math.ceil(mid + 3.5)
-  }
-  return { minMidi, maxMidi }
-}
-
-// Map a MIDI pitch linearly into Dash world elevation Y
-export function pitchToDashY({
-  midiNote,
-  minMidi,
-  maxMidi,
-}: {
-  readonly midiNote: number
-  readonly minMidi: number
-  readonly maxMidi: number
-}): number {
-  const span = Math.max(1, maxMidi - minMidi)
-  const norm = (midiNote - minMidi) / span
-  return DASH_MIN_Y + norm * (DASH_MAX_Y - DASH_MIN_Y)
-}
-
-// Map a Dash drum voice to its obstacle encounter kind (kick=wall, snare=nasty, hat=falling)
-export function dashEncounterForVoice(voice: DrumVoice): DashDrumEncounterKind | null {
-  if (voice === 'kick') {
-    return 'wall'
-  } else if (voice === 'snare') {
-    return 'nasty'
-  } else if (voice === 'hihat-closed' || voice === 'hihat-open') {
-    return 'falling'
-  }
-  return null
-}
-
-function actionForEncounter(kind: DashDrumEncounterKind): DashRunnerActionKind {
-  if (kind === 'wall') {
-    return 'kick'
-  } else if (kind === 'nasty') {
-    return 'smash'
-  }
-  return 'hardhat'
-}
-
-function flubForEncounter(kind: DashDrumEncounterKind): DashFlubKind {
-  if (kind === 'wall') {
-    return 'wall-bonk'
-  } else if (kind === 'nasty') {
-    return 'nasty-bonk'
-  }
-  return 'head-bonk'
-}
 
 function createInitialStats(): DashStats {
   return {
@@ -128,40 +66,6 @@ function createInitialStats(): DashStats {
     bestStreak: 0,
     attempts: 1,
   }
-}
-
-// Sample the beat-locked Runner elevation Y along parabolic springboard arcs between outlines
-export function sampleDashRunnerY({
-  localBeat,
-  outlines,
-}: {
-  readonly localBeat: number
-  readonly outlines: readonly DashOutlineTarget[]
-}): number {
-  if (outlines.length === 0) {
-    return DASH_MIN_Y + 0.5
-  }
-  const first = outlines[0]
-  if (localBeat <= first.beat) {
-    return first.y
-  }
-  const last = outlines[outlines.length - 1]
-  if (localBeat >= last.beat) {
-    return last.y
-  }
-
-  for (let i = 0; i < outlines.length - 1; i += 1) {
-    const a = outlines[i]
-    const b = outlines[i + 1]
-    if (localBeat >= a.beat && localBeat <= b.beat) {
-      const span = Math.max(0.05, b.beat - a.beat)
-      const t = (localBeat - a.beat) / span
-      const linearY = a.y + (b.y - a.y) * t
-      const arcHeight = Math.min(0.95, 0.35 + span * 0.22)
-      return linearY + 4 * t * (1 - t) * arcHeight
-    }
-  }
-  return last.y
 }
 
 // Deterministic Dash gameplay simulation: Runner Wamdag (drums) + Builder Wamdag (melody)
@@ -194,7 +98,7 @@ export class DashSession {
 
   private stats: DashStats = createInitialStats()
   private sectionFailures = 0
-  private tempoStepIndex = 0
+  private tempoScale = 1
   private songCompleted = false
   private nextSpringboardId = 1
   clockSec = 0
@@ -268,7 +172,7 @@ export class DashSession {
   setDifficulty(difficulty: DifficultyMode): void {
     this.difficulty = difficulty
     if (difficulty === 'hardcore') {
-      this.tempoStepIndex = 0
+      this.tempoScale = 1
       this.transport.setBpm(this.song.project.bpm, this.clock.now().audioTimeSec)
     }
   }
@@ -287,7 +191,7 @@ export class DashSession {
     this.stop()
     this.song = song
     this.pitchRange = computeDashPitchRange(song.melodyEvents)
-    this.tempoStepIndex = 0
+    this.tempoScale = 1
     this.sectionFailures = 0
     this.songCompleted = false
     this.transport.setBpm(song.project.bpm, this.clock.now().audioTimeSec)
@@ -722,12 +626,15 @@ export class DashSession {
 
     const passed = this.difficulty === 'hardcore' || accuracy >= 0.7
     if (!passed && this.difficulty === 'learn') {
-      // Learn mode: repeat the phrase and step tempo down after 2 consecutive failures
+      // Learn mode: repeat the phrase and step tempo down via shared adaptive mastery helpers
       this.sectionFailures += 1
-      if (this.sectionFailures >= 2 && this.tempoStepIndex < LEARN_TEMPO_STEPS.length - 1) {
-        this.tempoStepIndex += 1
+      if (this.sectionFailures >= 2) {
+        this.tempoScale = stepTempoScaleDown({ currentScale: this.tempoScale })
       }
-      const nextBpm = Math.round(this.song.project.bpm * LEARN_TEMPO_STEPS[this.tempoStepIndex])
+      const nextBpm = computeEffectiveBpm({
+        targetBpm: this.song.project.bpm,
+        tempoScale: this.tempoScale,
+      })
       this.transport.setBpm(nextBpm, this.clock.now().audioTimeSec)
       this.stats = { ...this.stats, attempts: this.stats.attempts + 1 }
       this.loadSection(this.sectionIndex)
@@ -738,11 +645,14 @@ export class DashSession {
       return
     }
 
-    // Passed: recover tempo step in learn mode or advance to next section
+    // Passed: recover tempo scale in learn mode or advance to next section
     this.sectionFailures = 0
-    if (this.tempoStepIndex > 0) {
-      this.tempoStepIndex -= 1
-      const nextBpm = Math.round(this.song.project.bpm * LEARN_TEMPO_STEPS[this.tempoStepIndex])
+    if (this.tempoScale < 1) {
+      this.tempoScale = stepTempoScaleUp({ currentScale: this.tempoScale })
+      const nextBpm = computeEffectiveBpm({
+        targetBpm: this.song.project.bpm,
+        tempoScale: this.tempoScale,
+      })
       this.transport.setBpm(nextBpm, this.clock.now().audioTimeSec)
       this.loadSection(this.sectionIndex)
       this.transport.startAtBeat({
@@ -778,54 +688,14 @@ export class DashSession {
     const clampedIndex = Math.max(0, Math.min(this.song.sections.length - 1, index))
     this.sectionIndex = clampedIndex
     const section = this.getSection()
-
-    this.outlines = section.melodyEvents.map((ev) => ({
-      id: ev.id,
-      beat: ev.beat,
-      durationBeats: ev.durationBeats,
-      midiNote: ev.midiNote,
-      label: midiNoteToLabel(ev.midiNote),
-      y: pitchToDashY({
-        midiNote: ev.midiNote,
-        minMidi: this.pitchRange.minMidi,
-        maxMidi: this.pitchRange.maxMidi,
-      }),
-      status: 'upcoming',
-    }))
-
-    this.encounters = []
-    for (const ev of section.drumEvents) {
-      const kind = dashEncounterForVoice(ev.voice)
-      if (!kind) {
-        continue
-      }
-      this.encounters.push({
-        id: ev.id,
-        beat: ev.beat,
-        voice: ev.voice,
-        kind,
-        y: sampleDashRunnerY({ localBeat: ev.beat, outlines: this.outlines }),
-        status: 'upcoming',
-        clearedAgeSec: 0,
-      })
-    }
-
-    // Build hazard corridor slices (floor spikes/pits + ceiling spikes hugging the safe arc)
-    this.hazards = []
-    const stepBeats = 1
-    for (let beat = 0; beat < section.totalBeats; beat += stepBeats) {
-      const sampleY = sampleDashRunnerY({
-        localBeat: beat + stepBeats * 0.5,
-        outlines: this.outlines,
-      })
-      this.hazards.push({
-        id: `hz-${clampedIndex}-${beat}`,
-        startBeat: beat,
-        endBeat: Math.min(section.totalBeats, beat + stepBeats),
-        floorY: Math.max(0.05, sampleY - DASH_FLOOR_MARGIN),
-        ceilingY: sampleY + DASH_CEILING_MARGIN,
-      })
-    }
+    const geometry = buildDashSectionGeometry({
+      section,
+      sectionIndex: clampedIndex,
+      pitchRange: this.pitchRange,
+    })
+    this.outlines = geometry.outlines
+    this.encounters = geometry.encounters
+    this.hazards = geometry.hazards
 
     this.springboards = []
     this.actions.clear()

@@ -1,11 +1,13 @@
+import type { ExpectedDrumNote, ExpectedPitchedNote, SongChart } from '../music-core'
 import {
   compileSongProject,
+  compileSongToChart,
   type CompiledDrumEvent,
   type CompiledSong,
   type CompiledSynthEvent,
 } from './compiler'
 import { loadUserSongs, REPO_STUDIO_SONGS } from './library'
-import type { PhaseBlock, SongInstrument, SongProject } from './types'
+import type { SongInstrument, SongProject } from './types'
 
 const SIMULTANEOUS_BEAT_EPSILON = 1e-4
 
@@ -16,13 +18,14 @@ export interface DashSectionSlice {
   readonly startBeat: number
   readonly totalBeats: number
   readonly measures: number
-  readonly drumEvents: readonly CompiledDrumEvent[]
-  readonly melodyEvents: readonly CompiledSynthEvent[]
+  readonly drumEvents: readonly ExpectedDrumNote[]
+  readonly melodyEvents: readonly ExpectedPitchedNote[]
 }
 
 export interface DashEligibleSong {
   readonly project: SongProject
   readonly compiled: CompiledSong
+  readonly chart: SongChart
   readonly drumInstrument: SongInstrument
   readonly melodyInstrument: SongInstrument
   readonly drumEvents: readonly CompiledDrumEvent[]
@@ -70,55 +73,33 @@ function scoreMelodyCandidate(instrument: SongInstrument): number {
   return score
 }
 
+// Derive Dash sections from the shared compileSongToChart instrumentStreams so phase slicing stays single-source
 function buildDashSections({
-  project,
-  compiled,
-  drumEvents,
-  melodyEvents,
+  chart,
+  drumInstrumentId,
+  melodyInstrumentId,
 }: {
-  readonly project: SongProject
-  readonly compiled: CompiledSong
-  readonly drumEvents: readonly CompiledDrumEvent[]
-  readonly melodyEvents: readonly CompiledSynthEvent[]
+  readonly chart: SongChart
+  readonly drumInstrumentId: string
+  readonly melodyInstrumentId: string
 }): DashSectionSlice[] {
-  const bpm = project.beatsPerMeasure
-  const phaseBlocks: readonly PhaseBlock[] =
-    project.phaseLane.length > 0
-      ? [...project.phaseLane].sort((a, b) => a.startMeasure - b.startMeasure)
-      : [
-          {
-            id: `${project.id}-phase-all`,
-            startMeasure: 0,
-            lengthMeasures: project.totalMeasures,
-            title: project.title,
-            kind: 'platformer',
-            intensity: 1,
-            passThreshold: 0.7,
-          },
-        ]
-
-  return phaseBlocks.map((phase, index) => {
-    const startBeat = phase.startMeasure * bpm
-    const totalBeats = Math.max(1, phase.lengthMeasures) * bpm
-    const endBeat = Math.min(compiled.totalBeats, startBeat + totalBeats)
-
-    const sectionDrums = drumEvents
-      .filter((event) => event.beat >= startBeat - 1e-6 && event.beat < endBeat - 1e-6)
-      .map((event) => ({ ...event, beat: event.beat - startBeat }))
-
-    const sectionMelody = melodyEvents
-      .filter((event) => event.beat >= startBeat - 1e-6 && event.beat < endBeat - 1e-6)
-      .map((event) => ({ ...event, beat: event.beat - startBeat }))
+  let runningStartBeat = 0
+  return chart.sections.map((section) => {
+    const startBeat = runningStartBeat
+    runningStartBeat += section.totalBeats
+    const streams = section.instrumentStreams ?? []
+    const drumStream = streams.find((stream) => stream.instrumentId === drumInstrumentId)
+    const melodyStream = streams.find((stream) => stream.instrumentId === melodyInstrumentId)
 
     return {
-      id: phase.id,
-      index,
-      title: phase.title,
+      id: section.id,
+      index: section.index,
+      title: section.title,
       startBeat,
-      totalBeats: Math.max(1, endBeat - startBeat),
-      measures: Math.max(1, phase.lengthMeasures),
-      drumEvents: sectionDrums,
-      melodyEvents: sectionMelody,
+      totalBeats: section.totalBeats,
+      measures: section.measures,
+      drumEvents: drumStream?.drums ?? [],
+      melodyEvents: melodyStream?.pitched ?? [],
     }
   })
 }
@@ -167,16 +148,17 @@ export function extractDashSong(project: SongProject): DashEligibleSong | null {
     (ev) => ev.instrumentId !== bestMelody.inst.id,
   )
 
+  const chart = compileSongToChart(project)
   const sections = buildDashSections({
-    project,
-    compiled,
-    drumEvents,
-    melodyEvents,
+    chart,
+    drumInstrumentId: drumInstrument.id,
+    melodyInstrumentId: bestMelody.inst.id,
   })
 
   return {
     project,
     compiled,
+    chart,
     drumInstrument,
     melodyInstrument: bestMelody.inst,
     drumEvents,
