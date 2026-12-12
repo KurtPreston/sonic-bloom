@@ -1,7 +1,7 @@
 # Arrangement-Driven Gameplay & Multi-Instrument Roadmap
 
 **Status:** Living design roadmap  
-**Related:** [`docs/sonic-bloom-project-brief.md`](sonic-bloom-project-brief.md)
+**Related:** [`docs/sonic-bloom-project-brief.md`](sonic-bloom-project-brief.md), [`docs/best-practices.md`](best-practices.md)
 
 This document captures the design direction for evolving Sonic Bloom from a drum-focused prototype into a multi-instrument, arrangement-driven game and practice engine—where **the visual expression, gameplay mechanics, and music played by every instrument derive from the same arrangement**.
 
@@ -138,30 +138,28 @@ Sonic Bloom is a rhythm game at heart, but disguising rhythm mechanics as other 
 
 ## 8. Phased Technical Roadmap
 
-### Phase 1 — Foundation *(Recommended First Bite)*
+### Phase 1 — Foundation *(Landed)*
 Make the core contracts multi-instrument-ready without over-building premature UI or modes:
 1. **Instrument Class, Hand/Part Tagging & Phase Casting (`src/song/types.ts`, `src/song/compiler.ts`):**
-   - Add `performanceClass` (`drums | monophonic | polyphonic`) on `SongInstrument`.
-   - Add optional `hand` / `part` tags on pitched notes.
-   - Add optional per-phase casting on `PhaseBlock` (defaulting to existing player-drum behavior) and preserve lossless per-instrument note streams in compiled `SongSection`s.
-2. **Pitched & Polyphonic Judgment (`src/music-core/`):**
-   - Add headless, unit-tested monophonic pitched and polyphonic chord-cluster matchers alongside `OnsetJudge`, with chord-roll tolerance and hand/part filtering.
+   - `performanceClass` (`drums | monophonic | polyphonic`) on `SongInstrument`, optional `part` tags on pitched notes, per-phase casting on `PhaseBlock`, and lossless `instrumentStreams` on `SongSection`.
+2. **Pitched & Polyphonic Judgment (`src/music-core/pitchedJudgment.ts`):**
+   - Headless monophonic pitched and polyphonic chord-cluster matchers alongside `OnsetJudge`, with chord-roll tolerance and hand/part filtering.
 3. **3-Axis Adaptive Scaffolding (`src/music-core/layerIsolation.ts`, `src/music-core/progression.ts`):**
-   - Generalize the isolation ladder to support part/hand isolation, phrase chunking, and tempo scaling across both drums and pitched instruments.
+   - Part/hand isolation, phrase chunking, and tempo scaling across drums and pitched instruments, unified under shared `DifficultyMode` (`learn` | `hardcore`) in `src/music-core/policies.ts`.
 
-### Phase 2 — Polyphonic Sheet-Music Practice & `levels` Store
-- Add a dedicated `levels` data store and import pipeline for the two real trial pieces.
-- Build the Sheet Music play mode on top of the Phase 1 pitched/chord judge and 3-axis adaptive mastery engine.
-- Playtest with both parent and child; tune chord-roll tolerance and adaptive pacing.
+### Phase 2 — Polyphonic Sheet-Music Practice, `levels` Plugin Store & Dash Co-op *(Landed — Playtesting)*
+- **Plugin `levels` registry (`src/levels/`):** Built-in original packs (Sheet Music + Studio/Gameplay arrangements), MusicXML/MXL importer, and external level-pack registration so private/copyrighted scores stay out of the main repo.
+- **Sheet Music Practice (`/practice`):** Grand-staff notation renderer (`src/visual/grandStaff/`), headless `SheetMusicSession`, 3-axis adaptive mastery + shared `Learn` / `Hardcore` difficulty, and Web MIDI + keyboard input.
+- **Dash 3D Co-op Platformer (`/dash`):** Drums (Runner Wamdag) + monophonic melody (Builder Wamdag springboards) built on the shared Three.js cel-shaded framework (`src/game/traversal3d/`, `src/game/dash3d/`), with AI auto-play for any unstaffed role and capability-filtered `SongProject` loading from `src/levels/`.
 
-### Phase 3 — Fun Drum Level & Android Tablet Level Designer
+### Phase 3 — Massager Tools, Magnetic Drum Level & Android Tablet Level Designer
+- Add in-app Sheet Music massaging tools (phase splits, LH voicing choices, hand-split overrides) based on playtest findings.
 - Polish a standout drum level and iterate on `StudioTabletWorkspace` touch workflows until creating levels on an Android tablet feels effortless and fun.
 
-### Phase 4 — Pitch-Feel Prototype & Multi-Mode Runtime
-- Build a lean prototype of one genre-disguised pitched mode (Beat ’Em Up or Missile Defense) to playtest pitch-to-space feel on real MIDI hardware.
-- Formalize a shared `GameplayMode` contract in `src/game/` so phases can switch modes and active instruments mid-song.
+### Phase 4 — Shared `GameplayMode` Contract & Mid-Song Mode Switching
+- Formalize a shared `GameplayMode` contract across Traversal, Dash, and Practice so `PhaseBlock`s can switch modes and active instruments mid-song on the unified 3D/HUD runtime.
 
-### Phase 5 — Parent + Kid Co-op & Bidirectional Authoring
-- Multi-device MIDI routing for local co-op levels (solo spotlights + cooperative sections).
+### Phase 5 — Multi-Device Co-op MIDI Routing & Bidirectional Authoring
+- Per-device / per-channel MIDI assignment when two pitched controllers or multiple players share one machine (extending Dash's out-of-the-box drum + keyboard co-op).
 - Level-view editing that writes back directly to `SongProject` clips.
 - Long-term exploration: Audio-to-MIDI input adapter for live band rehearsal.
