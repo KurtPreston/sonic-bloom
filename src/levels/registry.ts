@@ -1,4 +1,5 @@
 import { BUILTIN_LEVEL_PACK } from './builtinPack'
+import { BUILTIN_STUDIO_PACK } from './studioPack'
 import type { LevelPack, RegisteredLevel } from './types'
 
 const packs = new Map<string, LevelPack>()
@@ -42,3 +43,4 @@ export function getLevelById(levelId: string): RegisteredLevel | undefined {
 }
 
 registerLevelPack(BUILTIN_LEVEL_PACK)
+registerLevelPack(BUILTIN_STUDIO_PACK)

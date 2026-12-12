@@ -3,9 +3,10 @@ import {
   TRAVERSAL_SONGS,
   computeAccuracyPercent,
   type ConsequencePolicyId,
+  type DifficultyMode,
   type TimingPresetId,
 } from '../music-core'
-import { Badge, Button, Select, Slider, ToggleButton, type BadgeTone } from '../ui'
+import { Badge, Button, SegmentedControl, Select, Slider, ToggleButton, type BadgeTone } from '../ui'
 import { SongProgressTrack } from './SongProgressTrack'
 
 export interface GameHudProps {
@@ -23,6 +24,7 @@ export interface GameHudProps {
   readonly onSelectSection: (sectionIndex: number) => void
   readonly onTimingChange: (preset: TimingPresetId) => void
   readonly onPolicyChange: (policy: ConsequencePolicyId) => void
+  readonly onDifficultyChange: (difficulty: DifficultyMode) => void
   readonly onToggleCues: () => void
   readonly onToggleChords: () => void
   readonly onToggleClick: () => void
@@ -44,12 +46,14 @@ export function GameHud({
   onSelectSection,
   onTimingChange,
   onPolicyChange,
+  onDifficultyChange,
   onToggleCues,
   onToggleChords,
   onToggleClick,
 }: GameHudProps) {
   if (
     snapshot.mode === 'jam' ||
+    snapshot.mode === 'dash' ||
     snapshot.mode === 'synth' ||
     snapshot.mode === 'studio' ||
     snapshot.mode === 'practice'
@@ -180,6 +184,19 @@ export function GameHud({
                 <option value="tight">Tight (75ms)</option>
               </Select>
             </label>
+
+            <div className="hud-field">
+              <SegmentedControl<DifficultyMode>
+                size="sm"
+                ariaLabel="Difficulty mode"
+                value={snapshot.difficulty}
+                onChange={onDifficultyChange}
+                options={[
+                  { value: 'learn', label: 'Learn' },
+                  { value: 'hardcore', label: 'Hardcore' },
+                ]}
+              />
+            </div>
 
             <label className="hud-field">
               <Select

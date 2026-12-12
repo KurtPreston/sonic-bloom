@@ -1,6 +1,8 @@
 import type { RefObject } from 'react'
 import {
   renderSpatialKitCues,
+  type DashSnapshot,
+  type DashStage3D,
   type GameSessionSnapshot,
   type TraversalCameraPreset,
   type TraversalStage3D,
@@ -16,6 +18,7 @@ export interface FrameContext {
   readonly runtime: JamRuntime
   readonly canvasRef: RefObject<HTMLCanvasElement | null>
   readonly traversal3dRef: RefObject<TraversalStage3D | null>
+  readonly dash3dRef: RefObject<DashStage3D | null>
   readonly previewTraversal3dRef: RefObject<TraversalStage3D | null>
   readonly synth3dRef: RefObject<SynthStage3D | null>
   readonly cameraPresetRef: RefObject<TraversalCameraPreset>
@@ -24,6 +27,7 @@ export interface FrameContext {
   readonly sizeTracker: CanvasSizeTracker
   readonly setStudioPlayheadMeasure: (measure: number | null) => void
   readonly setGameSnapshot: (snapshot: GameSessionSnapshot) => void
+  readonly setDashSnapshot: (snapshot: DashSnapshot) => void
   readonly onFpsSample?: (fps: number) => void
   readonly scopeBuffer: Float32Array<ArrayBuffer>
   hudSyncAccumulator: number
@@ -33,11 +37,22 @@ export interface FrameContext {
 
 // Advance simulation state and draw the stage and kit dock canvases for one animation frame
 export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
-  const { runtime, canvasRef, kitCanvasRef, setStudioPlayheadMeasure, setGameSnapshot, scopeBuffer } =
-    frame
+  const {
+    runtime,
+    canvasRef,
+    kitCanvasRef,
+    setStudioPlayheadMeasure,
+    setGameSnapshot,
+    setDashSnapshot,
+    scopeBuffer,
+  } = frame
   const activeMode = runtime.game.getMode()
   runtime.stage.step(dtSec)
-  runtime.game.step(dtSec)
+  if (activeMode === 'dash') {
+    runtime.dash.step(dtSec)
+  } else {
+    runtime.game.step(dtSec)
+  }
   const audioNowSec = runtime.clock.now().audioTimeSec
   runtime.songPlayback.visuals.step({ audioNowSec, dtSec })
   if (activeMode === 'synth') {
@@ -62,7 +77,10 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
 
   // Sync React HUD state ~12 times/sec during active gameplay to avoid 60fps React re-renders
   frame.hudSyncAccumulator += dtSec
-  if (
+  if (frame.hudSyncAccumulator >= 0.08 && activeMode === 'dash') {
+    frame.hudSyncAccumulator = 0
+    setDashSnapshot(runtime.dash.getSnapshot())
+  } else if (
     frame.hudSyncAccumulator >= 0.08 &&
     activeMode !== 'jam' &&
     activeMode !== 'synth' &&
@@ -85,8 +103,18 @@ export function stepAndRenderFrame(frame: FrameContext, dtSec: number): void {
     }
   }
 
-  // Render active stage: Traversal and Synth Lab use Three.js; Jam uses lightweight Canvas 2D
-  if (activeMode === 'traversal') {
+  // Render active stage: Traversal, Dash, and Synth Lab use Three.js; Jam uses lightweight Canvas 2D
+  if (activeMode === 'dash') {
+    const dash3d = frame.dash3dRef.current
+    if (dash3d) {
+      dash3d.render({
+        session: runtime.dash,
+        dtSec,
+        cameraPreset: frame.cameraPresetRef.current,
+        cameraPerspective: frame.cameraPerspectiveRef.current,
+      })
+    }
+  } else if (activeMode === 'traversal') {
     const traversal3d = frame.traversal3dRef.current
     if (traversal3d) {
       const rawBeat = runtime.game.transport.getRawBeat(runtime.clock.now().audioTimeSec)

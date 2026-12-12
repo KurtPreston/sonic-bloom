@@ -1,5 +1,5 @@
 import type { ExperienceMode } from '../game'
-import { getLevelById } from '../levels'
+import { getLevelById, listDashLevels } from '../levels'
 import { TRAVERSAL_SONGS } from '../music-core'
 
 export interface AppRoute {
@@ -31,8 +31,16 @@ export function parseModelViewerRoute(pathname: string): ModelViewerCharacterId 
 
 const VALID_TRAVERSAL_SONG_IDS = new Set(TRAVERSAL_SONGS.map((song) => song.id))
 const DEFAULT_TRAVERSAL_SONG_ID = TRAVERSAL_SONGS[0]?.id ?? 'level-1-kick-snare'
+const DEFAULT_DASH_SONG_ID = 'dash-skyline-hop'
 
-// Parse a URL pathname into an ExperienceMode and optional validated Traversal song ID
+// Resolve the default Dash song ID from currently available eligible songs
+function getDefaultDashSongId(): string {
+  const songs = listDashLevels()
+  const preferred = songs.find((song) => song.project.id === DEFAULT_DASH_SONG_ID)
+  return preferred?.project.id ?? songs[0]?.project.id ?? DEFAULT_DASH_SONG_ID
+}
+
+// Parse a URL pathname into an ExperienceMode and optional validated Traversal/Dash song ID
 export function parseRoute(pathname: string): AppRoute {
   const segments = pathname
     .split('/')
@@ -47,6 +55,13 @@ export function parseRoute(pathname: string): AppRoute {
         ? requestedSong
         : DEFAULT_TRAVERSAL_SONG_ID
     return { mode: 'traversal', songId }
+  } else if (head === 'dash') {
+    const requestedSong = segments[1]
+    const eligible = listDashLevels()
+    const matched = requestedSong
+      ? eligible.find((song) => song.project.id.toLowerCase() === requestedSong)
+      : undefined
+    return { mode: 'dash', songId: matched?.project.id ?? getDefaultDashSongId() }
   } else if (head === 'synth') {
     return { mode: 'synth' }
   } else if (head === 'studio') {
@@ -67,6 +82,9 @@ export function formatRoutePath(route: AppRoute): string {
         ? route.songId
         : DEFAULT_TRAVERSAL_SONG_ID
     return `/traversal/${songId}`
+  } else if (route.mode === 'dash') {
+    const songId = route.songId ?? getDefaultDashSongId()
+    return `/dash/${encodeURIComponent(songId)}`
   } else if (route.mode === 'synth') {
     return '/synth'
   } else if (route.mode === 'studio') {
@@ -82,6 +100,9 @@ export function formatRouteTitle(route: AppRoute): string {
   if (route.mode === 'traversal') {
     const song = TRAVERSAL_SONGS.find((s) => s.id === route.songId)
     return song ? `Sonic Bloom — ${song.title}` : 'Sonic Bloom — Traversal'
+  } else if (route.mode === 'dash') {
+    const song = listDashLevels().find((s) => s.project.id === route.songId)
+    return song ? `Sonic Bloom — Dash · ${song.project.title}` : 'Sonic Bloom — Dash'
   } else if (route.mode === 'synth') {
     return 'Sonic Bloom — Synth Lab'
   } else if (route.mode === 'studio') {

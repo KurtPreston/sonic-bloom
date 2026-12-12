@@ -6,7 +6,12 @@ import {
   type SheetMusicNoteResult,
   type SheetMusicSnapshot,
 } from '../../game/sheetMusic'
-import type { SectionInstrumentStream, SongChart, SongSection } from '../../music-core'
+import type {
+  DifficultyMode,
+  SectionInstrumentStream,
+  SongChart,
+  SongSection,
+} from '../../music-core'
 import type { NoteJudgmentState } from '../../visual/grandStaff'
 
 export const DEFAULT_COUNT_IN_BEATS = 4
@@ -28,6 +33,7 @@ export interface PracticeControllerOptions {
 
 export interface PracticeSettings {
   readonly handLock: HandLock | null
+  readonly difficulty: DifficultyMode
   readonly adaptiveEnabled: boolean
   readonly tempoOverrideBpm: number | null
   readonly metronome: boolean
@@ -36,6 +42,7 @@ export interface PracticeSettings {
 
 export const DEFAULT_PRACTICE_SETTINGS: PracticeSettings = {
   handLock: null,
+  difficulty: 'learn',
   adaptiveEnabled: true,
   tempoOverrideBpm: null,
   metronome: true,
@@ -169,13 +176,32 @@ export class PracticeController {
   }
 
   updateSettings(patch: Partial<PracticeSettings>): void {
-    const next = { ...this.settings, ...patch }
     const previous = this.settings
+    const nextDifficulty: DifficultyMode =
+      patch.difficulty !== undefined
+        ? patch.difficulty
+        : patch.adaptiveEnabled !== undefined
+          ? patch.adaptiveEnabled
+            ? 'learn'
+            : 'hardcore'
+          : previous.difficulty
+    const nextAdaptive =
+      patch.adaptiveEnabled !== undefined
+        ? patch.adaptiveEnabled
+        : nextDifficulty === 'learn'
+    const next: PracticeSettings = {
+      ...previous,
+      ...patch,
+      difficulty: nextDifficulty,
+      adaptiveEnabled: nextAdaptive,
+    }
     this.settings = next
     if (next.handLock !== previous.handLock) {
       this.session.setHandLock(next.handLock)
     }
-    if (next.adaptiveEnabled !== previous.adaptiveEnabled) {
+    if (next.difficulty !== previous.difficulty) {
+      this.session.setDifficulty(next.difficulty)
+    } else if (next.adaptiveEnabled !== previous.adaptiveEnabled) {
       this.session.setAdaptiveEnabled(next.adaptiveEnabled)
     }
     if (next.tempoOverrideBpm !== previous.tempoOverrideBpm) {
@@ -225,10 +251,13 @@ export class PracticeController {
   private buildSession(): SheetMusicSession {
     const session = new SheetMusicSession({
       chart: this.chart,
+      difficulty: this.settings.difficulty,
       ...(this.sectionIndex !== undefined ? { sectionIndex: this.sectionIndex } : {}),
     })
     session.setHandLock(this.settings.handLock)
-    session.setAdaptiveEnabled(this.settings.adaptiveEnabled)
+    if (this.settings.adaptiveEnabled !== (this.settings.difficulty === 'learn')) {
+      session.setAdaptiveEnabled(this.settings.adaptiveEnabled)
+    }
     session.setTempoOverride(this.settings.tempoOverrideBpm)
     return session
   }

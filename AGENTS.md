@@ -2,7 +2,7 @@
 
 ## Overview
 
-Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built with TypeScript, React 19, Vite, Web Audio, Web MIDI, and Canvas 2D.
+Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built with TypeScript, React 19, Vite, Web Audio, Web MIDI, Three.js, and Canvas 2D.
 
 ## Commands
 
@@ -14,6 +14,7 @@ Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built 
 ## UI Consistency
 
 Before adding or modifying any React UI components or styles, read [`docs/ui-guidelines.md`](docs/ui-guidelines.md).
+Before adding or modifying gameplay modes or shared systems, read [`docs/best-practices.md`](docs/best-practices.md).
 
 - Use the shared UI primitives in `src/ui/` (`Button`, `ToggleButton`, `SegmentedControl`, `Select`, `Input`, `Slider`, `Badge`, `Drawer`) instead of creating ad-hoc button, input, select, slider, badge, or drawer styles.
 - When introducing a new reusable UI pattern or variant, add it to `src/ui/` and update `docs/ui-guidelines.md`.

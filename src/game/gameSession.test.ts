@@ -314,4 +314,25 @@ describe('GameSession adaptive tempo', () => {
     expect(session.getSnapshot().bpm).toBe(baseBpm)
     expect(session.getSnapshot().tempoScale).toBe(1)
   })
+
+  it('restarts the active phrase immediately on a miss in hardcore difficulty', () => {
+    const { clock, setTime } = createFakeClock()
+    const { backing } = createSpyBacking()
+    const session = new GameSession({ clock, backing })
+    session.setMode('traversal')
+    session.setTraversalSong('horizon-bloom')
+    session.setDifficulty('hardcore')
+    expect(session.getSnapshot().difficulty).toBe('hardcore')
+    expect(session.getSnapshot().adaptiveEnabled).toBe(false)
+
+    session.start()
+    const beatSec = 60 / session.getSnapshot().bpm
+    // Advance past the first expected note's miss window (count-in 4 beats + ~0.5 beats)
+    setTime(0.05 + 4.6 * beatSec)
+    session.step(0.016)
+
+    // Hardcore restarts the phrase back into count-in (rawBeat < 0) on the first miss
+    expect(session.getSnapshot().position.rawBeat).toBeLessThan(0)
+    expect(backing.playPhraseOutcomeStinger).toHaveBeenCalledWith('retrying')
+  })
 })

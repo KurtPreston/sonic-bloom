@@ -2,6 +2,28 @@ import type { JudgmentResult } from './judgment'
 
 export type ConsequencePolicyId = 'flow' | 'energy' | 'challenge'
 
+// Shared difficulty model across gameplay modes: learn adapts on flubs, hardcore restarts the phrase
+export type DifficultyMode = 'learn' | 'hardcore'
+
+export interface DifficultyModeInfo {
+  readonly id: DifficultyMode
+  readonly label: string
+  readonly description: string
+}
+
+export const DIFFICULTY_MODES: readonly DifficultyModeInfo[] = [
+  {
+    id: 'learn',
+    label: 'Learn',
+    description: 'Adapts by simplifying or slowing phrases when you flub',
+  },
+  {
+    id: 'hardcore',
+    label: 'Hardcore',
+    description: 'One flub restarts the current phrase from the beginning',
+  },
+]
+
 export interface PerformanceStats {
   readonly score: number
   readonly streak: number

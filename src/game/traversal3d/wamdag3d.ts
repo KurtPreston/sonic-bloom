@@ -36,6 +36,28 @@ export const WAMDAG_PJ_MID = '#76c4a8'
 export const WAMDAG_PJ_SHADOW = '#4f967f'
 export const WAMDAG_BLUSH_COLOR = '#f497b6'
 
+export interface WamdagPalette {
+  readonly lit: string
+  readonly mid: string
+  readonly shadow: string
+  readonly blush: string
+}
+
+export const DEFAULT_WAMDAG_PALETTE: WamdagPalette = {
+  lit: WAMDAG_PJ_LIT,
+  mid: WAMDAG_PJ_MID,
+  shadow: WAMDAG_PJ_SHADOW,
+  blush: WAMDAG_BLUSH_COLOR,
+}
+
+// Warm coral/peach pajama palette for the Builder Wamdag in Dash co-op mode
+export const BUILDER_WAMDAG_PALETTE: WamdagPalette = {
+  lit: '#ffbe9f',
+  mid: '#f28f6b',
+  shadow: '#c45b42',
+  blush: '#fb7185',
+}
+
 export interface WamdagSkeletonRig {
   readonly skeleton: THREE.Skeleton
   readonly root: THREE.Bone
@@ -57,6 +79,8 @@ export interface WamdagAnimationParams {
   readonly punchProgress: number | null
   readonly umbrellaActive: boolean
   readonly wince: boolean
+  readonly kickProgress?: number | null
+  readonly swipeProgress?: number | null
 }
 
 // Rigged 3D Wamdag character in hooded mint/sage pajamas with pen-and-ink cel shading
@@ -69,15 +93,15 @@ export class Wamdag3D {
   private readonly normalFaceGroup = new THREE.Group()
   private readonly winceFaceGroup = new THREE.Group()
 
-  constructor() {
+  constructor({ palette = DEFAULT_WAMDAG_PALETTE }: { readonly palette?: WamdagPalette } = {}) {
     this.group.name = 'wamdag-3d'
 
     // Pen-and-ink cel materials matching Boots' storybook shading style
     const pajamaMat = this.trackMat(
       createInkCelMaterial({
-        litColor: WAMDAG_PJ_LIT,
-        midColor: WAMDAG_PJ_MID,
-        shadowColor: WAMDAG_PJ_SHADOW,
+        litColor: palette.lit,
+        midColor: palette.mid,
+        shadowColor: palette.shadow,
         hatchScale: 6.2,
         hatchStrength: 0.48,
         rimInk: 0.36,
@@ -111,7 +135,7 @@ export class Wamdag3D {
     )
     const blushMat = this.trackMat(
       new THREE.MeshBasicMaterial({
-        color: WAMDAG_BLUSH_COLOR,
+        color: palette.blush,
         transparent: true,
         opacity: 0.72,
         side: THREE.DoubleSide,
@@ -539,29 +563,39 @@ export class Wamdag3D {
     }
   }
 
-  // Pose skeleton & facial expression for running, jumping, punching, umbrella, and reactions
+  // Pose skeleton & facial expression for running, jumping, kicking, swiping, punching, umbrella, and reactions
   update({
     stride,
     jumpProgress,
     punchProgress,
     umbrellaActive,
     wince,
+    kickProgress = null,
+    swipeProgress = null,
   }: WamdagAnimationParams): void {
     const isJumping = jumpProgress !== null
     const jumpArc = isJumping ? Math.sin(jumpProgress * Math.PI) : 0
+    const isKicking = kickProgress !== null
+    const kickArc = isKicking ? Math.sin(kickProgress * Math.PI) : 0
+    const isSwiping = swipeProgress !== null
+    const swipeSweep = isSwiping ? Math.sin(Math.min(1, swipeProgress * 1.35) * Math.PI) : 0
 
     // Swap happy face vs wince face on hit reactions
     this.normalFaceGroup.visible = !wince
     this.winceFaceGroup.visible = wince
 
-    // Cozy upper-body bob and joyful stride sway
+    // Cozy upper-body bob and joyful stride sway (with torso twist on right-hand side-swipe)
     this.rig.spine.rotation.x = wince
       ? 0.12
       : isJumping
         ? -0.12 + jumpArc * 0.16
         : 0.05 + Math.abs(stride) * 0.04
     this.rig.spine.rotation.z = isJumping ? 0 : stride * 0.05
-    this.rig.chest.rotation.y = isJumping ? 0 : stride * 0.07
+    this.rig.chest.rotation.y = isSwiping
+      ? -0.25 + swipeSweep * 0.78
+      : isJumping
+        ? 0
+        : stride * 0.07
     // Keep head pitch gentle so the flush face cap never dips into the chest mesh
     this.rig.head.rotation.x = wince ? 0.05 : isJumping ? -0.08 : -Math.abs(stride) * 0.04
 
@@ -572,8 +606,14 @@ export class Wamdag3D {
     this.rig.leftEar.rotation.z = wince ? -0.18 : jumpArc * 0.12
     this.rig.rightEar.rotation.z = wince ? 0.18 : -jumpArc * 0.12
 
-    // Stubby arms: swing briskly while running, raise joyfully when jumping, lift for umbrella
-    if (isJumping) {
+    // Stubby arms: swing briskly while running, raise joyfully when jumping, side-swipe right arm on snare
+    if (isSwiping) {
+      // Right arm sweeps horizontally across the front; left arm counter-balances back
+      this.rig.rightArm.rotation.x = -0.62
+      this.rig.rightArm.rotation.y = -1.05 + swipeSweep * 2.05
+      this.rig.leftArm.rotation.x = 0.25
+      this.rig.leftArm.rotation.y = 0.35
+    } else if (isJumping) {
       this.rig.leftArm.rotation.x = -0.58 - jumpArc * 0.25
       this.rig.rightArm.rotation.x = -0.58 - jumpArc * 0.25
       this.rig.leftArm.rotation.y = 0.22
@@ -601,7 +641,14 @@ export class Wamdag3D {
     this.rig.tail.rotation.x = isJumping ? -0.25 : Math.abs(stride) * 0.14
 
     // Pattering charcoal slippers kept cleanly below the onesie hem so both feet stay visible
-    if (isJumping) {
+    if (isKicking) {
+      this.rig.rightFoot.rotation.x = -0.85 * kickArc
+      this.rig.rightFoot.position.y = -0.02 + 0.14 * kickArc
+      this.rig.rightFoot.position.z = 0.14 + 0.18 * kickArc
+      this.rig.leftFoot.rotation.x = 0.25 * kickArc
+      this.rig.leftFoot.position.y = -0.06
+      this.rig.leftFoot.position.z = 0.08
+    } else if (isJumping) {
       this.rig.leftFoot.rotation.x = 0.35 * jumpArc
       this.rig.rightFoot.rotation.x = -0.15 * jumpArc
       this.rig.leftFoot.position.y = -0.058

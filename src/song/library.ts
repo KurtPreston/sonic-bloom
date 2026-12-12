@@ -1,6 +1,11 @@
 import { DEFAULT_AV_SYNTH_PRESETS } from '../synth'
 import { createChordBlock } from './chords'
-import { ALL_PRESET_CLIPS, createStarterStudioSong } from './presets'
+import {
+  ALL_PRESET_CLIPS,
+  createRooftopSprintSong,
+  createSkylineHopSong,
+  createStarterStudioSong,
+} from './presets'
 import type { SongProject } from './types'
 
 const USER_SONGS_STORAGE_KEY = 'sonic-bloom:studio-user-songs:v1'
@@ -14,6 +19,8 @@ export interface StudioSongEntry {
 // Built-in songs defined in the repository; always read-only (duplicate to edit)
 export const REPO_STUDIO_SONGS: readonly SongProject[] = [
   createStarterStudioSong(),
+  createSkylineHopSong(),
+  createRooftopSprintSong(),
 ]
 
 const REPO_SONG_IDS = new Set(REPO_STUDIO_SONGS.map((song) => song.id))

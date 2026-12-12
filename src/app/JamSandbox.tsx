@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  DashStage3D,
   TraversalStage3D,
   hitTestSpatialKit,
+  type DashSnapshot,
   type ExperienceMode,
   type GameSessionSnapshot,
   type TraversalCameraPreset,
 } from '../game'
 import { type MidiAdapterState } from '../input'
 import { type ClockSnapshot } from '../music-core'
+import { listDashLevels } from '../levels'
+import { type DashEligibleSong } from '../song'
 import { SynthStage3D, type AvSynthPatch } from '../synth'
 import { PlaytestTelemetryStore } from '../telemetry/playtestTelemetry'
 import { SegmentedControl, ToggleButton } from '../ui'
 import { CanvasSizeTracker } from './canvasSizing'
 import { ControlDrawer } from './ControlDrawer'
+import { DashHud } from './DashHud'
 import { DiagnosticsBar } from './DiagnosticsBar'
 import { stepAndRenderFrame, type FrameContext } from './frameLoop'
 import { GameHud } from './GameHud'
@@ -47,8 +52,10 @@ const ONSCREEN_PIANO_KEYS = [
 export function JamSandbox() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const dashCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const synthCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const traversal3dRef = useRef<TraversalStage3D | null>(null)
+  const dash3dRef = useRef<DashStage3D | null>(null)
   const previewTraversal3dRef = useRef<TraversalStage3D | null>(null)
   const synth3dRef = useRef<SynthStage3D | null>(null)
   const cameraPresetRef = useRef<TraversalCameraPreset>('side')
@@ -65,6 +72,8 @@ export function JamSandbox() {
     const initialRoute = parseRoute(window.location.pathname)
     if (initialRoute.mode === 'traversal' && initialRoute.songId) {
       rt.game.setTraversalSong(initialRoute.songId)
+    } else if (initialRoute.mode === 'dash' && initialRoute.songId) {
+      rt.setDashSongById(initialRoute.songId)
     }
     rt.game.setMode(initialRoute.mode)
     return rt
@@ -96,6 +105,12 @@ export function JamSandbox() {
   )
   const [gameSnapshot, setGameSnapshot] = useState<GameSessionSnapshot>(
     runtime.game.getSnapshot(),
+  )
+  const [dashSnapshot, setDashSnapshot] = useState<DashSnapshot>(
+    runtime.dash.getSnapshot(),
+  )
+  const [dashSongs, setDashSongs] = useState<readonly DashEligibleSong[]>(() =>
+    listDashLevels(),
   )
   const [hasFirstHit, setHasFirstHit] = useState(false)
   const [fps, setFps] = useState<number | null>(null)
@@ -134,6 +149,19 @@ export function JamSandbox() {
           setTelemetryOpen(false)
         } else if (levelCompleteOpen) {
           setLevelCompleteOpen(false)
+        } else if (runtime.game.getMode() === 'dash') {
+          const snap = runtime.dash.getSnapshot()
+          if (snap.running) {
+            runtime.dash.pause()
+            setDashSnapshot(runtime.dash.getSnapshot())
+          } else if (snap.paused) {
+            void runtime.unlockAudio().then(() => {
+              setAudioState(runtime.clock.getState())
+              setClockSnapshot(runtime.clock.now())
+              runtime.dash.resume()
+              setDashSnapshot(runtime.dash.getSnapshot())
+            })
+          }
         } else if (runtime.game.getMode() !== 'jam') {
           if (runtime.game.transport.isRunning()) {
             runtime.game.pause()
@@ -154,6 +182,27 @@ export function JamSandbox() {
         const target = event.target as HTMLElement | null
         const tag = target?.tagName
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
+          return
+        }
+        if (runtime.game.getMode() === 'dash') {
+          const snap = runtime.dash.getSnapshot()
+          if (snap.paused) {
+            event.preventDefault()
+            void runtime.unlockAudio().then(() => {
+              setAudioState(runtime.clock.getState())
+              setClockSnapshot(runtime.clock.now())
+              runtime.dash.resume()
+              setDashSnapshot(runtime.dash.getSnapshot())
+            })
+          } else if (!snap.running) {
+            event.preventDefault()
+            void runtime.unlockAudio().then(() => {
+              setAudioState(runtime.clock.getState())
+              setClockSnapshot(runtime.clock.now())
+              runtime.dash.restart()
+              setDashSnapshot(runtime.dash.getSnapshot())
+            })
+          }
           return
         }
         if (
@@ -210,12 +259,20 @@ export function JamSandbox() {
       const route = parseRoute(window.location.pathname)
       if (route.mode === 'traversal' && route.songId) {
         runtime.game.setTraversalSong(route.songId)
+      } else if (route.mode === 'dash') {
+        setDashSongs(listDashLevels())
+        if (route.songId) {
+          runtime.setDashSongById(route.songId)
+        }
       }
       setPracticeLevelId(route.mode === 'practice' ? route.levelId : undefined)
       runtime.game.setMode(route.mode)
       runtime.syncInputMode(route.mode)
       if (route.mode === 'synth') {
         setDockMode('piano')
+      } else if (route.mode === 'dash') {
+        const roles = runtime.dash.getRoles()
+        setDockMode(roles.melody === 'human' && roles.drums === 'ai' ? 'piano' : 'drums')
       }
       const canonical = formatRoutePath(route)
       if (replaceCanonical && window.location.pathname !== canonical) {
@@ -223,6 +280,7 @@ export function JamSandbox() {
       }
       document.title = formatRouteTitle(route)
       setGameSnapshot(runtime.game.getSnapshot())
+      setDashSnapshot(runtime.dash.getSnapshot())
     }
 
     applyRouteFromLocation(true)
@@ -239,6 +297,10 @@ export function JamSandbox() {
     setGameSnapshot(runtime.game.getSnapshot())
   }
 
+  const syncDashSnapshot = () => {
+    setDashSnapshot(runtime.dash.getSnapshot())
+  }
+
   const pushRoute = (route: AppRoute) => {
     const path = formatRoutePath(route)
     if (window.location.pathname !== path) {
@@ -248,6 +310,9 @@ export function JamSandbox() {
   }
 
   const handleModeChange = (mode: ExperienceMode) => {
+    if (mode === 'dash') {
+      setDashSongs(listDashLevels())
+    }
     runtime.game.setMode(mode)
     runtime.syncInputMode(mode)
     if (mode !== 'studio') {
@@ -256,14 +321,32 @@ export function JamSandbox() {
     }
     if (mode === 'synth') {
       setDockMode('piano')
+    } else if (mode === 'dash') {
+      const roles = runtime.dash.getRoles()
+      setDockMode(roles.melody === 'human' && roles.drums === 'ai' ? 'piano' : 'drums')
     }
     const snapshot = runtime.game.getSnapshot()
+    const dashSnap = runtime.dash.getSnapshot()
     pushRoute({
       mode,
-      songId: mode === 'traversal' ? snapshot.songId : undefined,
+      songId:
+        mode === 'traversal'
+          ? snapshot.songId
+          : mode === 'dash'
+            ? dashSnap.songId
+            : undefined,
       levelId: mode === 'practice' ? practiceLevelId : undefined,
     })
     setGameSnapshot(snapshot)
+    setDashSnapshot(dashSnap)
+  }
+
+  const handleDashSongChange = (songId: string) => {
+    const loaded = runtime.setDashSongById(songId)
+    if (loaded) {
+      pushRoute({ mode: 'dash', songId: loaded.project.id })
+    }
+    syncDashSnapshot()
   }
 
   const handleSelectPracticeLevel = (levelId: string) => {
@@ -335,6 +418,7 @@ export function JamSandbox() {
       runtime,
       canvasRef,
       traversal3dRef,
+      dash3dRef,
       previewTraversal3dRef,
       synth3dRef,
       cameraPresetRef,
@@ -343,6 +427,7 @@ export function JamSandbox() {
       sizeTracker,
       setStudioPlayheadMeasure,
       setGameSnapshot,
+      setDashSnapshot,
       onFpsSample: setFps,
       scopeBuffer: new Float32Array(256),
       hudSyncAccumulator: 0,
@@ -384,6 +469,10 @@ export function JamSandbox() {
       if (runtime.game.transport.isRunning()) {
         runtime.game.pause()
         setGameSnapshot(runtime.game.getSnapshot())
+      }
+      if (runtime.dash.getSnapshot().running) {
+        runtime.dash.pause()
+        setDashSnapshot(runtime.dash.getSnapshot())
       }
     }
 
@@ -443,6 +532,24 @@ export function JamSandbox() {
       stage.dispose()
     }
   }, [isTraversalMode])
+
+  // Mount and dispose the Three.js Dash WebGL stage whenever Dash mode is active
+  const isDashMode = gameSnapshot.mode === 'dash'
+  useEffect(() => {
+    if (!isDashMode) {
+      return
+    }
+    const canvas = dashCanvasRef.current
+    if (!canvas) {
+      return
+    }
+    const stage = new DashStage3D(canvas)
+    dash3dRef.current = stage
+    return () => {
+      dash3dRef.current = null
+      stage.dispose()
+    }
+  }, [isDashMode])
 
   // Mount and dispose the Three.js preview stage whenever Studio mode is active
   const isStudioMode = gameSnapshot.mode === 'studio'
@@ -516,6 +623,7 @@ export function JamSandbox() {
               { value: 'studio', label: 'Studio' },
               { value: 'practice', label: 'Practice' },
               { value: 'traversal', label: 'Traversal' },
+              { value: 'dash', label: 'Dash' },
               { value: 'models', label: 'Models' },
             ]}
           />
@@ -630,6 +738,12 @@ export function JamSandbox() {
           runtime.game.setPolicy(policy)
           syncGameSnapshot()
         }}
+        onDifficultyChange={(difficulty) => {
+          runtime.game.setDifficulty(difficulty)
+          runtime.dash.setDifficulty(difficulty)
+          syncGameSnapshot()
+          syncDashSnapshot()
+        }}
         onToggleCues={() => {
           runtime.game.setShowSpatialCues(!runtime.game.getShowSpatialCues())
           syncGameSnapshot()
@@ -643,6 +757,66 @@ export function JamSandbox() {
           syncGameSnapshot()
         }}
       />
+
+      {/* Floating Dash co-op HUD */}
+      {isDashMode && (
+        <DashHud
+          snapshot={dashSnapshot}
+          songs={dashSongs}
+          cameraPreset={cameraPreset}
+          onCameraPresetChange={(preset) => {
+            cameraPresetRef.current = preset
+            setCameraPreset(preset)
+          }}
+          cameraPerspective={cameraPerspective}
+          onCameraPerspectiveChange={(perspective) => {
+            cameraPerspectiveRef.current = perspective
+            setCameraPerspective(perspective)
+          }}
+          onPlayOrRestart={() => {
+            void handleUnlockAudio().then(() => {
+              runtime.dash.restart()
+              syncDashSnapshot()
+            })
+          }}
+          onPause={() => {
+            runtime.dash.pause()
+            syncDashSnapshot()
+          }}
+          onResume={() => {
+            void handleUnlockAudio().then(() => {
+              runtime.dash.resume()
+              syncDashSnapshot()
+            })
+          }}
+          onStop={() => {
+            runtime.dash.stop()
+            syncDashSnapshot()
+          }}
+          onSongChange={handleDashSongChange}
+          onRolesChange={(roles) => {
+            runtime.dash.setRoles({ ...runtime.dash.getRoles(), ...roles })
+            runtime.syncInputMode('dash')
+            const updated = runtime.dash.getRoles()
+            if (updated.melody === 'human' && updated.drums === 'ai') {
+              setDockMode('piano')
+            } else if (updated.drums === 'human' && updated.melody === 'ai') {
+              setDockMode('drums')
+            }
+            syncDashSnapshot()
+          }}
+          onDifficultyChange={(difficulty) => {
+            runtime.dash.setDifficulty(difficulty)
+            runtime.game.setDifficulty(difficulty)
+            syncDashSnapshot()
+            syncGameSnapshot()
+          }}
+          onBpmChange={(bpm) => {
+            runtime.dash.setBpm(bpm)
+            syncDashSnapshot()
+          }}
+        />
+      )}
 
       {/* Main workspace: either full-height Song Studio DAW or Canvas 2D stage */}
       {gameSnapshot.mode === 'studio' ? (
@@ -689,6 +863,12 @@ export function JamSandbox() {
                 />
                 <TraversalBanners snapshot={gameSnapshot} />
               </>
+            ) : isDashMode ? (
+              <canvas
+                key="dash-webgl"
+                ref={dashCanvasRef}
+                className="stage-canvas"
+              />
             ) : isSynthMode ? (
               <canvas
                 key="synth-webgl"

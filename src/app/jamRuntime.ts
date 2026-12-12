@@ -4,7 +4,7 @@ import {
   WebAudioDrumEngine,
   WebAudioPianoEngine,
 } from '../audio'
-import { GameSession, type ExperienceMode } from '../game'
+import { DashSession, GameSession, type ExperienceMode } from '../game'
 import {
   KeyboardDrumAdapter,
   KeyboardSynthAdapter,
@@ -21,10 +21,12 @@ import {
   WebAudioAvSynthEngine,
   type AvSynthPatch,
 } from '../synth'
+import { listDashLevels } from '../levels'
 import {
   LevelPreview,
   SongPlaybackEngine,
   compileSongToChart,
+  type DashEligibleSong,
   type SongProject,
 } from '../song'
 import { VisualStageState } from '../visual'
@@ -40,6 +42,7 @@ export class JamRuntime {
   readonly levelPreview: LevelPreview
   readonly backing: WebAudioBackingEngine
   readonly game: GameSession
+  readonly dash: DashSession
   readonly midi: WebMidiAdapter
   readonly keyboard: KeyboardDrumAdapter
   readonly synthKeyboard: KeyboardSynthAdapter
@@ -64,6 +67,25 @@ export class JamRuntime {
       clock: this.clock,
       backing: this.backing,
       customBacking: this.songPlayback,
+    })
+    const eligibleDash = listDashLevels()
+    const initialDashSong =
+      eligibleDash.find((song) => song.project.id === 'dash-skyline-hop') ?? eligibleDash[0]
+    this.dash = new DashSession({
+      clock: this.clock,
+      song: initialDashSong,
+      callbacks: {
+        onAiDrumHit: ({ voice, velocity }) => {
+          this.drums.trigger({ voice, velocity })
+        },
+        onAiMelodyNote: ({ midiNote, velocity, durationSec }) => {
+          this.piano.noteOn({ midiNote, velocity })
+          const releaseMs = Math.max(80, Math.round(durationSec * 1000))
+          window.setTimeout(() => {
+            this.piano.noteOff(midiNote)
+          }, releaseMs)
+        },
+      },
     })
     this.midi = new WebMidiAdapter({ bus: this.bus, clock: this.clock })
     this.keyboard = new KeyboardDrumAdapter({ bus: this.bus, clock: this.clock })
@@ -93,19 +115,31 @@ export class JamRuntime {
     this.songPlayback.stopAll()
     this.avSynthVisual.releaseAll(this.avSynth.getPatch())
     this.game.stop()
+    this.dash.stop()
     if (this.unsubscribeBus) {
       this.unsubscribeBus()
       this.unsubscribeBus = null
     }
   }
 
-  // Enable computer-keyboard synth keys in Synth Lab, disable drum keys in Studio and Practice, and enable drum keys elsewhere
+  // Enable computer-keyboard synth keys in Synth Lab / Dash melody, drum keys in Jam / Traversal / Dash drums
   syncInputMode(mode: ExperienceMode): void {
     const isSynth = mode === 'synth'
     const isStudio = mode === 'studio'
     const isPractice = mode === 'practice'
-    this.keyboard.setEnabled(!isSynth && !isStudio && !isPractice)
-    this.synthKeyboard.setEnabled(isSynth)
+    const isDash = mode === 'dash'
+
+    if (isDash) {
+      const roles = this.dash.getRoles()
+      // When soloing one role on keyboard, focus keyboard input on that role; when both human, allow synth keys + drum keys
+      this.keyboard.setEnabled(roles.drums === 'human')
+      this.synthKeyboard.setEnabled(roles.melody === 'human')
+    } else {
+      this.dash.stop()
+      this.keyboard.setEnabled(!isSynth && !isStudio && !isPractice)
+      this.synthKeyboard.setEnabled(isSynth)
+    }
+
     if (!isSynth) {
       this.avSynth.releaseAll()
       this.avSynthVisual.releaseAll(this.avSynth.getPatch())
@@ -113,6 +147,20 @@ export class JamRuntime {
     if (!isStudio) {
       this.songPlayback.stopAudition()
     }
+  }
+
+  // Load an eligible Dash song by ID (falling back to the first available Dash song)
+  setDashSongById(songId: string): DashEligibleSong | null {
+    const eligible = listDashLevels()
+    if (eligible.length === 0) {
+      return null
+    }
+    const matched =
+      eligible.find((song) => song.project.id === songId) ??
+      eligible.find((song) => song.project.id === 'dash-skyline-hop') ??
+      eligible[0]
+    this.dash.setSong(matched)
+    return matched
   }
 
   // Compile a Studio SongProject and load it into Traversal mode for immediate playtesting
@@ -231,6 +279,9 @@ export class JamRuntime {
         this.piano.noteOff(event.midiNote)
       }
       this.stage.handleEvent(event)
+      if (this.game.getMode() === 'dash') {
+        this.dash.handlePerformanceEvent(event)
+      }
       return
     }
 
@@ -239,6 +290,10 @@ export class JamRuntime {
     }
     this.drums.trigger({ voice: event.voice, velocity: event.velocity })
     this.stage.handleEvent(event)
-    this.game.handlePerformanceEvent(event)
+    if (this.game.getMode() === 'dash') {
+      this.dash.handlePerformanceEvent(event)
+    } else {
+      this.game.handlePerformanceEvent(event)
+    }
   }
 }
