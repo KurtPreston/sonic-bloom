@@ -277,6 +277,11 @@ export class DashSession {
     this.timingPreset = preset
   }
 
+  setBpm(bpm: number): void {
+    const clamped = Math.max(40, Math.min(200, Math.round(bpm)))
+    this.transport.setBpm(clamped, this.clock.now().audioTimeSec)
+  }
+
   setSong(song: DashEligibleSong): void {
     const wasRunning = this.transport.isRunning()
     this.stop()

@@ -31,6 +31,18 @@ describe('app routes', () => {
       mode: 'practice',
       levelId: 'builtin-two-hand-warmup',
     })
+    expect(parseRoute('/dash')).toEqual({
+      mode: 'dash',
+      songId: 'dash-skyline-hop',
+    })
+    expect(parseRoute('/dash/dash-rooftop-sprint')).toEqual({
+      mode: 'dash',
+      songId: 'dash-rooftop-sprint',
+    })
+    expect(parseRoute('/dash/nonexistent-dash-song')).toEqual({
+      mode: 'dash',
+      songId: 'dash-skyline-hop',
+    })
   })
 
   it('formats canonical paths and document titles for each route', () => {
@@ -40,9 +52,16 @@ describe('app routes', () => {
     expect(formatRoutePath({ mode: 'traversal', songId: 'level-3-crash' })).toBe(
       '/traversal/level-3-crash',
     )
+    expect(formatRoutePath({ mode: 'dash' })).toBe('/dash/dash-skyline-hop')
+    expect(formatRoutePath({ mode: 'dash', songId: 'dash-rooftop-sprint' })).toBe(
+      '/dash/dash-rooftop-sprint',
+    )
     expect(formatRoutePath({ mode: 'practice' })).toBe('/practice')
     expect(formatRoutePath({ mode: 'practice', levelId: 'builtin-two-hand-warmup' })).toBe(
       '/practice/builtin-two-hand-warmup',
+    )
+    expect(formatRouteTitle({ mode: 'dash', songId: 'dash-skyline-hop' })).toBe(
+      'Sonic Bloom — Dash · Skyline Hop',
     )
     expect(formatRouteTitle({ mode: 'practice' })).toBe('Sonic Bloom — Sheet Music Practice')
     expect(formatRouteTitle({ mode: 'practice', levelId: 'builtin-two-hand-warmup' })).toBe(

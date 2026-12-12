@@ -27,7 +27,7 @@ import {
 import { HeroState } from './traversal/heroState'
 import { getBossCallResponsePhase, type BossCallPhase } from './traversal/encounters'
 
-export type ExperienceMode = 'jam' | 'traversal' | 'synth' | 'studio' | 'practice'
+export type ExperienceMode = 'jam' | 'traversal' | 'dash' | 'synth' | 'studio' | 'practice'
 
 export interface CustomBackingScheduler {
   scheduleTraversalWindow(params: {
