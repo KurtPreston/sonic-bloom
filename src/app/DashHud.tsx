@@ -3,6 +3,7 @@ import type {
   DashRoleAssignment,
   DashRoleController,
   DashSnapshot,
+  TraversalCameraPreset,
 } from '../game'
 import type { DifficultyMode } from '../music-core'
 import type { DashEligibleSong } from '../song'
@@ -11,6 +12,10 @@ import { Badge, Button, SegmentedControl, Select, Slider, type BadgeTone } from 
 export interface DashHudProps {
   readonly snapshot: DashSnapshot
   readonly songs: readonly DashEligibleSong[]
+  readonly cameraPreset: TraversalCameraPreset
+  readonly onCameraPresetChange: (preset: TraversalCameraPreset) => void
+  readonly cameraPerspective: number
+  readonly onCameraPerspectiveChange: (perspective: number) => void
   readonly onPlayOrRestart: () => void
   readonly onPause: () => void
   readonly onResume: () => void
@@ -43,6 +48,10 @@ function formatFlubKind(flub: DashFlubKind): string {
 export function DashHud({
   snapshot,
   songs,
+  cameraPreset,
+  onCameraPresetChange,
+  cameraPerspective,
+  onCameraPerspectiveChange,
   onPlayOrRestart,
   onPause,
   onResume,
@@ -179,6 +188,41 @@ export function DashHud({
               value={Math.round(snapshot.bpm)}
               onChange={(event) => {
                 onBpmChange(Number(event.target.value))
+              }}
+            />
+          </label>
+
+          {/* 3D camera angle and orthographic/perspective blend controls */}
+          <label className="hud-field">
+            <Select
+              size="sm"
+              aria-label="Camera angle"
+              value={cameraPreset}
+              onChange={(event) => {
+                onCameraPresetChange(event.target.value as TraversalCameraPreset)
+              }}
+            >
+              <option value="side">Cam: Side</option>
+              <option value="angled">Cam: 3/4</option>
+              <option value="overhead">Cam: Overhead</option>
+            </Select>
+          </label>
+
+          <label
+            className="hud-field"
+            title="0% = orthographic (isometric), 100% = full natural perspective"
+          >
+            <span className="hud-persp-label">
+              Persp {Math.round(cameraPerspective * 100)}%
+            </span>
+            <Slider
+              aria-label="Camera perspective"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(cameraPerspective * 100)}
+              onChange={(event) => {
+                onCameraPerspectiveChange(Number(event.target.value) / 100)
               }}
             />
           </label>

@@ -763,6 +763,16 @@ export function JamSandbox() {
         <DashHud
           snapshot={dashSnapshot}
           songs={dashSongs}
+          cameraPreset={cameraPreset}
+          onCameraPresetChange={(preset) => {
+            cameraPresetRef.current = preset
+            setCameraPreset(preset)
+          }}
+          cameraPerspective={cameraPerspective}
+          onCameraPerspectiveChange={(perspective) => {
+            cameraPerspectiveRef.current = perspective
+            setCameraPerspective(perspective)
+          }}
           onPlayOrRestart={() => {
             void handleUnlockAudio().then(() => {
               runtime.dash.restart()
