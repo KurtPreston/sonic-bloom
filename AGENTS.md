@@ -2,7 +2,7 @@
 
 ## Overview
 
-Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built with TypeScript, React 19, Vite, Web Audio, Web MIDI, and Canvas 2D.
+Sonic Bloom is a browser-based rhythm game, AV synth lab, and song studio built with TypeScript, React 19, Vite, Web Audio, Web MIDI, Three.js, and Canvas 2D.
 
 ## Commands
 
