@@ -81,6 +81,15 @@ export class DashStage3D {
     const halfHeight = 3.1
     const clampedPersp = THREE.MathUtils.clamp(cameraPerspective, 0, 1)
 
+    // Punchy damped camera shake on obstacle collision
+    let shakeX = 0
+    let shakeY = 0
+    if (flub && flub.progress < 0.7) {
+      const amp = (1 - flub.progress / 0.7) * 0.22
+      shakeX = Math.sin(flub.progress * Math.PI * 11) * amp
+      shakeY = Math.cos(flub.progress * Math.PI * 9) * amp * 0.75
+    }
+
     let camOffsetX = 0
     let camOffsetY = 0.2
     let camDistZ = 14
@@ -103,11 +112,11 @@ export class DashStage3D {
       this.orthoCamera.top = halfHeight
       this.orthoCamera.bottom = -halfHeight
       this.orthoCamera.position.set(
-        lookX + camOffsetX,
-        this.smoothedTargetY + camOffsetY,
+        lookX + camOffsetX + shakeX,
+        this.smoothedTargetY + camOffsetY + shakeY,
         camDistZ,
       )
-      this.orthoCamera.lookAt(lookX, this.smoothedTargetY, 0)
+      this.orthoCamera.lookAt(lookX + shakeX * 0.5, this.smoothedTargetY + shakeY * 0.5, 0)
       this.orthoCamera.updateProjectionMatrix()
     } else {
       const fov = THREE.MathUtils.lerp(18, 42, clampedPersp)
@@ -115,17 +124,17 @@ export class DashStage3D {
       this.perspectiveCamera.fov = fov
       this.perspectiveCamera.aspect = aspect
       this.perspectiveCamera.position.set(
-        lookX + camOffsetX * (dist / 14),
-        this.smoothedTargetY + camOffsetY * (dist / 14),
+        lookX + camOffsetX * (dist / 14) + shakeX,
+        this.smoothedTargetY + camOffsetY * (dist / 14) + shakeY,
         dist,
       )
-      this.perspectiveCamera.lookAt(lookX, this.smoothedTargetY, 0)
+      this.perspectiveCamera.lookAt(lookX + shakeX * 0.5, this.smoothedTargetY + shakeY * 0.5, 0)
       this.perspectiveCamera.updateProjectionMatrix()
     }
 
     this.labels.beginFrame()
     this.world.update({ session, localBeat, labels: this.labels })
-    this.runner.update({ session, runnerY })
+    this.runner.update({ session, runnerY, labels: this.labels })
     this.builder.update({ session, localBeat, dtSec })
     this.labels.endFrame()
 
